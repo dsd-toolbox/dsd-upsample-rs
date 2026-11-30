@@ -1,0 +1,22 @@
+# Reads untrusted audio files and command-line paths
+crates/dsd-upsample/src/convert.rs  # the conversion core: reads DSD input, writes output
+crates/dsd-upsample/src/stream.rs   # streaming input: pushes of bytes from the caller
+crates/dsd-upsample/src/id3.rs      # builds ID3 tags from key/value pairs (writing only)
+crates/dsd-upsample-cli/src/**      # command line: input and output paths, overwrite behaviour
+# The C interface (memory-unsafe boundary used by other programs)
+crates/dsd-upsample-capi/src/**     # C interface; 80 unsafe in one file, no other unsafe in the repo
+crates/dsd-upsample-capi/build.rs   # runs at build time
+# Release artefacts users install
+.github/scripts/release-notes.sh    # builds release text from the changelog
+# Promises to users
+SECURITY.md                         # supported versions and reporting
+# DECISION 2 (pipeline files): delete this block if a separate rule already reviews pipeline changes
+.github/workflows/release.yml       # builds, signs (Apple notarisation, Windows signing), publishes; holds signing secrets
+.github/workflows/ci.yml            # the required checks themselves, including the C leak loop
+# The checks themselves (DRAFT, added by the pipeline setup)
+.github/workflows/security-approvals.yml
+.github/workflows/auto-tag.yml
+.github/scripts/security_approvals.py
+.github/scripts/auto_tag.py
+.github/security-paths
+.github/security-reviewers
