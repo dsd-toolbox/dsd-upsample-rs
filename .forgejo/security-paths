@@ -1,0 +1,23 @@
+# Security paths of dsd-upsample-rs: a change touching one of these needs two approvals on its exact head (owner-approved list, 30 Nov 2026).
+# gitignore-like: * within a folder, ** any depth, trailing / = everything below. Read from the base branch, never from the pull request.
+# Reads untrusted audio files and command-line paths
+crates/dsd-upsample/src/convert.rs  # the conversion core: reads DSD input, writes output
+crates/dsd-upsample/src/stream.rs   # streaming input: pushes of bytes from the caller
+crates/dsd-upsample/src/id3.rs      # builds ID3 tags from key/value pairs (writing only)
+crates/dsd-upsample-cli/src/**      # command line: input and output paths, overwrite behaviour
+# The C interface (memory-unsafe boundary used by other programs)
+crates/dsd-upsample-capi/src/**     # C interface; 80 unsafe in one file, no other unsafe in the repo
+crates/dsd-upsample-capi/build.rs   # runs at build time
+# Release artefacts users install
+.github/scripts/release-notes.sh    # builds release text from the changelog
+# Promises to users
+SECURITY.md                         # supported versions and reporting
+.github/workflows/release.yml       # builds, signs (Apple notarisation, Windows signing), publishes; holds signing secrets
+# the pipeline itself: what decides, tags and publishes
+.forgejo/pipeline/
+.forgejo/pipeline.json
+.forgejo/security-paths
+.forgejo/reviewed-paths
+.forgejo/workflows/security-approvals.yml
+.forgejo/workflows/tag.yml
+.forgejo/workflows/release-major.yml
