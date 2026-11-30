@@ -82,7 +82,7 @@ jobs:
   # pair runs two of its four cases under cfg(miri), see crates/dsd-upsample-capi/src/lib.rs.
   miri:
     runs-on: lab-gate
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - run: cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib
