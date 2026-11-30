@@ -1,0 +1,90 @@
+# Per-change checks on the lab's own runners: what tools/local-ci.sh and .github/workflows/ci.yml do
+# for Linux x86-64, on every push and pull request. The macOS and Windows legs stay on GitHub.
+# Runs on label lab-gate (image .forgejo/gate.Containerfile: rustup with the pinned toolchains,
+# clang with the AddressSanitizer runtime, valgrind, Python with NumPy and SciPy).
+name: CI
+on:
+  push:
+  pull_request:
+env:
+  RUST_STABLE: 1.100.0
+  FUZZ_NIGHTLY: nightly-2026-11-01
+jobs:
+  test:
+    runs-on: lab-gate
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --release
+      - name: Heap-flat test with positive controls
+        run: HEAP_FLAT_N=10 cargo test --locked --release -p dsd-upsample --test heap_flat
+      - name: C interface smoke test
+        run: CARGO_FLAGS=--locked tools/c-smoke.sh
+      - name: C interface leak loop (AddressSanitizer, LeakSanitizer)
+        run: CARGO_FLAGS=--locked tools/c-leak.sh 100
+  musl:
+    runs-on: lab-gate
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - run: CARGO_FLAGS=--locked tools/musl-check.sh
+  doc:
+    runs-on: lab-gate
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - name: Crates ship LICENSE-MIT, LICENSE-APACHE and NOTICE
+        run: |
+          for c in dsd-upsample dsd-upsample-cli; do
+            list=$(cargo package --locked --list -p "$c")
+            for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
+              printf '%s\n' "$list" | grep -qx "$f" || { echo "$c: $f is not in the package"; exit 1; }
+              cmp "$f" "crates/$c/$f" || { echo "crates/$c/$f differs from $f"; exit 1; }
+            done
+            echo "$c: LICENSE-MIT, LICENSE-APACHE and NOTICE packaged"
+          done
+      - run: cargo doc --locked -p dsd-upsample --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: python3 -I tools/quality/test_compare.py
+      - run: python3 -I tools/gate/test_check_candidate_gate.py
+      - name: Release notes from CHANGELOG.md
+        run: |
+          want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
+  fuzz-build:
+    runs-on: lab-gate
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$FUZZ_NIGHTLY"
+      - run: cargo metadata --locked --format-version 1 >/dev/null
+        working-directory: fuzz
+      - run: cargo fuzz build
+        working-directory: fuzz
+  msrv:
+    runs-on: lab-gate
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default 1.83
+      - run: cargo test --locked --workspace --release
+  # Miri over the C interface's unit tests: all of the workspace's unsafe code is in dsd-upsample-capi
+  # (the core crate is #![forbid(unsafe_code)]), so Miri runs there. Not run under Miri: the C tests
+  # (they call into C, which Miri cannot execute; tools/c-leak.sh covers them under AddressSanitizer)
+  # and the integration tests (golden-hash numerics, no unsafe). The test that streams every input/output
+  # pair runs two of its four cases under cfg(miri), see crates/dsd-upsample-capi/src/lib.rs.
+  miri:
+    runs-on: lab-gate
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib
+        env:
+          MIRIFLAGS: -Zmiri-strict-provenance
