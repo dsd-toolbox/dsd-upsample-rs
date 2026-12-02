@@ -5,7 +5,11 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 env:
   RUST_STABLE: 1.100.0
   FUZZ_NIGHTLY: nightly-2026-11-01
