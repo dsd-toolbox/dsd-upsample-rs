@@ -1,12 +1,10 @@
 name: tag
-# Tag by rule (docs/pipeline-products.md): after a merge, and every 15 minutes while a release is pending. Computes the next version from the
+# Tag by rule (docs/pipeline-products.md): after a merge (no schedule while tagging is off here: BOT_TOKEN is deliberately not set). Computes the next version from the
 # conventional commits since the last release tag, asks the candidate gate to run (release candidate tag), and creates the final tag only when
 # `candidate-gate / verdict` is green on exactly the tip and the manifest and CHANGELOG already name the version. Else it opens an issue.
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 jobs:
   tag:
