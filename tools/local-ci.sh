@@ -8,7 +8,7 @@
 #
 #   tools/local-ci.sh
 #
-# Needs rustup with the stable toolchain CI pins (RUST_STABLE in .github/workflows/ci.yml,
+# `make check` is the quick subset (format, lints, debug tests). Needs rustup with the stable toolchain CI pins (RUST_STABLE in .github/workflows/ci.yml,
 # with clippy and rustfmt), 1.83, the nightly FUZZ_NIGHTLY there and cargo-fuzz, and a C
 # compiler, clang and its AddressSanitizer runtime. Stops at the first failure.
 set -eu
