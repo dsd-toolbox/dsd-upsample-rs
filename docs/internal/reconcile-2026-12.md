@@ -10,7 +10,7 @@ Done by the Developer on 2026-12-03 from `RECONCILE-SURVEY.md` (survey of 2026-1
   `docs/macos-quarantine`, `docs/macos-quarantine-2`, `docs/macos-quarantine-3`
   (the sentence is in `docs/install/macos.md`), `rc/public-v0.1.1-noworkflows` (the 0.1.1
   release commit, tag `public-v0.1.1`), `docs/doi`, `docs/gh-auth`, `docs/musl-notes`.
-- **Parked:** the 32 branches on the old unrelated history and `docs/redate-1127`; one line
+- **Parked:** the branches on the old unrelated history and `docs/redate-1127`; one line
   each in [parked-work.md](parked-work.md).
 - **Not moved under `archive/`:** the Developer may push only `feat/ fix/ docs/ rc/ launch`
   branches, so no branch was renamed. Nothing was deleted. The list above and in
@@ -25,7 +25,7 @@ Done by the Developer on 2026-12-03 from `RECONCILE-SURVEY.md` (survey of 2026-1
 ## Issues
 - GitHub open issues: 0, so no twins are missing and no old-repository duplicates exist.
 - Internal-only issues in this repository (#1 signing job, #2 channel mask, #3 salvage mode)
-  are already here. The 33 listed under `aclater/agents` are the coordination tracker of
+  are already here. Those listed under `aclater/agents` are the coordination tracker of
   other products and of the old process; they were not moved. The two for this product
   (#349, #311, #312: release brief, rc1, docs 0.1.1) are about the released 0.1.1 and need
   no move.
@@ -36,5 +36,6 @@ agree. Open point: the tag and the assets were published 2026-11-27, the CHANGEL
 26 Nov (`docs/redate-1127` would change it). Assumption: keep the published text; it is a
 one-line change if the owner wants 27 Nov, but CITATION/DOI would have to follow.
 
-## Needs the owner
-One decision, filed as an issue: the 0.1.1 date (above), and archiving the old repositories.
+## Decisions taken without the owner (undoable)
+- Keep the 0.1.1 date as published (see Releases). Undo: merge `docs/redate-1127`.
+- Old repositories: archiving is proposed, not done.
