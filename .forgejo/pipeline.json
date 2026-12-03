@@ -7,5 +7,6 @@
  "paths_file": ".forgejo/security-paths",
  "gate": "candidate-gate / verdict",
  "changelog": "CHANGELOG.md",
- "public": "dsd-toolbox/dsd-upsample-rs"
+ "public": "dsd-toolbox/dsd-upsample-rs",
+ "checks_account": "merge-bot"
 }

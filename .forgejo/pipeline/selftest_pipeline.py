@@ -50,6 +50,18 @@ class Selftest(unittest.TestCase):
         self.assertEqual(pl.gate_verdict([st(2, acct, "success"), st(1, acct, "failure")], gate, acct), "success")
         self.assertIsNone(pl.gate_verdict([st(1, acct, "success", "other")], gate, acct))
 
+    def test_github_checks_count_only_from_the_checks_account(self):
+        def st(i, who, state, desc=""):
+            return {"id": i, "context": "github-checks", "status": state, "description": desc,
+                    "creator": {"login": who}}
+        acct = "merge-bot"
+        self.assertEqual(pl.github_from_status([st(1, "gitea-actions", "success")], acct), ("absent", []))
+        self.assertEqual(pl.github_from_status([{"id": 1, "context": "github-checks", "status": "success"}], acct),
+                         ("absent", []))
+        mixed = [st(1, acct, "failure", "red: codeql"), st(2, "gitea-actions", "success")]
+        self.assertEqual(pl.github_from_status(mixed, acct), ("red", ["codeql"]))
+        self.assertEqual(pl.github_from_status([st(1, acct, "pending"), st(2, acct, "success")], acct), ("ok", []))
+
 
 if __name__ == "__main__":
     unittest.main()
