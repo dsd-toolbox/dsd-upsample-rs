@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Release test plan item 1: every target in fuzz/ for FUZZ_HOURS (default 4) hours, all targets at once
 # (one process each), -timeout=30, -rss_limit_mb=2048, leak detection on. Passes when every target
-# ends without a crash, hang, out-of-memory or leak. Evidence in $GATE_OUT/fuzz/: one log per target
+# ends with exit 0 and leaves no crash-, timeout-, oom- or leak- artifact (slow-unit-* is a warning). Evidence in $GATE_OUT/fuzz/: one log per target
 # with libFuzzer's final stats (runs, coverage, corpus size, time), the corpus size, any artifacts.
 # Needs the nightly pinned in ci.yml (FUZZ_NIGHTLY) as the default toolchain and cargo-fuzz.
 set -eu
@@ -29,5 +29,17 @@ for t in $targets; do
   grep -E "^stat::|Done [0-9]+ runs" "$out/$t.log" | tail -12 || true
   [ "$rc" -eq 0 ] || { bad=1; tail -30 "$out/$t.log"; }
 done
-if [ -d artifacts ] && [ -n "$(find artifacts -type f | head -1)" ]; then echo "crash artifacts:"; find artifacts -type f; bad=1; cp -r artifacts "$out/"; fi
+# Failure classes: crash, timeout, out-of-memory, leak. libFuzzer's slow-unit-* files only report an
+# input slower than about 1 s (the real limit is -timeout=30); they are a warning, not a failure.
+if [ -d artifacts ]; then
+  slow=$(find artifacts -type f -name 'slow-unit-*')
+  if [ -n "$slow" ]; then
+    echo "warning: slow units (not a failure):"
+    for f in $slow; do echo "  $f ($(wc -c < "$f") bytes)"; done
+    grep -h "slow-unit\|Slowest unit" "$out"/*.log 2>/dev/null | tail -10 || true
+  fi
+  fails=$(find artifacts -type f ! -name 'slow-unit-*')
+  if [ -n "$fails" ]; then echo "crash artifacts:"; echo "$fails"; bad=1; fi
+  cp -r artifacts "$out/"
+fi
 [ "$bad" -eq 0 ] && echo "fuzz: all targets clean" || { echo "fuzz: FAILED" >&2; exit 1; }
