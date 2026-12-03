@@ -1,0 +1,21 @@
+# Step for the tag-by-rule workflow: refuses a final release tag (vX.Y.Z) unless the commit to be
+# tagged passed `candidate-gate / verdict` (tools/gate/check-candidate-gate.py explains the rule).
+# Use it after a checkout with fetch-depth 0 and before the call that creates the tag:
+#   - uses: ./.forgejo/actions/check-candidate-gate
+#     with:
+#       sha: ${{ github.sha }}
+name: check-candidate-gate
+description: Fail unless the commit has a green candidate-gate verdict
+inputs:
+  sha:
+    description: Commit that is about to be tagged (default HEAD)
+    default: HEAD
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FORGEJO_TOKEN: ${{ github.token }}
+        FORGEJO_API: ${{ github.server_url }}/api/v1
+        REPO: ${{ github.repository }}
+      run: python3 tools/gate/check-candidate-gate.py "${{ inputs.sha }}"

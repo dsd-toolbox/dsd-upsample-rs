@@ -7,9 +7,9 @@
 Environment: TOKEN (status/issue/tag rights), API (http://host/api/v1), REPO (owner/name), PR (security), ACTOR (major).
 Config on the base branch: .forgejo/pipeline.json
 {"reviewers":[..],"need":2,"paths_file":".forgejo/security-paths","gate":"candidate-gate / verdict",
-"verdict_account":"gate-verdict","checks_account":"mirror"}.
-The gate verdict counts only when the account `verdict_account` posted it (not a job's own token); the same holds for the
-`github-checks` status and the account `checks_account` (the mirror's account).
+"verdict_account":"gate-verdict","checks_account":"merge-bot"}.
+The gate verdict counts only when the account `verdict_account` posted it (not a job's own token); the
+`github-checks` status counts only when `checks_account` (the mirror's account) posted it.
 Everything is read through the API; no code of a pull request is run."""
 import base64
 import json
@@ -23,7 +23,7 @@ import urllib.request
 FOOT = "\n\n(pipeline step, no agent involved)"
 GATE_DEFAULT = "candidate-gate / verdict"
 VERDICT_ACCOUNT_DEFAULT = "gate-verdict"
-CHECKS_ACCOUNT_DEFAULT = "mirror"
+CHECKS_ACCOUNT_DEFAULT = "merge-bot"
 STABLE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
 
@@ -285,10 +285,11 @@ def github_state(runs, combined):
     return ("running" if running or not runs else "ok"), []
 
 
-def github_from_status(statuses, account=CHECKS_ACCOUNT_DEFAULT):
+def github_from_status(statuses, account):
     """The mirror (venus, with the GitHub App's token) reads GitHub's check runs of the commit it pushed and posts the
     commit status `github-checks` here (the lab's runners share one address and the unauthenticated GitHub limit is
-    60 an hour for all of it). Only statuses that `account` posted count; others are treated as absent. -> (state, names)"""
+    60 an hour for all of it). Only statuses that `account` (the mirror's account) posted count; one from anyone
+    else, or with no creator, is ignored. -> (state, names)"""
     cur = None
     for s in sorted(statuses, key=lambda x: x["id"]):
         if s["context"] == "github-checks" and (s.get("creator") or {}).get("login") == account:

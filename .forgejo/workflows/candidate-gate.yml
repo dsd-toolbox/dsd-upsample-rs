@@ -1,0 +1,551 @@
+# The candidate gate of docs/release-test-plan.md, run by machines. Triggered by a release-candidate tag
+# (vX.Y.Z-rcN) or by hand with a ref. One job per gate item, each running the plan's own script at the
+# plan's own size; the last job, `candidate-gate / verdict`, is green only if every item passed and then
+# posts the commit status that tools/gate/check-candidate-gate.py reads before a final tag is created.
+# Gate scripts (tools/gate) always come from the workflow ref, overlaid on the tested checkout.
+# Not covered here (see docs/lab-ci.md): items 3 (real music), 4 (installers on macOS and Windows),
+# 5 (documentation walk-through), 6 (independent review), and the 8-file and music-set parts of item 2.
+name: candidate-gate
+on:
+  push:
+    tags: ['v*-rc*']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit, tag or branch to test'
+        required: true
+      previous:
+        description: 'Previous release tag for the quality and performance comparison (empty: the highest final tag below this version)'
+        required: false
+env:
+  RUST_STABLE: 1.100.0
+  FUZZ_NIGHTLY: nightly-2026-11-01
+  DSD_MEASURE: v0.1.2
+jobs:
+  # One commit for the whole gate: the ref is resolved to a full SHA here, once, and every job checks out
+  # and the verdict is posted on that SHA, however the branch moves during the hours the gate takes.
+  resolve:
+    runs-on: lab-container
+    outputs:
+      sha: ${{ steps.r.outputs.sha }}
+    steps:
+      - name: Resolve the tested commit (no repository code is checked out in this job)
+        id: r
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+          READ: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(node -e 'const r=process.env;fetch(`${r.API}/repos/${r.REPO}/commits?sha=${encodeURIComponent(r.REF)}&limit=1&stat=false&verification=false&files=false`,{headers:{Authorization:"token "+r.READ}}).then(x=>x.json()).then(j=>console.log(j[0].sha))')
+          case "$sha" in *[!0-9a-f]*|"") echo "could not resolve $REF to a commit"; exit 1;; esac
+          [ "${#sha}" = 40 ] || { echo "not a full commit SHA: $sha"; exit 1; }
+          echo "tested commit $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+  # Forgejo ends a task after 3 hours (server side), so item 1's four hours per target run as two
+  # two-hour segments, the second starting from the first's corpus: the same target, four hours in all.
+  fuzz-a:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$FUZZ_NIGHTLY"
+      - name: "1. Fuzzing: stream, convert and cli_args, two hours each in parallel (first segment)"
+        run: |
+          FUZZ_HOURS=2 tools/gate/fuzz.sh
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: fuzz-corpus
+          path: fuzz/corpus
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: fuzz-a
+          path: gate-out
+          if-no-files-found: warn
+
+  fuzz-b:
+    runs-on: lab-gate
+    timeout-minutes: 170
+    needs: [resolve, fuzz-a]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v3
+        with:
+          name: fuzz-corpus
+          path: fuzz/corpus
+      - run: rustup default "$FUZZ_NIGHTLY"
+      - name: "1. Fuzzing: stream, convert and cli_args, two hours each in parallel (second segment, from the first one's corpus)"
+        run: |
+          FUZZ_HOURS=2 tools/gate/fuzz.sh
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: fuzz-b
+          path: gate-out
+          if-no-files-found: warn
+
+  heap-flat:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: 2. Heap-flat with its three positive controls, 100 rounds
+        run: |
+          mkdir -p $GATE_OUT
+          HEAP_FLAT_N=100 HEAP_FLAT_TSV=$GATE_OUT/heap-flat.tsv cargo test --locked --release -p dsd-upsample --test heap_flat -- --nocapture 2>&1 | tee $GATE_OUT/heap-flat.log
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: heap-flat
+          path: gate-out
+          if-no-files-found: warn
+
+  soak:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: "2. Soak: 1,200 conversions"
+        run: |
+          mkdir -p $GATE_OUT
+          SOAK_N=1200 cargo test --locked --release -p dsd-upsample --test soak -- --nocapture 2>&1 | tee $GATE_OUT/soak.log
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: soak
+          path: gate-out
+          if-no-files-found: warn
+
+  c-leak:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: 2. C leak loop under AddressSanitizer, 1,000 iterations, with its positive control
+        run: |
+          tools/gate/memory-controls.sh asan
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: c-leak
+          path: gate-out
+          if-no-files-found: warn
+
+  bytes-at-exit:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - run: cargo build --locked --release -p dsd-upsample-cli
+      - name: "2. Bytes at exit: 1, 10 and 130 conversions, with a leaking control"
+        run: |
+          tools/gate/memory-controls.sh exit
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: bytes-at-exit
+          path: gate-out
+          if-no-files-found: warn
+
+  valgrind:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - run: cargo build --locked --release -p dsd-upsample-cli
+      - name: 2. valgrind memcheck of the 130-conversion run, with a leaking control
+        run: |
+          tools/gate/memory-controls.sh valgrind
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: valgrind
+          path: gate-out
+          if-no-files-found: warn
+
+  hour-run:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - run: cargo build --locked --release -p dsd-upsample-cli
+      - name: 2. One hour of batch rounds, heap at every idle point
+        run: |
+          tools/gate/hour-run.sh
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: hour-run
+          path: gate-out
+          if-no-files-found: warn
+
+  stability:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: "8. Headroom and modulator stability of every accepted combination (60 s set, defaults and --gain -3)"
+        run: |
+          mkdir -p $GATE_OUT
+          cargo build --locked --release -p dsd-upsample-cli
+          python3 tools/stability/gate.py run --work target/gate --cands 64:5:default,64:6:default,64:7:default,64:8:default,128:5:default,128:6:default,128:7:default,256:5:default,256:6:default,256:7:default,256:8:default --louder --jobs 4 2>&1 | tee $GATE_OUT/gate-run.log | tail -5
+          python3 tools/stability/gate.py table --work target/gate | tee $GATE_OUT/gate-table.md
+          rows=$(grep -c '^| dsd' $GATE_OUT/gate-table.md || true)
+          echo "candidates in the table: $rows"
+          test "$rows" = 11
+          ! grep -E '\| no \|' $GATE_OUT/gate-table.md
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: stability
+          path: gate-out
+          if-no-files-found: warn
+
+  quality-dsd256:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
+        run: |
+          prev=$PREVIOUS
+          [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
+          echo "previous release: $prev"
+          git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          git worktree add -f $HOME/prev "$prev"
+          (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
+          cargo build --release --locked -p dsd-upsample-cli
+          mkdir -p gate-out && { echo "previous $prev $(git rev-parse "$prev^{commit}")"; echo "candidate $(git rev-parse HEAD)"; sha256sum $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample; } | tee gate-out/builds.txt
+      - name: "7. Quality, share DSD256 outputs: dsd-measure 0.1.2 (the suite's pin), full profile"
+        run: |
+          export PATH="$HOME/dsdm/bin:$PATH"
+          python3 -m venv --system-site-packages ~/dsdm
+          ~/dsdm/bin/pip install --quiet "git+https://github.com/dsd-toolbox/dsd-measure@$DSD_MEASURE"
+          dsd-measure --version
+          ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          tools/quality-compare.sh --jobs 1 --only '*DSD256' --work $PWD/q $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample "$ver" 2>&1 | tee gate-out/quality-share.log
+          mv q gate-out/q
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: quality-dsd256
+          path: gate-out
+          if-no-files-found: warn
+
+  quality-low:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
+        run: |
+          prev=$PREVIOUS
+          [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
+          echo "previous release: $prev"
+          git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          git worktree add -f $HOME/prev "$prev"
+          (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
+          cargo build --release --locked -p dsd-upsample-cli
+          mkdir -p gate-out && { echo "previous $prev $(git rev-parse "$prev^{commit}")"; echo "candidate $(git rev-parse HEAD)"; sha256sum $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample; } | tee gate-out/builds.txt
+      - name: "7. Quality, share DSD64 and DSD128 outputs: dsd-measure 0.1.2 (the suite's pin), full profile"
+        run: |
+          export PATH="$HOME/dsdm/bin:$PATH"
+          python3 -m venv --system-site-packages ~/dsdm
+          ~/dsdm/bin/pip install --quiet "git+https://github.com/dsd-toolbox/dsd-measure@$DSD_MEASURE"
+          dsd-measure --version
+          ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          tools/quality-compare.sh --jobs 2 --only '*to DSD64' --only '*to DSD128' --work $PWD/q $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample "$ver" 2>&1 | tee gate-out/quality-share.log
+          mv q gate-out/q
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: quality-low
+          path: gate-out
+          if-no-files-found: warn
+
+  quality:
+    runs-on: lab-gate
+    timeout-minutes: 120
+    needs: [resolve, quality-dsd256, quality-low]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - uses: actions/download-artifact@v3
+        with:
+          name: quality-dsd256
+          path: shares/a
+      - uses: actions/download-artifact@v3
+        with:
+          name: quality-low
+          path: shares/b
+      - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
+        run: |
+          prev=$PREVIOUS
+          [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
+          echo "previous release: $prev"
+          git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          git worktree add -f $HOME/prev "$prev"
+          (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
+          cargo build --release --locked -p dsd-upsample-cli
+          mkdir -p gate-out && { echo "previous $prev $(git rev-parse "$prev^{commit}")"; echo "candidate $(git rev-parse HEAD)"; sha256sum $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample; } | tee gate-out/builds.txt
+      - name: "7. Quality: merge the shares, explained-change check, write the page"
+        run: |
+          export PATH="$HOME/dsdm/bin:$PATH"
+          python3 -m venv --system-site-packages ~/dsdm
+          ~/dsdm/bin/pip install --quiet "git+https://github.com/dsd-toolbox/dsd-measure@$DSD_MEASURE"
+          dsd-measure --version
+          ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          tools/quality-compare.sh --jobs 1 --merge $PWD/shares/a/q --merge $PWD/shares/b/q --work $PWD/q $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample "$ver" 2>&1 | tee gate-out/quality-compare.log
+          cp -r docs/quality/"$ver".md gate-out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: quality
+          path: gate-out
+          if-no-files-found: warn
+
+  perf:
+    runs-on: lab-perf
+    timeout-minutes: 180
+    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, miri]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - run: rustup default "$RUST_STABLE"
+      - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
+        run: |
+          prev=$PREVIOUS
+          [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
+          echo "previous release: $prev"
+          git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          git worktree add -f $HOME/prev "$prev"
+          (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
+          cargo build --release --locked -p dsd-upsample-cli
+          mkdir -p gate-out && { echo "previous $prev $(git rev-parse "$prev^{commit}")"; echo "candidate $(git rev-parse HEAD)"; sha256sum $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample; } | tee gate-out/builds.txt
+      - name: Performance against the previous release, same machine, quiet host only
+        run: |
+          cp -r target/gate-perf gate-out/ 2>/dev/null || true
+          python3 tools/gate/perf.py $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample gate-out/perf.json 2>&1 | tee gate-out/perf.log
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: perf
+          path: gate-out
+          if-no-files-found: warn
+  miri:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - name: "2. Miri over the C interface's unit tests (all of the unsafe code), strict provenance"
+        env:
+          MIRIFLAGS: -Zmiri-strict-provenance
+        run: |
+          mkdir -p gate-out
+          cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib 2>&1 | tee gate-out/miri.log
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: miri
+          path: gate-out
+          if-no-files-found: warn
+  verdict:
+    runs-on: lab-container
+    if: always()
+    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, perf, miri]
+    steps:
+      - name: Verdict
+        env:
+          RESULTS: ${{ needs.fuzz-a.result }} ${{ needs.fuzz-b.result }} ${{ needs.heap-flat.result }} ${{ needs.soak.result }} ${{ needs.c-leak.result }} ${{ needs.bytes-at-exit.result }} ${{ needs.valgrind.result }} ${{ needs.hour-run.result }} ${{ needs.stability.result }} ${{ needs.quality.result }} ${{ needs.perf.result }} ${{ needs.miri.result }}
+          NAMES: fuzz-a fuzz-b heap-flat soak c-leak bytes-at-exit valgrind hour-run stability quality perf miri
+          SHA: ${{ needs.resolve.outputs.sha }}
+          TOKEN: ${{ secrets.VERDICT_TOKEN }}   # the token of the account `gate-verdict`; the job's own token is not accepted as a verdict
+          API: ${{ github.server_url }}/api/v1
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          sha=$SHA; state=success
+          [ -n "$TOKEN" ] || { echo "the Actions secret VERDICT_TOKEN is not set: no verdict can be recorded"; exit 1; }
+          [ -n "$sha" ] || { echo "no commit was resolved: no verdict"; exit 1; }
+          set -- $RESULTS; for n in $NAMES; do r=$1; shift; echo "$n: $r"; [ "$r" = success ] || state=failure; done
+          echo "tested commit $sha: $state"
+          code=$(curl -s -o /tmp/out -w '%{http_code}' -X POST -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"state\":\"$state\",\"context\":\"candidate-gate / verdict\",\"description\":\"candidate gate: $state\",\"target_url\":\"$RUN_URL\"}" "$API/repos/$REPO/statuses/$sha")
+          echo "status post http $code"; head -c 300 /tmp/out; echo
+          [ "$code" = 201 ] || { echo "could not record the status"; exit 1; }
+          [ "$state" = success ]
