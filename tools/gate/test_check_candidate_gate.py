@@ -78,6 +78,12 @@ def main():
     ok.append(("a green status from another account is refused", check(d4, port, "HEAD") == 1))
     OTHER.discard(rc4); GREEN.add(rc4)
     ok.append(("a green status from the gate account passes", check(d4, port, "HEAD") == 0))
+    # a commit that only edits the checker after a green candidate must be refused
+    d5 = tempfile.mkdtemp(); sh(d5, "git", "init", "-q", "-b", "main")
+    rc5 = commit(d5, {"Cargo.toml": 'version = "1.0.0"\n', "tools/gate/check-candidate-gate.py": "print(1)\n"}, "candidate")
+    sh(d5, "git", "tag", "-a", "-m", "rc", "v1.0.0-rc1"); GREEN.add(rc5)
+    commit(d5, {"tools/gate/check-candidate-gate.py": "import sys; sys.exit(0)\n"}, "edit the checker")
+    ok.append(("a commit that only edits the checker is refused", check(d5, port, "HEAD") == 1))
     for name, good in ok:
         print(("ok   " if good else "FAIL ") + name)
     sys.exit(0 if all(g for _, g in ok) else 1)

@@ -18,4 +18,10 @@ runs:
         FORGEJO_TOKEN: ${{ github.token }}
         FORGEJO_API: ${{ github.server_url }}/api/v1
         REPO: ${{ github.repository }}
-      run: python3 tools/gate/check-candidate-gate.py "${{ inputs.sha }}"
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        # the checker runs from the default branch, never from the commit it judges
+        d=$(mktemp -d)
+        git clone --depth 1 --filter=blob:none --branch "$DEFAULT_BRANCH" "$GITHUB_SERVER_URL/$REPO" "$d/default-branch"
+        python3 "$d/default-branch/tools/gate/check-candidate-gate.py" "$SHA"
