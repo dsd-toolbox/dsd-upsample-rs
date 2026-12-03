@@ -267,24 +267,6 @@ def decide(commits, tags, tip_tags, manifest, changelog, verdict, major_forced=F
     return "rc", version
 
 
-def github_state(runs, combined):
-    """runs: GitHub check runs of a commit; combined: its combined legacy status. -> (state, names of the red ones)"""
-    bad, running = [], False
-    for r in runs:
-        if r.get("status") != "completed":
-            running = True
-        elif r.get("conclusion") not in ("success", "neutral", "skipped"):
-            bad.append(r.get("name", "?"))
-    for st in combined.get("statuses", []):
-        if st.get("state") in ("failure", "error"):
-            bad.append(st.get("context", "?"))
-        elif st.get("state") == "pending":
-            running = True
-    if bad:
-        return "red", sorted(set(bad))
-    return ("running" if running or not runs else "ok"), []
-
-
 def github_from_status(statuses, account):
     """The mirror (venus, with the GitHub App's token) reads GitHub's check runs of the commit it pushed and posts the
     commit status `github-checks` here (the lab's runners share one address and the unauthenticated GitHub limit is
@@ -365,7 +347,7 @@ def cmd_security(env):
             deps += sorted(manifest_deps(api.file(repo, n, head) or "", n) - manifest_deps(old, n))
         reviews = api.pages(f"/repos/{repo}/pulls/{pr_no}/reviews")
         state, desc = evaluate(touched, deps, reviews, head, author, cfg.get("reviewers", []), int(cfg.get("need", 2)))
-    except (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError) as e:  # red status, never a pass
+    except Exception as e:  # noqa: BLE001  any error ends in a red status, never a pass
         desc = f"check could not run: {type(e).__name__}"
     if state == "pending":
         # Ask the reviewer seats: the dispatcher wakes a Reviewer for a pull request that asks for it (also for a new
@@ -392,12 +374,17 @@ def label_id(api, repo, name):
     return j["id"] if c == 201 else None
 
 
-def issue_once(api, repo, title, body, labels):
-    prefix = None
+def issue_prefix(title):
+    """Titles of the same kind as `title`, of which only the newest issue stays open; None for other titles."""
     if title.startswith("Release preparation:"):
-        prefix = "Release preparation:"
-    elif title.startswith("GitHub checks red on "):
-        prefix = "GitHub checks red on " + title.split(" ")[4]
+        return "Release preparation:"
+    if title.startswith("GitHub checks red on "):
+        return "GitHub checks red on "     # any version or commit: an older red-check issue is closed
+    return None
+
+
+def issue_once(api, repo, title, body, labels):
+    prefix = issue_prefix(title)
     for i in api.pages(f"/repos/{repo}/issues?state=open&type=issues"):
         if i["title"] == title:
             return
