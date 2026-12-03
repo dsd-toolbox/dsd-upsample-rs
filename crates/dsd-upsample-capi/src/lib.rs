@@ -909,12 +909,17 @@ mod tests {
     /// out_samples is not written.
     #[test]
     fn no_callback_after_free_in_finish() {
-        for (kind, rate, out) in [
+        let cases = [
             (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
             (DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128),
             (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
             (DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64),
-        ] {
+        ];
+        // Under Miri (about 1,000 times slower) one DSD and one PCM case: they reach the same
+        // unsafe blocks (push_dsd, push_pcm, finish, free inside the callback) as the four.
+        #[cfg(miri)]
+        let cases = [cases[1], cases[3]];
+        for (kind, rate, out) in cases {
             let (calls, _, r, n) = finish_with(false, kind, rate, out);
             assert_eq!(r, DSDUP_OK);
             assert_ne!(n, 12345);
