@@ -171,6 +171,10 @@ mod linux {
         Kind { name, end }
     }
 
+    /// Fixed upper bound for the peak live heap of any one conversion (the largest kind,
+    /// dsd64-stereo, peaks near 40 MB with the current queue depth).
+    const PEAK_CAP: usize = 64 << 20;
+
     const KINDS: [Kind; 14] = [
         k("dsd256-stereo", End::Ok),
         k("dsd64-stereo", End::Ok),
@@ -415,21 +419,35 @@ mod linux {
                 ));
             }
         }
-        // The queues are bounded, so the peak of one kind varies only with the blocks in
-        // flight (thread timing): it must not climb from round to round.
+        // The queues are bounded, so the peak of one kind varies with the blocks in flight
+        // (thread timing) but must not climb from round to round, and must stay under a
+        // fixed cap. The smallest sample is timing-dependent and says nothing about
+        // growth, so it is not compared: the largest peak of the last quarter of rounds is
+        // compared with the largest of the first quarter.
         for (kind, k) in KINDS.iter().enumerate() {
             let p: Vec<usize> = rows
                 .iter()
                 .filter(|r| r.kind == kind)
                 .map(|r| r.peak)
                 .collect();
-            if let (Some(&lo), Some(&hi)) = (p.iter().min(), p.iter().max()) {
-                if hi > 2 * lo + (4 << 20) {
-                    failures.push(format!(
-                        "{}: peak live heap between {lo} and {hi} B",
-                        k.name
-                    ));
-                }
+            let q = p.len() / 4;
+            if q == 0 {
+                continue;
+            }
+            let first = p[..q].iter().copied().max().unwrap_or(0);
+            let last = p[p.len() - q..].iter().copied().max().unwrap_or(0);
+            let all = p.iter().copied().max().unwrap_or(0);
+            if last > first + first / 4 + (2 << 20) {
+                failures.push(format!(
+                    "{}: peak live heap climbs: largest of first {q} rounds {first} B, of last {q} rounds {last} B",
+                    k.name
+                ));
+            }
+            if all > PEAK_CAP {
+                failures.push(format!(
+                    "{}: peak live heap {all} B over the cap of {PEAK_CAP} B",
+                    k.name
+                ));
             }
         }
         (rows, failures)
