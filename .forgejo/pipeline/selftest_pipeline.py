@@ -50,6 +50,19 @@ class Selftest(unittest.TestCase):
         self.assertEqual(pl.gate_verdict([st(2, acct, "success"), st(1, acct, "failure")], gate, acct), "success")
         self.assertIsNone(pl.gate_verdict([st(1, acct, "success", "other")], gate, acct))
 
+    def test_github_checks_counts_only_from_the_checks_account(self):
+        def st(i, who, state):
+            d = {"id": i, "context": "github-checks", "status": state, "description": "red: lint"}
+            if who:
+                d["creator"] = {"login": who}
+            return d
+        me = "mirror"
+        self.assertEqual(pl.github_from_status([st(1, "other", "success")], me), ("absent", []))
+        self.assertEqual(pl.github_from_status([st(1, None, "success")], me), ("absent", []))
+        self.assertEqual(pl.github_from_status([st(1, me, "failure"), st(2, "other", "success")], me), ("red", ["lint"]))
+        self.assertEqual(pl.github_from_status([st(1, "other", "failure"), st(2, me, "success")], me), ("ok", []))
+        self.assertEqual(pl.github_from_status([st(1, me, "pending")], me), ("running", []))
+
 
 if __name__ == "__main__":
     unittest.main()
