@@ -2,6 +2,7 @@
 # (vX.Y.Z-rcN) or by hand with a ref. One job per gate item, each running the plan's own script at the
 # plan's own size; the last job, `candidate-gate / verdict`, is green only if every item passed and then
 # posts the commit status that tools/gate/check-candidate-gate.py reads before a final tag is created.
+# Gate scripts (tools/gate) always come from the workflow ref, overlaid on the tested checkout.
 # Not covered here (see docs/lab-ci.md): items 3 (real music), 4 (installers on macOS and Windows),
 # 5 (documentation walk-through), 6 (independent review), and the 8-file and music-set parts of item 2.
 name: candidate-gate
@@ -52,6 +53,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$FUZZ_NIGHTLY"
       - name: "1. Fuzzing: stream, convert and cli_args, two hours each in parallel (first segment)"
@@ -79,6 +87,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v3
         with:
@@ -104,6 +119,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: 2. Heap-flat with its three positive controls, 100 rounds
@@ -126,6 +148,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: "2. Soak: 1,200 conversions"
@@ -148,6 +177,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: 2. C leak loop under AddressSanitizer, 1,000 iterations, with its positive control
@@ -169,6 +205,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - run: cargo build --locked --release -p dsd-upsample-cli
@@ -191,6 +234,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - run: cargo build --locked --release -p dsd-upsample-cli
@@ -213,6 +263,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - run: cargo build --locked --release -p dsd-upsample-cli
@@ -235,6 +292,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: "8. Headroom and modulator stability of every accepted combination (60 s set, defaults and --gain -3)"
@@ -263,6 +327,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: Build the previous release
@@ -302,6 +373,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: Build the previous release
@@ -341,6 +419,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - uses: actions/download-artifact@v3
@@ -388,6 +473,13 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: Build the previous release
