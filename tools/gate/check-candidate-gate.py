@@ -7,7 +7,7 @@ candidate gate (.forgejo/workflows/candidate-gate.yml).
 
 The candidate-gate workflow's last job (`candidate-gate / verdict`) is green only if every gate item
 passed, and then posts a commit status with that context on the commit it tested. This script
-succeeds when:
+succeeds when (a verdict counts only if the gate account posted it):
   1. that exact commit has the status `candidate-gate / verdict` in state success; or
   2. the commit is a descendant of a release candidate commit that has it, and the changes since
      that candidate are only the ones docs/release-test-plan.md allows on top of the last candidate:
@@ -25,6 +25,8 @@ import sys
 import urllib.request
 
 CONTEXT = "candidate-gate / verdict"
+# Only a status created by this account counts as a verdict (override: GATE_ACCOUNT).
+GATE_ACCOUNT = "gate-verdict"
 # What may differ between the last candidate and the final tag (release test plan, "Later candidates").
 ALLOWED = [r"^CHANGELOG\.md$", r"^CITATION\.cff$", r"^docs/.*\.md$", r"^docs/quality/.*\.md$"]
 VERSION_ONLY = ["Cargo.toml", "Cargo.lock", "crates/dsd-upsample/Cargo.toml",
@@ -36,18 +38,25 @@ def git(*a):
 
 
 def green(api, repo, token, sha):
-    req = urllib.request.Request(f"{api}/repos/{repo}/commits/{sha}/statuses?limit=50",
-                                 headers={"Authorization": f"token {token}"})
-    rows = json.load(urllib.request.urlopen(req))
-    mine = [r for r in rows if r["context"] == CONTEXT]
+    account = os.environ.get("GATE_ACCOUNT") or GATE_ACCOUNT
+    rows = []
+    for page in range(1, 21):  # all pages: a busy commit has many statuses
+        req = urllib.request.Request(f"{api}/repos/{repo}/commits/{sha}/statuses?limit=50&page={page}",
+                                     headers={"Authorization": f"token {token}"})
+        got = json.load(urllib.request.urlopen(req))
+        rows += got
+        if len(got) < 50:
+            break
+    mine = [r for r in rows if r["context"] == CONTEXT
+            and ((r.get("creator") or {}).get("login") or (r.get("creator") or {}).get("username")) == account]
     mine.sort(key=lambda r: r["created_at"], reverse=True)  # the newest one counts
     return bool(mine) and (mine[0].get("status") or mine[0].get("state")) == "success"
 
 
 def only_release_edits(rc, sha):
-    for f in git("diff", "--name-only", rc, sha).splitlines():
+    for f in git("diff", "--name-only", "--no-renames", rc, sha).splitlines():
         if f in VERSION_ONLY:
-            changed = [l for l in git("diff", "-U0", rc, sha, "--", f).splitlines()
+            changed = [l for l in git("diff", "--no-renames", "-U0", rc, sha, "--", f).splitlines()
                        if l[:1] in "+-" and not l.startswith(("+++", "---"))]
             # Cargo.toml: version lines; Cargo.lock: the version line of our own crates
             if any(not re.match(r"^[+-]version = \"[0-9][^\"]*\"$", l) for l in changed):

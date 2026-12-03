@@ -21,15 +21,36 @@ env:
   FUZZ_NIGHTLY: nightly-2026-11-01
   DSD_MEASURE: v0.1.2
 jobs:
+  # One commit for the whole gate: the ref is resolved to a full SHA here, once, and every job checks out
+  # and the verdict is posted on that SHA, however the branch moves during the hours the gate takes.
+  resolve:
+    runs-on: lab-container
+    outputs:
+      sha: ${{ steps.r.outputs.sha }}
+    steps:
+      - name: Resolve the tested commit (no repository code is checked out in this job)
+        id: r
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+          READ: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(node -e 'const r=process.env;fetch(`${r.API}/repos/${r.REPO}/commits?sha=${encodeURIComponent(r.REF)}&limit=1&stat=false&verification=false&files=false`,{headers:{Authorization:"token "+r.READ}}).then(x=>x.json()).then(j=>console.log(j[0].sha))')
+          case "$sha" in *[!0-9a-f]*|"") echo "could not resolve $REF to a commit"; exit 1;; esac
+          [ "${#sha}" = 40 ] || { echo "not a full commit SHA: $sha"; exit 1; }
+          echo "tested commit $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
   # Forgejo ends a task after 3 hours (server side), so item 1's four hours per target run as two
   # two-hour segments, the second starting from the first's corpus: the same target, four hours in all.
   fuzz-a:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$FUZZ_NIGHTLY"
@@ -52,11 +73,11 @@ jobs:
   fuzz-b:
     runs-on: lab-gate
     timeout-minutes: 170
-    needs: [fuzz-a]
+    needs: [resolve, fuzz-a]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v3
@@ -76,11 +97,12 @@ jobs:
 
   heap-flat:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -97,11 +119,12 @@ jobs:
 
   soak:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -118,11 +141,12 @@ jobs:
 
   c-leak:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -138,11 +162,12 @@ jobs:
 
   bytes-at-exit:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -159,11 +184,12 @@ jobs:
 
   valgrind:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -180,11 +206,12 @@ jobs:
 
   hour-run:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -201,11 +228,12 @@ jobs:
 
   stability:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -228,17 +256,20 @@ jobs:
 
   quality-dsd256:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 175
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
         run: |
-          prev=${{ inputs.previous }}
+          prev=$PREVIOUS
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
@@ -264,17 +295,20 @@ jobs:
 
   quality-low:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 175
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
         run: |
-          prev=${{ inputs.previous }}
+          prev=$PREVIOUS
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
@@ -301,11 +335,11 @@ jobs:
   quality:
     runs-on: lab-gate
     timeout-minutes: 120
-    needs: [quality-dsd256, quality-low]
+    needs: [resolve, quality-dsd256, quality-low]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
@@ -318,8 +352,10 @@ jobs:
           name: quality-low
           path: shares/b
       - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
         run: |
-          prev=${{ inputs.previous }}
+          prev=$PREVIOUS
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
@@ -346,17 +382,19 @@ jobs:
   perf:
     runs-on: lab-perf
     timeout-minutes: 180
-    needs: [fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, miri]
+    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, miri]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
       - run: rustup default "$RUST_STABLE"
       - name: Build the previous release
+        env:
+          PREVIOUS: ${{ inputs.previous }}
         run: |
-          prev=${{ inputs.previous }}
+          prev=$PREVIOUS
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
@@ -376,11 +414,12 @@ jobs:
           if-no-files-found: warn
   miri:
     runs-on: lab-gate
+    needs: [resolve]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
       - name: "2. Miri over the C interface's unit tests (all of the unsafe code), strict provenance"
         env:
           MIRIFLAGS: -Zmiri-strict-provenance
@@ -396,23 +435,13 @@ jobs:
   verdict:
     runs-on: lab-container
     if: always()
-    needs: [fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, perf, miri]
+    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, perf, miri]
     steps:
-      - name: Resolve the tested commit (no repository code is checked out in this job)
-        id: resolve
-        env:
-          REF: ${{ inputs.ref || github.sha }}
-          READ: ${{ secrets.GITHUB_TOKEN }}
-          API: ${{ github.server_url }}/api/v1
-          REPO: ${{ github.repository }}
-        run: |
-          sha=$(node -e 'const r=process.env;fetch(`${r.API}/repos/${r.REPO}/commits?sha=${encodeURIComponent(r.REF)}&limit=1&stat=false&verification=false&files=false`,{headers:{Authorization:"token "+r.READ}}).then(x=>x.json()).then(j=>console.log(j[0].sha))')
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Verdict
         env:
           RESULTS: ${{ needs.fuzz-a.result }} ${{ needs.fuzz-b.result }} ${{ needs.heap-flat.result }} ${{ needs.soak.result }} ${{ needs.c-leak.result }} ${{ needs.bytes-at-exit.result }} ${{ needs.valgrind.result }} ${{ needs.hour-run.result }} ${{ needs.stability.result }} ${{ needs.quality.result }} ${{ needs.perf.result }} ${{ needs.miri.result }}
           NAMES: fuzz-a fuzz-b heap-flat soak c-leak bytes-at-exit valgrind hour-run stability quality perf miri
-          SHA: ${{ steps.resolve.outputs.sha }}
+          SHA: ${{ needs.resolve.outputs.sha }}
           TOKEN: ${{ secrets.VERDICT_TOKEN }}   # the token of the account `gate-verdict`; the job's own token is not accepted as a verdict
           API: ${{ github.server_url }}/api/v1
           REPO: ${{ github.repository }}
