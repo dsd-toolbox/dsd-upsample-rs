@@ -8,7 +8,7 @@ use dsd_upsample::dsd2pcm::dsf::DsfWriter;
 use dsd_upsample::dsd2pcm::io::DsdWrite;
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::dsd2pcm::{open_input, Input};
-use dsd_upsample::salvage::{salvage_with, STEP_BYTES};
+use dsd_upsample::salvage::salvage_with;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert, convert_file, Gap, GapReason, InputFormat, Options, Output, Stream};
 use std::io::Cursor;
@@ -119,7 +119,8 @@ fn dff_truncated_is_converted_up_to_the_end_of_the_file() {
     let g = rep.gaps[0];
     assert_eq!(g.reason, GapReason::Truncated);
     assert_eq!(g.position + g.length, declared);
-    assert_eq!(g.position % (8 * STEP_BYTES as u64), 0);
+    // whole bytes per channel; the last step may be partial
+    assert_eq!(g.position % 8, 0);
     // about 60 % of the audio, less the header and less than one step per channel
     assert!(
         g.position > declared * 55 / 100 && g.position < declared * 6 / 10,
@@ -275,8 +276,13 @@ fn dsf_tag_after_the_data_is_not_converted_as_audio() {
     let whole = d.join("whole.dsf");
     std::fs::write(&whole, dsf_bytes(0.2)).unwrap();
     let (_, samples) = dsd_data(&whole);
-    let reference = clean_output(&whole, &d.join("ref.dff"));
+    // the data chunk holds whole blocks; the clean file counts all of them
+    let samples = samples.div_ceil(4096 * 8) * 4096 * 8;
     let mut bytes = std::fs::read(&whole).unwrap();
+    bytes[64..72].copy_from_slice(&samples.to_le_bytes());
+    let clean = d.join("clean.dsf");
+    std::fs::write(&clean, &bytes).unwrap();
+    let reference = clean_output(&clean, &d.join("ref.dff"));
     // a sample count larger than the data chunk, and a tag after the data
     bytes[64..72].copy_from_slice(&(samples * 2).to_le_bytes());
     bytes.extend_from_slice(&[0xFF; 20_000]);
