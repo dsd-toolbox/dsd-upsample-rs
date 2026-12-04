@@ -62,6 +62,53 @@ class Selftest(unittest.TestCase):
         self.assertEqual(pl.github_from_status(mixed, acct), ("red", ["codeql"]))
         self.assertEqual(pl.github_from_status([st(1, acct, "pending"), st(2, acct, "success")], acct), ("ok", []))
 
+    def test_issue_prefix_closes_older_red_check_issues_of_other_commits(self):
+        self.assertEqual(pl.issue_prefix("GitHub checks red on 1234abcd: codeql"), "GitHub checks red on ")
+        self.assertEqual(pl.issue_prefix("Release preparation: 1.2.3"), "Release preparation:")
+        self.assertIsNone(pl.issue_prefix("something else"))
+
+        class Fake:
+            def __init__(self):
+                self.closed, self.opened = [], []
+
+            def pages(self, path):
+                return [{"number": 1, "title": "GitHub checks red on 11111111: codeql"}]
+
+            def call(self, method, path, body=None):
+                (self.closed if method == "PATCH" else self.opened).append(path)
+                return 201, {"id": 1}
+
+        api = Fake()
+        pl.issue_once(api, "o/r", "GitHub checks red on 22222222: codeql", "b", [])
+        self.assertEqual(api.closed, ["/repos/o/r/issues/1"])
+
+    def test_security_posts_a_red_status_on_any_error(self):
+        posted = []
+
+        class Fake:
+            def __init__(self, *a):
+                pass
+
+            def get(self, path, raw=False):
+                return {"head": {"sha": HEAD}, "base": {"sha": OLD, "ref": "main"}, "user": {"login": "c"}}
+
+            def file(self, *a):
+                raise ZeroDivisionError("unexpected")
+
+            def call(self, method, path, body=None):
+                posted.append(body)
+                return 201, {}
+
+        old = pl.Api
+        pl.Api = Fake
+        try:
+            with self.assertRaises(SystemExit):
+                pl.cmd_security({"API": "x", "TOKEN": "t", "REPO": "o/r", "PR": "1"})
+        finally:
+            pl.Api = old
+        self.assertEqual(posted[-1]["state"], "failure")
+        self.assertEqual(posted[-1]["context"], "security-approvals")
+
 
 if __name__ == "__main__":
     unittest.main()

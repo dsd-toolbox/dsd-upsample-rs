@@ -228,3 +228,27 @@ fn no_overwrite_race() {
     assert_eq!(names(&d), ["in.dsf", "out.dsf"]);
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// A 4-channel WAV with a 3.1 channel mask gets DSF channel type 5; quad gets 4.
+#[test]
+fn wav_channel_mask_sets_dsf_type() {
+    use dsd_upsample::dsd2pcm::dsf::DsfReader;
+    use dsd_upsample::dsd2pcm::io::DsdRead;
+    use dsd_upsample::dsd2pcm::wav::{WavFormat, WavWriter};
+    let d = scratch("mask");
+    for (mask, want) in [(0x0Fu32, 5u32), (0x33, 4)] {
+        let mut w = WavWriter::new(Cursor::new(Vec::new()), WavFormat::I24, 4, 44_100).unwrap();
+        w.write_raw(&vec![0u8; 4 * 3 * 4410]).unwrap();
+        w.finish().unwrap();
+        let mut b = w.into_inner().into_inner();
+        // fmt chunk body starts at 20; the channel mask is 20 bytes into it.
+        b[40..44].copy_from_slice(&mask.to_le_bytes());
+        let inp = d.join("in.wav");
+        std::fs::write(&inp, b).unwrap();
+        let out = d.join("out.dsf");
+        convert_file_to(&inp, &out, &opts(false), &FileOutput::default(), None).unwrap();
+        let r =
+            DsfReader::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).unwrap();
+        assert_eq!(r.channel_type(), Some(want), "mask {mask:#x}");
+    }
+}

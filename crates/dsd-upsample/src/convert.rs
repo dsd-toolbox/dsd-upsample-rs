@@ -367,7 +367,7 @@ fn convert_file_impl(
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
-    let mut report = write_output(inp, out, opts, container, new_tag, progress)?;
+    let mut report = write_output(input, inp, out, opts, container, new_tag, progress)?;
     report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
@@ -429,7 +429,74 @@ fn dsf_data_len(path: &Path) -> Result<Option<(u64, u64)>> {
     Ok(Some((le64(&d[4..12]).saturating_sub(12), block)))
 }
 
+/// DSF channel type for `channels` channels with the `WAVE_FORMAT_EXTENSIBLE` channel
+/// `mask` (Sony's DSF specification 1.01, types 1 to 7). `None` for a mask the types do
+/// not describe; the writer then picks the type from the count.
+fn dsf_type_for_mask(channels: u16, mask: u32) -> Option<u32> {
+    const FL: u32 = 0x1;
+    const FR: u32 = 0x2;
+    const FC: u32 = 0x4;
+    const LFE: u32 = 0x8;
+    const BL: u32 = 0x10;
+    const BR: u32 = 0x20;
+    const SL: u32 = 0x200;
+    const SR: u32 = 0x400;
+    let front = FL | FR;
+    let rear = |m: u32| m == BL | BR || m == SL | SR;
+    let rest = mask & !front;
+    match channels {
+        1 | 2 => None,
+        3 if mask == front | FC => Some(3),
+        4 if mask == front | FC | LFE => Some(5),
+        4 if mask & front == front && rear(rest) => Some(4),
+        5 if mask & (front | FC) == front | FC && rear(rest & !FC) => Some(6),
+        6 if mask & (front | FC | LFE) == front | FC | LFE && rear(rest & !(FC | LFE)) => Some(7),
+        _ => None,
+    }
+}
+
+/// The channel mask of a WAV file's `WAVE_FORMAT_EXTENSIBLE` `fmt ` chunk, if it has one.
+fn wav_channel_mask(path: &Path) -> Option<u32> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = File::open(path).ok()?;
+    let mut h = [0u8; 12];
+    f.read_exact(&mut h).ok()?;
+    if &h[..4] != b"RIFF" || &h[8..] != b"WAVE" {
+        return None;
+    }
+    for _ in 0..64 {
+        let mut c = [0u8; 8];
+        f.read_exact(&mut c).ok()?;
+        let size = u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
+        match &c[..4] {
+            b"fmt " => {
+                if !(40..=1024).contains(&size) {
+                    return None;
+                }
+                let mut b = vec![0u8; size as usize];
+                f.read_exact(&mut b).ok()?;
+                if u16::from_le_bytes([b[0], b[1]]) != 0xFFFE {
+                    return None;
+                }
+                return Some(u32::from_le_bytes([b[20], b[21], b[22], b[23]]));
+            }
+            b"data" => return None,
+            _ => {
+                f.seek(SeekFrom::Current(i64::from(size) + i64::from(size & 1)))
+                    .ok()?;
+            }
+        }
+    }
+    None
+}
+
+/// The DSF channel type a PCM input file's channel mask asks for, if any.
+fn mask_type(path: &Path, channels: u16) -> Option<u32> {
+    dsf_type_for_mask(channels, wav_channel_mask(path)?)
+}
+
 fn write_output(
+    input_path: &Path,
     inp: Input,
     out: BufWriter<File>,
     opts: &Options,
@@ -473,7 +540,11 @@ fn write_output(
                     r.channel_type(),
                     new_tag.or_else(|| r.metadata().map(<[u8]>::to_vec)),
                 ),
-                Input::Pcm(r) => (r.info().channels, None, new_tag),
+                Input::Pcm(r) => (
+                    r.info().channels,
+                    mask_type(input_path, r.info().channels),
+                    new_tag,
+                ),
             };
             let rate = BASE * mult;
             let mut sink: Box<dyn DsdWrite> = match container {
@@ -1662,5 +1733,24 @@ mod alignment {
                 assert!(e < 1e-6, "{rate} Hz to DSD{mult}: max error {e:e}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod channel_mask {
+    use super::dsf_type_for_mask as t;
+
+    #[test]
+    fn masks_map_to_dsf_types() {
+        assert_eq!(t(4, 0x0F), Some(5)); // FL FR FC LFE: 3.1
+        assert_eq!(t(4, 0x33), Some(4)); // quad, rear
+        assert_eq!(t(4, 0x603), Some(4)); // quad, side
+        assert_eq!(t(3, 0x07), Some(3));
+        assert_eq!(t(5, 0x37), Some(6));
+        assert_eq!(t(6, 0x3F), Some(7));
+        assert_eq!(t(6, 0x60F), Some(7));
+        assert_eq!(t(6, 0), None);
+        assert_eq!(t(4, 0x0B), None);
+        assert_eq!(t(2, 0x3), None);
     }
 }

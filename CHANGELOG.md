@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Fixed
+- DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel
+  3.1 WAV (FL, FR, C, LFE) is now written as DSF channel type 5 (3.1), not type 4 (quad).
+  Masks for 3, 4, 5 and 5.1 channels map to types 3 to 7; any other mask keeps the type
+  chosen from the channel count. The audio is unchanged. FLAC input and DFF channel IDs
+  are not covered yet.
+
 ### Added
 - Salvage mode (`--salvage`, `Options::salvage`, [`dsd_upsample::salvage`]): an input that ends
   before its declared length is converted up to its last good data instead of being refused.
