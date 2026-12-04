@@ -53,14 +53,37 @@ def green(api, repo, token, sha):
     return bool(mine) and (mine[0].get("status") or mine[0].get("state")) == "success"
 
 
+OWN_CRATES = {"dsd-upsample", "dsd-upsample-cli", "dsd-upsample-capi"}
+VERSION_LINE = re.compile(r'^version = "[0-9][^"]*"\s*$')
+
+
+def blank_release_versions(text, lock):
+    """The text with the version lines of our own crates replaced by a marker: [package] and
+    [workspace.package] in Cargo.toml, packages named in OWN_CRATES in Cargo.lock. A version in any
+    other table (a table-form dependency, a foreign lock entry) stays and so counts as a change."""
+    out, section, name = [], None, None
+    for line in text.splitlines():
+        t = line.strip()
+        if t.startswith("["):
+            section, name = t, None
+        elif lock and section == "[[package]]" and name is None and t.startswith("name = "):
+            name = t.split('"')[1] if '"' in t else None
+        mine = (section == "[[package]]" and name in OWN_CRATES) if lock else \
+            section in ("[package]", "[workspace.package]")
+        out.append("version = <release>" if mine and VERSION_LINE.match(line) else line)
+    return "\n".join(out)
+
+
 def only_release_edits(rc, sha):
     for f in git("diff", "--name-only", "--no-renames", rc, sha).splitlines():
         if f in VERSION_ONLY:
-            changed = [l for l in git("diff", "--no-renames", "-U0", rc, sha, "--", f).splitlines()
-                       if l[:1] in "+-" and not l.startswith(("+++", "---"))]
-            # Cargo.toml: version lines; Cargo.lock: the version line of our own crates
-            if any(not re.match(r"^[+-]version = \"[0-9][^\"]*\"$", l) for l in changed):
-                return f"{f}: changes other than version lines"
+            try:
+                old, new = git("show", f"{rc}:{f}"), git("show", f"{sha}:{f}")
+            except subprocess.CalledProcessError:
+                return f"{f}: added or removed"
+            lock = f.endswith(".lock")
+            if blank_release_versions(old, lock) != blank_release_versions(new, lock):
+                return f"{f}: changes other than the version of our own crates"
         elif not any(re.match(p, f) for p in ALLOWED):
             return f"{f}: not an edit the plan allows after the last candidate"
     return None

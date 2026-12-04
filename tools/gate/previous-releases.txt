@@ -1,0 +1,3 @@
+# Previous releases the gate compares against: tag, commit (peeled). The gate fails if a tag moved.
+v0.1.0 aa033c70097b67e4f09dbe30de66dbc6a4b26620
+v0.1.1 8f901f948c32de2bb3e376d6d19d263201dbe234

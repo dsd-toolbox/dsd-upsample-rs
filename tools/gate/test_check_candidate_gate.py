@@ -53,13 +53,13 @@ def main():
     srv = HTTPServer(("127.0.0.1", 0), H); port = srv.server_port
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     d = tempfile.mkdtemp(); sh(d, "git", "init", "-q", "-b", "main")
-    rc = commit(d, {"Cargo.toml": 'version = "1.0.0"\n', "src/lib.rs": "a\n", "CHANGELOG.md": "x\n"}, "candidate")
+    rc = commit(d, {"Cargo.toml": '[package]\nversion = "1.0.0"\n', "src/lib.rs": "a\n", "CHANGELOG.md": "x\n"}, "candidate")
     sh(d, "git", "tag", "-a", "-m", "rc", "v1.0.0-rc1")
     ok = []
     ok.append(("no verdict is refused", check(d, port, "HEAD") == 1))
     GREEN.add(rc)
     ok.append(("the candidate itself passes", check(d, port, "v1.0.0-rc1") == 0))
-    commit(d, {"Cargo.toml": 'version = "1.0.1"\n', "CHANGELOG.md": "y\n", "docs/quality/1.0.1.md": "q\n"}, "release edits")
+    commit(d, {"Cargo.toml": '[package]\nversion = "1.0.1"\n', "CHANGELOG.md": "y\n", "docs/quality/1.0.1.md": "q\n"}, "release edits")
     ok.append(("version, changelog and quality page only: passes", check(d, port, "HEAD") == 0))
     commit(d, {"src/lib.rs": "b\n"}, "code change")
     ok.append(("a source change after the candidate is refused", check(d, port, "HEAD") == 1))
@@ -78,6 +78,19 @@ def main():
     ok.append(("a green status from another account is refused", check(d4, port, "HEAD") == 1))
     OTHER.discard(rc4); GREEN.add(rc4)
     ok.append(("a green status from the gate account passes", check(d4, port, "HEAD") == 0))
+    # a version change inside a table-form dependency is not a release edit
+    d5 = tempfile.mkdtemp(); sh(d5, "git", "init", "-q", "-b", "main")
+    toml = '[package]\nname = "x"\nversion = "1.0.0"\n\n[dependencies.serde]\nversion = "1.0.0"\n'
+    rc5 = commit(d5, {"Cargo.toml": toml}, "candidate"); sh(d5, "git", "tag", "-a", "-m", "rc", "v1.0.0-rc1"); GREEN.add(rc5)
+    commit(d5, {"Cargo.toml": toml.replace('version = "1.0.0"', 'version = "2.0.0"')}, "bump both")
+    ok.append(("a table-form dependency version change is refused", check(d5, port, "HEAD") == 1))
+    d6 = tempfile.mkdtemp(); sh(d6, "git", "init", "-q", "-b", "main")
+    lock = '[[package]]\nname = "dsd-upsample"\nversion = "1.0.0"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+    rc6 = commit(d6, {"Cargo.lock": lock}, "candidate"); sh(d6, "git", "tag", "-a", "-m", "rc", "v1.0.0-rc1"); GREEN.add(rc6)
+    commit(d6, {"Cargo.lock": lock.replace('"dsd-upsample"\nversion = "1.0.0"', '"dsd-upsample"\nversion = "1.0.1"')}, "own crate")
+    ok.append(("Cargo.lock: our own crate's version passes", check(d6, port, "HEAD") == 0))
+    commit(d6, {"Cargo.lock": lock.replace('"serde"\nversion = "1.0.0"', '"serde"\nversion = "1.0.9"')}, "foreign crate")
+    ok.append(("Cargo.lock: a foreign package's version is refused", check(d6, port, "HEAD") == 1))
     for name, good in ok:
         print(("ok   " if good else "FAIL ") + name)
     sys.exit(0 if all(g for _, g in ok) else 1)
