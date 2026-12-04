@@ -11,7 +11,7 @@ keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 
 [dependencies]
-dsd2pcm = "0.1.2"
+dsd2pcm = "0.2.1"
 same-file = "1.0.6"
 
 [dev-dependencies]

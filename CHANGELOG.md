@@ -10,8 +10,14 @@ All notable changes to this project are listed here. The format follows
 - DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel
   3.1 WAV (FL, FR, C, LFE) is now written as DSF channel type 5 (3.1), not type 4 (quad).
   Masks for 3, 4, 5 and 5.1 channels map to types 3 to 7; any other mask keeps the type
-  chosen from the channel count. The audio is unchanged. FLAC input and DFF channel IDs
-  are not covered yet.
+  chosen from the channel count. The audio is unchanged. FLAC input uses its channel mask
+  the same way.
+- WAV output from a DSD input carries the input's channel layout as its channel mask (a
+  type-5 DSF, 3.1, no longer gets the quad mask). DFF output still writes dsd2pcm's fixed
+  channel IDs; that needs a dsd2pcm change.
+
+### Changed
+- Depends on dsd2pcm 0.2.1 (was 0.1.2), for the channel-mask API.
 
 ## 0.1.1 - 2026-11-26
 

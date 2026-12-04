@@ -337,7 +337,7 @@ fn convert_file_impl(
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
-    let report = write_output(input, inp, out, opts, container, new_tag, progress)?;
+    let report = write_output(inp, out, opts, container, new_tag, progress)?;
     sync.sync_all()?;
     drop(sync);
     temp.commit(output, file.no_overwrite)?;
@@ -424,48 +424,7 @@ fn dsf_type_for_mask(channels: u16, mask: u32) -> Option<u32> {
     }
 }
 
-/// The channel mask of a WAV file's `WAVE_FORMAT_EXTENSIBLE` `fmt ` chunk, if it has one.
-fn wav_channel_mask(path: &Path) -> Option<u32> {
-    use std::io::{Read, Seek, SeekFrom};
-    let mut f = File::open(path).ok()?;
-    let mut h = [0u8; 12];
-    f.read_exact(&mut h).ok()?;
-    if &h[..4] != b"RIFF" || &h[8..] != b"WAVE" {
-        return None;
-    }
-    for _ in 0..64 {
-        let mut c = [0u8; 8];
-        f.read_exact(&mut c).ok()?;
-        let size = u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
-        match &c[..4] {
-            b"fmt " => {
-                if !(40..=1024).contains(&size) {
-                    return None;
-                }
-                let mut b = vec![0u8; size as usize];
-                f.read_exact(&mut b).ok()?;
-                if u16::from_le_bytes([b[0], b[1]]) != 0xFFFE {
-                    return None;
-                }
-                return Some(u32::from_le_bytes([b[20], b[21], b[22], b[23]]));
-            }
-            b"data" => return None,
-            _ => {
-                f.seek(SeekFrom::Current(i64::from(size) + i64::from(size & 1)))
-                    .ok()?;
-            }
-        }
-    }
-    None
-}
-
-/// The DSF channel type a PCM input file's channel mask asks for, if any.
-fn mask_type(path: &Path, channels: u16) -> Option<u32> {
-    dsf_type_for_mask(channels, wav_channel_mask(path)?)
-}
-
 fn write_output(
-    input_path: &Path,
     inp: Input,
     out: BufWriter<File>,
     opts: &Options,
@@ -479,7 +438,14 @@ fn write_output(
                 return Err(Error::Unsupported("PCM output needs DSD input".into()));
             };
             let info = r.info();
-            let mut w = WavWriter::new(out, WavFormat::I24, info.channels, rate.hz())?;
+            // A DSD input's channel layout (DSF type, DFF IDs) becomes the WAV channel mask;
+            // a mask that does not fit the channel count gives the count's default.
+            let mask = r
+                .channel_mask()
+                .filter(|m| m.count_ones() == u32::from(info.channels))
+                .unwrap_or_else(|| dsd2pcm::wav::channel_mask(info.channels));
+            let mut w =
+                WavWriter::with_channel_mask(out, WavFormat::I24, info.channels, rate.hz(), mask)?;
             let pcm_opts = pcm_options(opts, rate);
             let mut hook = |p: dsd2pcm::convert::Progress| {
                 if let Some(f) = progress.as_mut() {
@@ -510,7 +476,9 @@ fn write_output(
                 ),
                 Input::Pcm(r) => (
                     r.info().channels,
-                    mask_type(input_path, r.info().channels),
+                    // WAV and FLAC inputs carry the mask; the writer falls back to the count.
+                    r.channel_mask()
+                        .and_then(|m| dsf_type_for_mask(r.info().channels, m)),
                     new_tag,
                 ),
             };
