@@ -106,6 +106,26 @@ Multichannel files need about twice that: two files at a time from a mix that in
 input's metadata tag (ID3) is copied to DSF output (unless `--tag` replaces it) and is held in
 memory twice while the file converts; a tag larger than 16 MiB is not carried over.
 
+## Damaged input: salvage mode
+
+By default a damaged input is refused with an error. With `--salvage` the converter gets all
+the audio it can from a file that ends early (an interrupted copy or download):
+
+- the file is converted up to its last good data, and the output ends there;
+- every gap is reported on stderr (position and length in input samples and seconds, and the
+  reason, `truncated`), and with `--json` the `done` event carries `damaged` and `gaps`;
+- the exit status is 3 ("converted, with damage") when any file had a gap, instead of 0; a
+  file that could not be converted at all is still status 1 and wins in a batch;
+- a whole file converts exactly as without `--salvage`.
+
+What is covered: DSF, DFF, WAV and FLAC files that end before the length they declare. A DSF
+file is cut at the last whole block (4096 bytes per channel, about 93 ms of DSD64); DFF, WAV and
+FLAC lose less than 256 DSD bytes or 64 PCM frames at the end. A FLAC frame that fails its
+checks ends the readable audio at that frame. DSF, DFF and WAV carry no checksums, so damage in
+the middle of their data cannot be detected and the file converts as it is. Replacing damaged
+stretches in the middle of a stream with silence is not done yet. Salvage is not in the plug-ins:
+there the host decodes the input.
+
 ## Troubleshooting
 
 - **`--rate 64` is refused:** DSD64 output needs PCM input (WAV or FLAC).

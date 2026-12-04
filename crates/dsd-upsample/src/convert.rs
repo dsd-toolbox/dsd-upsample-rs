@@ -86,6 +86,11 @@ pub struct Options {
     pub input_limit: Option<f64>,
     /// Process channels on separate threads.
     pub threads: bool,
+    /// Salvage mode (file conversions only, [`convert_file_to`] and its siblings): an input
+    /// that ends before its declared length is converted up to its last good data instead
+    /// of being refused, and [`Report::gaps`] lists what is missing. See [`crate::salvage`].
+    /// [`convert`], [`convert_with`] and [`Stream`](crate::Stream) refuse it.
+    pub salvage: bool,
 }
 
 impl Options {
@@ -106,6 +111,7 @@ impl Options {
             dither: false,
             input_limit: None,
             threads: true,
+            salvage: false,
         }
     }
 
@@ -186,6 +192,16 @@ pub struct Report {
     /// limited samples. Measured on the input before the gain; the output does not depend on
     /// it.
     pub input_mean: Vec<f64>,
+    /// Salvage mode: the stretches of the input that were not converted (empty for a whole
+    /// input and without salvage).
+    pub gaps: Vec<crate::salvage::Gap>,
+}
+
+impl Report {
+    /// Whether the input was damaged: some of it was not converted ([`Report::gaps`]).
+    pub fn damaged(&self) -> bool {
+        !self.gaps.is_empty()
+    }
 }
 
 /// Output container, by file extension.
@@ -325,8 +341,22 @@ fn convert_file_impl(
             output.display()
         )));
     }
-    let inp = open_input(input)?;
-    check_declared_length(input, &inp)?;
+    let (inp, gaps) = if opts.salvage {
+        // a header that declares no samples is refused in salvage mode too
+        if let Ok(probe) = open_input(input) {
+            check_declared_length(input, &probe)?;
+        }
+        crate::salvage::salvage(input)?
+    } else {
+        let inp = open_input(input)?;
+        check_declared_length(input, &inp)?;
+        (inp, Vec::new())
+    };
+    let conv = Options {
+        salvage: false,
+        ..*opts
+    };
+    let opts = &conv;
     if file.no_overwrite && output.symlink_metadata().is_ok() {
         return Err(Error::Io(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
@@ -337,7 +367,8 @@ fn convert_file_impl(
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
-    let report = write_output(inp, out, opts, container, new_tag, progress)?;
+    let mut report = write_output(inp, out, opts, container, new_tag, progress)?;
+    report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
     temp.commit(output, file.no_overwrite)?;
@@ -432,6 +463,7 @@ fn write_output(
                 counters: Vec::new(),
                 pcm_clipped: rep.clipped,
                 input_mean: Vec::new(),
+                gaps: Vec::new(),
             })
         }
         Output::Dsd { mult } => {
@@ -999,6 +1031,11 @@ pub fn convert_with(
     opts: &Options,
     progress: Option<Progress<'_>>,
 ) -> Result<Report> {
+    if opts.salvage {
+        return Err(Error::InvalidArgument(
+            "salvage applies to file conversions (convert_file_to), not to convert()".into(),
+        ));
+    }
     let (fmt, channels, n_in) = match &input {
         Input::Dsd(r) => {
             let i = r.info();
@@ -1060,6 +1097,7 @@ pub fn convert_with(
         counters,
         pcm_clipped: Vec::new(),
         input_mean: reader.mean.get(),
+        gaps: Vec::new(),
     })
 }
 

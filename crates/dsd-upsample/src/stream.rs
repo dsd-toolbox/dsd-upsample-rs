@@ -32,6 +32,11 @@ const MAX_FLUSHES: usize = 64;
 impl Stream {
     /// A converter for `channels` channels of `fmt` (`opts.threads` is ignored).
     pub fn new(fmt: InputFormat, channels: u16, opts: &Options) -> Result<Stream> {
+        if opts.salvage {
+            return Err(crate::Error::InvalidArgument(
+                "salvage applies to file conversions, not to a Stream".into(),
+            ));
+        }
         let Built {
             fronts,
             mods,

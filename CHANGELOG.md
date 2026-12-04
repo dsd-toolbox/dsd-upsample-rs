@@ -4,6 +4,17 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Salvage mode (`--salvage`, `Options::salvage`, [`dsd_upsample::salvage`]): an input that ends
+  before its declared length is converted up to its last good data instead of being refused.
+  `Report::gaps` lists what is missing; the command line prints it, adds it to the `--json`
+  done event (`damaged`, `gaps`) and exits with status 3 ("converted, with damage"). Truncated
+  DSF and DFF files (whose headers declare more than the file holds) are read with a repaired
+  header. File conversions only; the C ABI option and silence-filled gaps for damage in the
+  middle of a stream are not part of this change. Output for undamaged input is unchanged.
+
 ## 0.1.1 - 2026-11-26
 
 Release archives for macOS and Windows, and the fixes found after 0.1.0. The output is

@@ -14,6 +14,7 @@ pub mod convert;
 mod filters;
 pub mod id3;
 pub mod modulator;
+pub mod salvage;
 #[rustfmt::skip]
 mod resample_table;
 pub mod stream;
@@ -28,6 +29,7 @@ pub use convert::{
 };
 pub use dsd2pcm;
 pub use dsd2pcm::{Error, Result};
+pub use salvage::{Gap, GapReason};
 pub use stream::Stream;
 
 /// This library's version, `X.Y.Z` (the crate version): the same string as the C library's
