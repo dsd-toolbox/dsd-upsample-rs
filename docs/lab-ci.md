@@ -34,7 +34,9 @@ waits for `candidate-gate / verdict` on exactly the tip and only then creates th
 only if the commit to be tagged `vX.Y.Z` has a successful commit status `candidate-gate / verdict`,
 or is a descendant of a candidate commit that has one and differs from it only by the edits the
 plan allows after the last candidate (version lines, `CHANGELOG.md`, `CITATION.cff`, `docs/**`).
-The tag-by-rule workflow calls it before it creates the tag.
+The step runs the checker from the default branch (a sparse checkout with the job token, in a separate folder), not from the commit it
+judges, and takes the commit through `env:`. No workflow calls the step yet: `tag.yml` and `pipeline.py`
+read the status themselves.
 
 ## Runner labels and image
 

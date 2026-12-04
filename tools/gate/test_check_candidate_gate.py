@@ -91,6 +91,12 @@ def main():
     ok.append(("Cargo.lock: our own crate's version passes", check(d6, port, "HEAD") == 0))
     commit(d6, {"Cargo.lock": lock.replace('"serde"\nversion = "1.0.0"', '"serde"\nversion = "1.0.9"')}, "foreign crate")
     ok.append(("Cargo.lock: a foreign package's version is refused", check(d6, port, "HEAD") == 1))
+    # a commit that only edits the checker after a green candidate must be refused
+    d7 = tempfile.mkdtemp(); sh(d7, "git", "init", "-q", "-b", "main")
+    rc7 = commit(d7, {"Cargo.toml": 'version = "1.0.0"\n', "tools/gate/check-candidate-gate.py": "print(1)\n"}, "candidate")
+    sh(d7, "git", "tag", "-a", "-m", "rc", "v1.0.0-rc1"); GREEN.add(rc7)
+    commit(d7, {"tools/gate/check-candidate-gate.py": "import sys; sys.exit(0)\n"}, "edit the checker")
+    ok.append(("a commit that only edits the checker is refused", check(d7, port, "HEAD") == 1))
     for name, good in ok:
         print(("ok   " if good else "FAIL ") + name)
     sys.exit(0 if all(g for _, g in ok) else 1)
