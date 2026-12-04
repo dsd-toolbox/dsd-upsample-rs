@@ -20,7 +20,8 @@ on:
 env:
   RUST_STABLE: 1.100.0
   FUZZ_NIGHTLY: nightly-2026-11-01
-  DSD_MEASURE: v0.1.2
+  # v0.1.2, pinned by commit (the tag can move)
+  DSD_MEASURE: 3eaec2df13634f3bfc3968326a1dd7604ddfaf08
 jobs:
   # One commit for the whole gate: the ref is resolved to a full SHA here, once, and every job checks out
   # and the verdict is posted on that SHA, however the branch moves during the hours the gate takes.
@@ -344,6 +345,7 @@ jobs:
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          sh tools/gate/pin-previous.sh "$prev"
           git worktree add -f $HOME/prev "$prev"
           (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
           cargo build --release --locked -p dsd-upsample-cli
@@ -390,6 +392,7 @@ jobs:
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          sh tools/gate/pin-previous.sh "$prev"
           git worktree add -f $HOME/prev "$prev"
           (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
           cargo build --release --locked -p dsd-upsample-cli
@@ -444,6 +447,7 @@ jobs:
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          sh tools/gate/pin-previous.sh "$prev"
           git worktree add -f $HOME/prev "$prev"
           (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
           cargo build --release --locked -p dsd-upsample-cli
@@ -490,6 +494,7 @@ jobs:
           [ -n "$prev" ] || prev=$(sh tools/gate/previous-release.sh) || { echo "no previous final release: give the previous candidate as input"; exit 1; }
           echo "previous release: $prev"
           git rev-parse -q --verify "refs/tags/$prev" >/dev/null || git fetch -q https://github.com/dsd-toolbox/dsd-upsample-rs "refs/tags/$prev:refs/tags/$prev"
+          sh tools/gate/pin-previous.sh "$prev"
           git worktree add -f $HOME/prev "$prev"
           (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
           cargo build --release --locked -p dsd-upsample-cli
