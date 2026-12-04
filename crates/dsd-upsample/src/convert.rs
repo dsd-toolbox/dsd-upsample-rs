@@ -490,9 +490,67 @@ fn wav_channel_mask(path: &Path) -> Option<u32> {
     None
 }
 
+/// The channel mask a FLAC file carries in its `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` Vorbis
+/// comment (the convention of the reference encoder), if it has one.
+fn flac_channel_mask(path: &Path) -> Option<u32> {
+    use std::io::Read;
+    let mut f = File::open(path).ok()?;
+    let mut h = [0u8; 4];
+    f.read_exact(&mut h).ok()?;
+    if &h != b"fLaC" {
+        return None;
+    }
+    for _ in 0..1024 {
+        let mut b = [0u8; 4];
+        f.read_exact(&mut b).ok()?;
+        let last = b[0] & 0x80 != 0;
+        let len = u32::from_be_bytes([0, b[1], b[2], b[3]]) as usize;
+        if b[0] & 0x7F == 4 {
+            if len > 1 << 20 {
+                return None;
+            }
+            let mut v = vec![0u8; len];
+            f.read_exact(&mut v).ok()?;
+            return vorbis_mask(&v);
+        }
+        if last {
+            return None;
+        }
+        std::io::copy(&mut f.by_ref().take(len as u64), &mut std::io::sink()).ok()?;
+    }
+    None
+}
+
+/// The channel mask comment in a Vorbis comment block body.
+fn vorbis_mask(v: &[u8]) -> Option<u32> {
+    let le32 = |at: usize| -> Option<usize> {
+        let b = v.get(at..at + 4)?;
+        Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    };
+    let mut at = 4usize.checked_add(le32(0)?)?;
+    let n = le32(at)?;
+    at += 4;
+    for _ in 0..n {
+        let len = le32(at)?;
+        let c = v.get(at + 4..at.checked_add(4)?.checked_add(len)?)?;
+        at += 4 + len;
+        let text = std::str::from_utf8(c).ok()?;
+        let (k, val) = text.split_once('=')?;
+        if k.eq_ignore_ascii_case("WAVEFORMATEXTENSIBLE_CHANNEL_MASK") {
+            let hex = val
+                .trim()
+                .strip_prefix("0x")
+                .or_else(|| val.trim().strip_prefix("0X"))?;
+            return u32::from_str_radix(hex, 16).ok();
+        }
+    }
+    None
+}
+
 /// The DSF channel type a PCM input file's channel mask asks for, if any.
 fn mask_type(path: &Path, channels: u16) -> Option<u32> {
-    dsf_type_for_mask(channels, wav_channel_mask(path)?)
+    let mask = wav_channel_mask(path).or_else(|| flac_channel_mask(path))?;
+    dsf_type_for_mask(channels, mask)
 }
 
 fn write_output(
@@ -1752,5 +1810,30 @@ mod channel_mask {
         assert_eq!(t(6, 0), None);
         assert_eq!(t(4, 0x0B), None);
         assert_eq!(t(2, 0x3), None);
+    }
+
+    fn comment_block(comments: &[&str]) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(&3u32.to_le_bytes());
+        v.extend_from_slice(b"abc");
+        v.extend_from_slice(&(comments.len() as u32).to_le_bytes());
+        for c in comments {
+            v.extend_from_slice(&(c.len() as u32).to_le_bytes());
+            v.extend_from_slice(c.as_bytes());
+        }
+        v
+    }
+
+    #[test]
+    fn flac_comment_mask() {
+        let v = comment_block(&["TITLE=x", "WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x000F"]);
+        assert_eq!(super::vorbis_mask(&v), Some(0xF));
+        assert_eq!(super::vorbis_mask(&comment_block(&["TITLE=x"])), None);
+        assert_eq!(
+            super::vorbis_mask(&comment_block(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=zz"])),
+            None
+        );
+        assert_eq!(super::vorbis_mask(&v[..v.len() - 3]), None);
+        assert_eq!(super::vorbis_mask(&[]), None);
     }
 }
