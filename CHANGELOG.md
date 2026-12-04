@@ -24,6 +24,9 @@ All notable changes to this project are listed here. The format follows
   DSF and DFF files (whose headers declare more than the file holds) are read with a repaired
   header. File conversions only; silence-filled gaps for damage in the middle of a stream are
   not part of this change. Output for undamaged input is unchanged.
+- Salvage mode resynchronises FLAC input after a damaged frame: the next frame that passes its
+  header and frame checksums is found, the lost stretch is converted as silence of the same
+  length and reported as a `corrupt` gap (`GapReason::Corrupt`, `DSDUP_GAP_CORRUPT`, 2).
 - C ABI: `dsdup_convert_file_salvage` (salvage mode; fills an array of `dsdup_gap` and returns
   `DSDUP_DAMAGED`, 10, when the output has gaps). It is a new function and a new struct; the
   layouts of `dsdup_settings` and `dsdup_report` do not change.

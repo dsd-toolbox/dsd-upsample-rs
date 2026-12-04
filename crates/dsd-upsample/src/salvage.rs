@@ -13,14 +13,18 @@
 //!
 //! What is detected: a file that ends early, in any format. Formats that carry no
 //! checksum (DSF, DFF, WAV) give no sign of a damaged stretch in the middle of the data;
-//! such a file converts as it is. A FLAC frame that fails its checks ends the readable data
-//! at that frame (the decoder cannot resynchronise), which is reported as a truncation.
+//! such a file converts as it is. A FLAC frame that fails its checks is skipped: the reader
+//! resynchronises at the next frame that passes its checks and the lost stretch becomes
+//! silence of the same length, reported as a `corrupt` gap (see `flac_resync`). What cannot
+//! be resynchronised at the end is reported as a truncation.
 //!
 //! Granularity: a DSF file is read in whole blocks (4096 bytes per channel), so its good
 //! length is a whole number of blocks. DFF, WAV and FLAC lose less than one step at the
 //! end; the good length of a DFF is a whole number of bytes per channel (the last step may
 //! be partial), not necessarily a multiple of the step. A repaired DSF counts whole block
 //! groups within its declared data length, so its length is then a whole number of blocks.
+
+mod flac_resync;
 
 use dsd2pcm::dff::DffReader;
 use dsd2pcm::dsf::DsfReader;
@@ -42,6 +46,9 @@ pub enum GapReason {
     /// The input ends (or becomes unreadable) before the length it declares; everything
     /// after the last good data is missing.
     Truncated,
+    /// A stretch in the middle of the input failed its checks (FLAC: header or frame
+    /// checksum); the input resumes after it and the stretch is silence of the same length.
+    Corrupt,
 }
 
 impl GapReason {
@@ -49,6 +56,7 @@ impl GapReason {
     pub fn as_str(self) -> &'static str {
         match self {
             GapReason::Truncated => "truncated",
+            GapReason::Corrupt => "corrupt",
         }
     }
 }
@@ -455,6 +463,11 @@ pub fn salvage_with<R: Read + Seek + Send + 'static>(
         Input::Pcm(r) => {
             let mut info = r.info();
             let good = good.min(info.frames);
+            if good < declared {
+                if let Some(plan) = flac_resync::plan(open()?, declared) {
+                    return flac_resync::build(open, plan, declared);
+                }
+            }
             if good == 0 && declared > 0 {
                 return Err(none());
             }

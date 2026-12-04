@@ -39,6 +39,7 @@ pub const DSDUP_ERR_EXISTS: i32 = 9;
 pub const DSDUP_DAMAGED: i32 = 10;
 
 pub const DSDUP_GAP_TRUNCATED: u32 = 1;
+pub const DSDUP_GAP_CORRUPT: u32 = 2;
 
 pub const DSDUP_OUT_DSD64: u32 = 64;
 pub const DSDUP_OUT_DSD128: u32 = 128;
@@ -472,6 +473,7 @@ pub unsafe extern "C" fn dsdup_convert_file_salvage_sized(
                 length: g.length,
                 reason: match g.reason {
                     GapReason::Truncated => DSDUP_GAP_TRUNCATED,
+                    GapReason::Corrupt => DSDUP_GAP_CORRUPT,
                 },
                 reserved: 0,
             };

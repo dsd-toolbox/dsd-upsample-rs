@@ -309,3 +309,225 @@ fn truncated_dsf_declaring_zero_samples_is_refused() {
     assert!(e.to_string().contains("declares 0 samples"), "{e}");
     assert!(!out.exists());
 }
+
+// ---- FLAC: resync after damaged frames -------------------------------------------------
+
+const BS: usize = 4096;
+
+fn crc8(data: &[u8]) -> u8 {
+    let mut c = 0u8;
+    for &b in data {
+        c ^= b;
+        for _ in 0..8 {
+            c = if c & 0x80 != 0 {
+                (c << 1) ^ 0x07
+            } else {
+                c << 1
+            };
+        }
+    }
+    c
+}
+
+fn crc16(data: &[u8]) -> u16 {
+    let mut c = 0u16;
+    for &b in data {
+        c ^= u16::from(b) << 8;
+        for _ in 0..8 {
+            c = if c & 0x8000 != 0 {
+                (c << 1) ^ 0x8005
+            } else {
+                c << 1
+            };
+        }
+    }
+    c
+}
+
+fn utf8_num(n: u64) -> Vec<u8> {
+    if n < 0x80 {
+        return vec![n as u8];
+    }
+    assert!(n < 0x800);
+    vec![0xC0 | (n >> 6) as u8, 0x80 | (n & 0x3F) as u8]
+}
+
+/// A 16-bit stereo 44.1 kHz FLAC of verbatim frames of `BS` samples: the frame start offsets
+/// are returned with the bytes. `frames` is the number of frames.
+fn flac_bytes(samples: &[[i16; 2]]) -> (Vec<u8>, Vec<usize>) {
+    assert_eq!(samples.len() % BS, 0);
+    let total = samples.len() as u64;
+    let mut out = b"fLaC".to_vec();
+    out.extend_from_slice(&[0x80, 0, 0, 34]);
+    out.extend_from_slice(&(BS as u16).to_be_bytes());
+    out.extend_from_slice(&(BS as u16).to_be_bytes());
+    out.extend_from_slice(&[0; 6]);
+    let packed: u64 = (44_100u64 << 44) | (1u64 << 41) | (15u64 << 36) | total;
+    out.extend_from_slice(&packed.to_be_bytes());
+    out.extend_from_slice(&[0; 16]);
+    let mut starts = Vec::new();
+    for (n, blk) in samples.chunks(BS).enumerate() {
+        starts.push(out.len());
+        let mut f = vec![0xFF, 0xF8, 0xC9, 0x18];
+        f.extend(utf8_num(n as u64));
+        f.push(crc8(&f));
+        for ch in 0..2 {
+            f.push(0x02); // verbatim subframe
+            for s in blk {
+                f.extend_from_slice(&s[ch].to_be_bytes());
+            }
+        }
+        let c = crc16(&f);
+        f.extend_from_slice(&c.to_be_bytes());
+        out.extend(f);
+    }
+    (out, starts)
+}
+
+fn tone(frames: usize) -> Vec<[i16; 2]> {
+    (0..frames)
+        .map(|i| {
+            let x = (i as f64 * 2.0 * std::f64::consts::PI * 1000.0 / 44_100.0).sin();
+            [(x * 12_000.0) as i16, (x * 8_000.0) as i16 ^ (i as i16 & 3)]
+        })
+        .collect()
+}
+
+const NFRAMES: usize = 12;
+
+fn flac_case(name: &str, damage: impl Fn(&mut Vec<u8>, &[usize])) -> (PathBuf, Vec<u8>, PathBuf) {
+    let d = scratch(name);
+    let (mut bytes, starts) = flac_bytes(&tone(NFRAMES * BS));
+    damage(&mut bytes, &starts);
+    let inp = d.join("in.flac");
+    std::fs::write(&inp, &bytes).unwrap();
+    (d, bytes, inp)
+}
+
+/// The conversion of a clean FLAC holding `samples`.
+fn reference(d: &Path, samples: &[[i16; 2]]) -> Vec<u8> {
+    let (clean, _) = flac_bytes(samples);
+    let p = d.join("ref.flac");
+    std::fs::write(&p, clean).unwrap();
+    clean_output(&p, &d.join("ref.dsf"))
+}
+
+fn silenced(from: usize, to: usize) -> Vec<[i16; 2]> {
+    let mut s = tone(NFRAMES * BS);
+    s[from..to].iter_mut().for_each(|x| *x = [0, 0]);
+    s
+}
+
+#[test]
+fn flac_corrupt_frame_becomes_silence_of_the_same_length() {
+    let (d, _, inp) = flac_case("flac-mid", |b, st| b[st[5] + 100] ^= 0x55);
+    assert!(convert_file(&inp, &d.join("refused.dsf"), &opts(false)).is_err());
+    let out = d.join("out.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(
+        rep.gaps,
+        vec![Gap {
+            position: (5 * BS) as u64,
+            length: BS as u64,
+            reason: GapReason::Corrupt
+        }]
+    );
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        reference(&d, &silenced(5 * BS, 6 * BS))
+    );
+}
+
+#[test]
+fn flac_damaged_header_loses_sync_and_resumes_at_the_next_frame() {
+    let (d, _, inp) = flac_case("flac-hdr", |b, st| {
+        b[st[7] + 1] = 0x00; // no sync code any more
+    });
+    let out = d.join("out.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(
+        rep.gaps,
+        vec![Gap {
+            position: (7 * BS) as u64,
+            length: BS as u64,
+            reason: GapReason::Corrupt
+        }]
+    );
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        reference(&d, &silenced(7 * BS, 8 * BS))
+    );
+}
+
+#[test]
+fn flac_adjacent_damaged_frames_are_one_gap() {
+    let (d, _, inp) = flac_case("flac-adj", |b, st| {
+        b[st[3] + 50] ^= 0xFF;
+        b[st[4] + 3000] ^= 0x01;
+    });
+    let out = d.join("out.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(
+        rep.gaps,
+        vec![Gap {
+            position: (3 * BS) as u64,
+            length: (2 * BS) as u64,
+            reason: GapReason::Corrupt
+        }]
+    );
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        reference(&d, &silenced(3 * BS, 5 * BS))
+    );
+}
+
+#[test]
+fn flac_truncated_in_the_last_frame_and_damaged_before() {
+    let (d, _, inp) = flac_case("flac-cut", |b, st| {
+        b[st[2] + 10] ^= 0x80;
+        b.truncate(st[NFRAMES - 1] + 1000);
+    });
+    let out = d.join("out.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(
+        rep.gaps,
+        vec![
+            Gap {
+                position: (2 * BS) as u64,
+                length: BS as u64,
+                reason: GapReason::Corrupt
+            },
+            Gap {
+                position: ((NFRAMES - 1) * BS) as u64,
+                length: BS as u64,
+                reason: GapReason::Truncated
+            }
+        ]
+    );
+    let mut want = silenced(2 * BS, 3 * BS);
+    want.truncate((NFRAMES - 1) * BS);
+    assert_eq!(std::fs::read(&out).unwrap(), reference(&d, &want));
+}
+
+#[test]
+fn flac_whole_file_converts_as_without_salvage() {
+    let (d, _, inp) = flac_case("flac-whole", |_, _| {});
+    let (a, b) = (d.join("a.dsf"), d.join("b.dsf"));
+    let ra = convert_file(&inp, &a, &opts(true)).unwrap();
+    convert_file(&inp, &b, &opts(false)).unwrap();
+    assert!(ra.gaps.is_empty());
+    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+}
+
+#[test]
+fn flac_garbage_after_the_header_is_bounded() {
+    let (d, _, inp) = flac_case("flac-junk", |b, st| {
+        for (i, x) in b[st[1] + 10..].iter_mut().enumerate() {
+            *x = (i * 7 + 3) as u8;
+        }
+    });
+    let out = d.join("out.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(rep.gaps.len(), 1);
+    assert_eq!(rep.gaps[0].position, BS as u64);
+}

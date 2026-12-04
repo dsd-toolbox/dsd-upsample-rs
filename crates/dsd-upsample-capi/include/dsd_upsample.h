@@ -122,6 +122,7 @@ typedef struct dsdup_report {
 
 /* Salvage mode: a stretch of the input that was not converted. */
 #define DSDUP_GAP_TRUNCATED 1 /* the input ends before the length it declares */
+#define DSDUP_GAP_CORRUPT 2   /* a stretch in the middle failed its checks; output is silence there */
 typedef struct dsdup_gap {
     uint64_t position; /* first missing sample per channel (DSD input: bits; PCM: frames) */
     uint64_t length;   /* missing samples per channel, same unit */

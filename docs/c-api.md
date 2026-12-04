@@ -21,7 +21,7 @@ at `include/` and the linker at `lib/` yourself.
   is replaced only by a complete one.
 - Salvage mode (`dsdup_convert_file_salvage`): like `dsdup_convert_file`, but an input that
   ends before its declared length is converted up to its last good data. It fills an array of
-  `dsdup_gap` (position and length per channel, reason `DSDUP_GAP_TRUNCATED`) and returns
+  `dsdup_gap` (position and length per channel, reason `DSDUP_GAP_TRUNCATED` or `DSDUP_GAP_CORRUPT`) and returns
   `DSDUP_DAMAGED` (10, not an error: the output is written) when there are gaps. It is a
   separate function so that the layouts of `dsdup_settings` and `dsdup_report` stay as they
   are. Streams have no salvage mode. See the [user guide](user-guide.md#damaged-input-salvage-mode).
