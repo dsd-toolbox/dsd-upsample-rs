@@ -18,7 +18,9 @@
 //!
 //! Granularity: a DSF file is read in whole blocks (4096 bytes per channel), so its good
 //! length is a whole number of blocks. DFF, WAV and FLAC lose less than one step at the
-//! end.
+//! end; the good length of a DFF is a whole number of bytes per channel (the last step may
+//! be partial), not necessarily a multiple of the step. A repaired DSF counts whole block
+//! groups within its declared data length, so its length is then a whole number of blocks.
 
 use dsd2pcm::dff::DffReader;
 use dsd2pcm::dsf::DsfReader;
@@ -445,7 +447,7 @@ pub fn salvage_with<R: Read + Seek + Send + 'static>(
                 Input::Dsd(Box::new(CapDsd {
                     inner: r,
                     info,
-                    left: good,
+                    left: good.min(good_bits.div_ceil(8)),
                 })),
                 gaps,
             ))
