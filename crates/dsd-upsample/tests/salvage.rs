@@ -531,3 +531,84 @@ fn flac_garbage_after_the_header_is_bounded() {
     assert_eq!(rep.gaps.len(), 1);
     assert_eq!(rep.gaps[0].position, BS as u64);
 }
+
+/// A reader that counts the bytes it returns.
+struct Counting {
+    inner: Cursor<Vec<u8>>,
+    n: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl std::io::Read for Counting {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let k = self.inner.read(buf)?;
+        self.n
+            .fetch_add(k as u64, std::sync::atomic::Ordering::Relaxed);
+        Ok(k)
+    }
+}
+
+impl std::io::Seek for Counting {
+    fn seek(&mut self, p: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(p)
+    }
+}
+
+fn utf8_wide(n: u64) -> Vec<u8> {
+    match n {
+        0..=0x7F => vec![n as u8],
+        0x80..=0x7FF => vec![0xC0 | (n >> 6) as u8, 0x80 | (n & 0x3F) as u8],
+        0x800..=0xFFFF => vec![
+            0xE0 | (n >> 12) as u8,
+            0x80 | ((n >> 6) & 0x3F) as u8,
+            0x80 | (n & 0x3F) as u8,
+        ],
+        _ => vec![
+            0xF0 | (n >> 18) as u8,
+            0x80 | ((n >> 12) & 0x3F) as u8,
+            0x80 | ((n >> 6) & 0x3F) as u8,
+            0x80 | (n & 0x3F) as u8,
+        ],
+    }
+}
+
+#[test]
+fn flac_many_tiny_frames_with_a_huge_block_size_cost_bounded_reads() {
+    // 8 channels, 32 bits, blocks of 65536 samples: a frame may be about 2.6 MB long, but
+    // each frame here is about a dozen bytes (header, one byte, CRC-16)
+    const N: u64 = 200_000;
+    let mut f = b"fLaC".to_vec();
+    f.extend_from_slice(&[0x80, 0, 0, 34]);
+    f.extend_from_slice(&65_535u16.to_be_bytes());
+    f.extend_from_slice(&65_535u16.to_be_bytes());
+    f.extend_from_slice(&[0; 6]);
+    // declares more samples than the frames can decode to
+    let packed: u64 = (44_100u64 << 44) | (7u64 << 41) | (31u64 << 36) | (N * 65_536);
+    f.extend_from_slice(&packed.to_be_bytes());
+    f.extend_from_slice(&[0; 16]);
+    for n in 0..N {
+        let mut h = vec![0xFF, 0xF8, 0x70, 0x70];
+        h.extend(utf8_wide(n));
+        h.extend_from_slice(&[0xFF, 0xFF]);
+        h.push(crc8(&h));
+        h.push(0x00);
+        let c = crc16(&h);
+        h.extend_from_slice(&c.to_be_bytes());
+        f.extend(h);
+    }
+    let len = f.len() as u64;
+    let n = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let started = std::time::Instant::now();
+    let _ = salvage_with(&mut || {
+        Ok(Counting {
+            inner: Cursor::new(f.clone()),
+            n: n.clone(),
+        })
+    });
+    let read = n.load(std::sync::atomic::Ordering::Relaxed);
+    // the walk's budget is 32 times the length plus 16 MiB; the rest is the small reads
+    assert!(
+        read <= 40 * len + (40 << 20),
+        "read {read} bytes of a {len}-byte file"
+    );
+    assert!(started.elapsed().as_secs() < 60, "took too long");
+}

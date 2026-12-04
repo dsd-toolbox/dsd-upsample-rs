@@ -16,9 +16,9 @@
 //! that it delivers silence at each gap.
 //!
 //! Bounds: a candidate frame is examined over at most the largest size its header allows,
-//! and the whole walk over a work budget proportional to the file length, so damaged or
-//! crafted input cannot make it quadratic or unbounded. Memory is one window of a few
-//! mebibytes plus 40 bytes per good frame.
+//! and the whole walk (bytes scanned, checksummed and read from the file) over a work
+//! budget proportional to the file length, so damaged or crafted input cannot make it quadratic or unbounded. Memory is one window of at most
+//! a few mebibytes (about twice the largest frame) plus 32 bytes per good frame.
 
 use super::{read_at, Gap, GapReason, Patched};
 use dsd2pcm::flac::FlacReader;
@@ -231,27 +231,43 @@ struct Win<R> {
 }
 
 impl<R: Read + Seek> Win<R> {
-    /// Up to `n` bytes at `at` (fewer at the end of the file).
+    /// Up to `n` bytes at `at` (fewer at the end of the file, and none when a refill is
+    /// needed with the work budget spent). A refill keeps the part of the window that is
+    /// still wanted and reads only the missing tail; every byte read is charged to `work`.
     fn get(&mut self, at: u64, n: usize) -> &[u8] {
         if at >= self.file_len {
             return &[];
         }
         let end = (at + n as u64).min(self.file_len);
-        if at < self.base || end > self.base + self.buf.len() as u64 {
-            let to = (at + n.max(WIN) as u64).min(self.file_len);
-            self.buf.clear();
-            self.buf.resize((to - at) as usize, 0);
+        let have_end = self.base + self.buf.len() as u64;
+        if at < self.base || end > have_end {
+            if self.out_of_budget() {
+                return &[];
+            }
+            // read ahead past `end`, so that a run of nearby candidates refills rarely
+            let to = (end + n.max(WIN) as u64).min(self.file_len);
+            if at >= self.base && at <= have_end {
+                self.buf.drain(..(at - self.base) as usize);
+            } else {
+                self.buf.clear();
+            }
             self.base = at;
-            let mut got = 0;
-            if self.r.seek(SeekFrom::Start(at)).is_ok() {
-                while got < self.buf.len() {
-                    match self.r.read(&mut self.buf[got..]) {
-                        Ok(0) | Err(_) => break,
-                        Ok(k) => got += k,
+            let from = at + self.buf.len() as u64;
+            let old = self.buf.len();
+            let mut got = 0usize;
+            if to > from {
+                self.buf.resize(old + (to - from) as usize, 0);
+                if self.r.seek(SeekFrom::Start(from)).is_ok() {
+                    while old + got < self.buf.len() {
+                        match self.r.read(&mut self.buf[old + got..]) {
+                            Ok(0) | Err(_) => break,
+                            Ok(k) => got += k,
+                        }
                     }
                 }
+                self.buf.truncate(old + got);
             }
-            self.buf.truncate(got);
+            self.work += got as u64;
         }
         let off = (at - self.base) as usize;
         let e = ((end - self.base) as usize).min(self.buf.len());
