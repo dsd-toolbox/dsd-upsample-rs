@@ -455,6 +455,13 @@ fn dsf_type_for_mask(channels: u16, mask: u32) -> Option<u32> {
     }
 }
 
+/// The `WAVE_FORMAT_EXTENSIBLE` channel mask of DSF channel type `ctype` for `channels`
+/// channels, when it differs from the mask dsd2pcm writes for that count (only 3.1, type 5:
+/// the count's mask for 4 channels is quad). Needs an extensible header (more than 2 channels).
+fn wav_mask_for_dsf_type(ctype: u32, channels: u16) -> Option<u32> {
+    (ctype == 5 && channels == 4).then_some(0x0F)
+}
+
 /// The channel mask of a WAV file's `WAVE_FORMAT_EXTENSIBLE` `fmt ` chunk, if it has one.
 fn wav_channel_mask(path: &Path) -> Option<u32> {
     use std::io::{Read, Seek, SeekFrom};
@@ -568,6 +575,9 @@ fn write_output(
                 return Err(Error::Unsupported("PCM output needs DSD input".into()));
             };
             let info = r.info();
+            let layout = r
+                .channel_type()
+                .and_then(|t| wav_mask_for_dsf_type(t, info.channels));
             let mut w = WavWriter::new(out, WavFormat::I24, info.channels, rate.hz())?;
             let pcm_opts = pcm_options(opts, rate);
             let mut hook = |p: dsd2pcm::convert::Progress| {
@@ -580,6 +590,15 @@ fn write_output(
             };
             let rep = dsd2pcm::convert::dsd64_to_pcm_with(r, &mut w, &pcm_opts, &mut hook)?;
             w.finish()?;
+            if let Some(mask) = layout {
+                // dsd2pcm 0.1.2 writes the channel mask of the count; the input's layout
+                // replaces it (the mask is at byte 40 of an extensible header).
+                use std::io::{Seek, SeekFrom, Write};
+                let mut out = w.into_inner();
+                out.seek(SeekFrom::Start(40))?;
+                out.write_all(&mask.to_le_bytes())?;
+                out.flush()?;
+            }
             Ok(Report {
                 in_rate: rep.in_rate,
                 out_rate: rep.out_rate,

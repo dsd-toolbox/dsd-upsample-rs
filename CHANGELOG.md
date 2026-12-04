@@ -13,6 +13,8 @@ All notable changes to this project are listed here. The format follows
   chosen from the channel count. The audio is unchanged. FLAC input is read the same way from its
   `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` Vorbis comment. DFF channel IDs are not covered yet
   (the DFF writer takes no channel IDs).
+- WAV output from a type-5 (3.1) DSF input carries the 3.1 channel mask, not the quad mask
+  of four channels.
 
 ### Added
 - Salvage mode (`--salvage`, `Options::salvage`, [`dsd_upsample::salvage`]): an input that ends
