@@ -190,6 +190,8 @@ enum Declared {
 struct Repair {
     patches: Vec<Patch>,
     declared: Declared,
+    /// The header is damaged beyond what salvage may guess: refuse with this message.
+    refuse: Option<String>,
 }
 
 fn le64(b: &[u8]) -> u64 {
@@ -231,8 +233,18 @@ fn repair_dsf<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
         return None;
     }
     let avail = len.checked_sub(data_at + 12)?;
-    let groups = avail / (block * ch);
+    // never past what the data chunk declared: what follows it is not audio
+    let declared_len = le64(&d[4..12]).saturating_sub(12);
+    let within = avail.min(declared_len);
+    let groups = within / (block * ch);
     let usable = groups * block * ch;
+    // a header that declares no samples while the data region holds audio is damaged
+    let refuse = (samples == 0 && avail > block * ch).then(|| {
+        format!(
+            "the DSF header declares 0 samples per channel, but its data chunk holds {avail} bytes \
+             ({ch} channels); the header is damaged, so nothing was converted"
+        )
+    });
     let samples_new = samples.min(groups * block * 8);
     Some(Repair {
         patches: vec![
@@ -241,6 +253,7 @@ fn repair_dsf<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
             (data_at + 4, (12 + usable).to_le_bytes().to_vec()),
         ],
         declared: Declared::Bits(samples),
+        refuse,
     })
 }
 
@@ -257,13 +270,15 @@ fn repair_dff<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
         let size = be64(&ck[4..12]);
         let body = pos.checked_add(12)?;
         if &ck[..4] == b"DSD " {
-            let avail = len.checked_sub(body)?;
+            // never past the declared size: a chunk after the audio is not audio
+            let avail = len.checked_sub(body)?.min(size);
             return Some(Repair {
                 patches: vec![
                     (4, len.saturating_sub(12).to_be_bytes().to_vec()),
                     (pos + 4, avail.to_be_bytes().to_vec()),
                 ],
                 declared: Declared::Bytes(size),
+                refuse: None,
             });
         }
         pos = body.checked_add(size)?;
@@ -359,9 +374,17 @@ fn open_one<R: Read + Seek + Send + 'static>(
         Some(m) if &m == b"FRM8" => repair_dff(&mut src, len),
         _ => None,
     };
-    let Some(Repair { patches, declared }) = repair else {
+    let Some(Repair {
+        patches,
+        declared,
+        refuse,
+    }) = repair
+    else {
         return Err(err);
     };
+    if let Some(msg) = refuse {
+        return Err(Error::Format(msg));
+    }
     let patched = Patched {
         inner: open()?,
         patches,

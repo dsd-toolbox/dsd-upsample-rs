@@ -241,3 +241,65 @@ fn every_cut_is_bounded_and_consistent() {
         }
     }
 }
+
+/// Converts `inp` without salvage to `out` and returns the bytes.
+fn clean_output(inp: &Path, out: &Path) -> Vec<u8> {
+    convert_file(inp, out, &opts(false)).unwrap();
+    std::fs::read(out).unwrap()
+}
+
+#[test]
+fn dff_chunk_after_the_audio_is_not_converted_as_audio() {
+    let d = scratch("dff-trailing");
+    let whole = d.join("whole.dff");
+    testsignal::write_dsd(&whole, 64, &sine(0.2)).unwrap();
+    let mut bytes = std::fs::read(&whole).unwrap();
+    let reference = clean_output(&whole, &d.join("ref.dff"));
+    // a placeholder FRM8 size (interrupted writer) and a chunk after the audio
+    bytes[4..12].copy_from_slice(&0u64.to_be_bytes());
+    bytes.extend_from_slice(b"DIIN");
+    bytes.extend_from_slice(&4096u64.to_be_bytes());
+    bytes.extend_from_slice(&[0xFF; 4096]);
+    let inp = d.join("in.dff");
+    std::fs::write(&inp, &bytes).unwrap();
+
+    let out = d.join("out.dff");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert!(rep.gaps.is_empty(), "{:?}", rep.gaps);
+    assert_eq!(std::fs::read(&out).unwrap(), reference);
+}
+
+#[test]
+fn dsf_tag_after_the_data_is_not_converted_as_audio() {
+    let d = scratch("dsf-trailing");
+    let whole = d.join("whole.dsf");
+    std::fs::write(&whole, dsf_bytes(0.2)).unwrap();
+    let (_, samples) = dsd_data(&whole);
+    let reference = clean_output(&whole, &d.join("ref.dff"));
+    let mut bytes = std::fs::read(&whole).unwrap();
+    // a sample count larger than the data chunk, and a tag after the data
+    bytes[64..72].copy_from_slice(&(samples * 2).to_le_bytes());
+    bytes.extend_from_slice(&[0xFF; 20_000]);
+    let inp = d.join("in.dsf");
+    std::fs::write(&inp, &bytes).unwrap();
+
+    let out = d.join("out.dff");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(rep.gaps.len(), 1, "{:?}", rep.gaps);
+    assert_eq!(rep.gaps[0].position, samples);
+    assert_eq!(std::fs::read(&out).unwrap(), reference);
+}
+
+#[test]
+fn truncated_dsf_declaring_zero_samples_is_refused() {
+    let d = scratch("dsf-zero");
+    let mut bytes = dsf_bytes(0.2);
+    bytes[64..72].copy_from_slice(&0u64.to_le_bytes());
+    bytes.truncate(bytes.len() * 6 / 10);
+    let inp = d.join("in.dsf");
+    std::fs::write(&inp, &bytes).unwrap();
+    let out = d.join("out.dff");
+    let e = convert_file(&inp, &out, &opts(true)).unwrap_err();
+    assert!(e.to_string().contains("declares 0 samples"), "{e}");
+    assert!(!out.exists());
+}
