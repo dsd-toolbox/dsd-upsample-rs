@@ -17,7 +17,8 @@
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
-    convert_file_to, is_cancelled, Band, Error, FileOutput, InputFormat, Options, Output, Stream,
+    convert_file_to, is_cancelled, Band, Error, FileOutput, Gap, GapReason, InputFormat, Options,
+    Output, Stream,
 };
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -34,6 +35,10 @@ pub const DSDUP_ERR_NULL: i32 = 6;
 pub const DSDUP_ERR_INTERNAL: i32 = 7;
 pub const DSDUP_ERR_BUSY: i32 = 8;
 pub const DSDUP_ERR_EXISTS: i32 = 9;
+/// Not an error: salvage mode converted a damaged input and left gaps (the output is written).
+pub const DSDUP_DAMAGED: i32 = 10;
+
+pub const DSDUP_GAP_TRUNCATED: u32 = 1;
 
 pub const DSDUP_OUT_DSD64: u32 = 64;
 pub const DSDUP_OUT_DSD128: u32 = 128;
@@ -90,6 +95,20 @@ pub struct DsdupReport {
     pub pcm_clipped: [u64; DSDUP_MAX_CHANNELS],
 }
 
+/// `dsdup_gap`: one stretch of the input that salvage mode did not convert.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DsdupGap {
+    /// First missing sample per channel (DSD input: bits; PCM input: frames).
+    pub position: u64,
+    /// Missing samples per channel, same unit.
+    pub length: u64,
+    /// `DSDUP_GAP_*`.
+    pub reason: u32,
+    /// Always 0.
+    pub reserved: u32,
+}
+
 // The C structs have no implicit padding on any target: every byte belongs to a field,
 // so the library writes every byte of the caller's struct, and a field added later cannot
 // land in padding without changing `sizeof` (which would defeat `struct_size`). The sum
@@ -121,6 +140,11 @@ const _: () = {
     assert!(offset_of!(DsdupReport, reserved) == 28);
     assert!(offset_of!(DsdupReport, counters) == 32);
     assert!(offset_of!(DsdupReport, pcm_clipped) == 176);
+    assert!(size_of::<DsdupGap>() == 24);
+    assert!(offset_of!(DsdupGap, position) == 0);
+    assert!(offset_of!(DsdupGap, length) == 8);
+    assert!(offset_of!(DsdupGap, reason) == 16);
+    assert!(offset_of!(DsdupGap, reserved) == 20);
 };
 
 pub type DsdupProgressFn = Option<unsafe extern "C" fn(*mut c_void, u64, u64) -> i32>;
@@ -167,11 +191,12 @@ fn invalid(msg: impl Into<String>) -> Fail {
     Fail(DSDUP_ERR_INVALID_ARGUMENT, msg.into())
 }
 
-/// Runs `f`, turning errors and panics into a status and the thread's last error.
-fn guard(f: impl FnOnce() -> Result<(), Fail>) -> i32 {
+/// Runs `f`, turning errors and panics into a status and the thread's last error. `f` gives
+/// the status of a success (`DSDUP_OK`, or `DSDUP_DAMAGED`).
+fn guard_code(f: impl FnOnce() -> Result<i32, Fail>) -> i32 {
     set_error("");
     match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(())) => DSDUP_OK,
+        Ok(Ok(code)) => code,
         Ok(Err(Fail(code, msg))) => {
             set_error(&msg);
             code
@@ -181,6 +206,11 @@ fn guard(f: impl FnOnce() -> Result<(), Fail>) -> i32 {
             DSDUP_ERR_INTERNAL
         }
     }
+}
+
+/// [`guard_code`] for a call whose only success status is `DSDUP_OK`.
+fn guard(f: impl FnOnce() -> Result<(), Fail>) -> i32 {
+    guard_code(|| f().map(|()| DSDUP_OK))
 }
 
 fn defaults(output: u32) -> Result<DsdupSettings, Fail> {
@@ -374,51 +404,149 @@ pub unsafe extern "C" fn dsdup_convert_file_sized(
 ) -> i32 {
     guard(|| {
         // SAFETY: caller contract for each pointer.
-        let (inp, out, st) = unsafe {
-            (
-                path(in_path, "in_path")?,
-                path(out_path, "out_path")?,
-                self::settings(settings)?,
+        let r = unsafe {
+            convert_file_impl(
+                in_path,
+                out_path,
+                settings,
+                progress,
+                user,
+                report,
+                report_size,
+                false,
             )
         };
-        let o = options_of(&st)?;
-        // A report too small is refused before any work.
-        if !report.is_null() && report_size < std::mem::size_of::<DsdupReport>() {
-            return Err(invalid(format!(
-                "report: size {report_size} is smaller than this library's {}",
-                std::mem::size_of::<DsdupReport>()
-            )));
-        }
-        let file = FileOutput {
-            no_overwrite: st.no_overwrite != 0,
-            ..FileOutput::default()
-        };
-        let mut cb = |done: u64, total: u64| match progress {
-            // SAFETY: a caller-supplied C function with this signature.
-            Some(f) => unsafe { f(user, done, total) != 0 },
-            None => true,
-        };
-        let rep = convert_file_to(&inp, &out, &o, &file, Some(&mut cb))?;
-        if !report.is_null() {
-            let mut r = DsdupReport {
-                in_rate: rep.in_rate,
-                out_rate: rep.out_rate,
-                seconds: rep.seconds,
-                out_samples: rep.out_samples,
-                channels: rep.counters.len().max(rep.pcm_clipped.len()) as u32,
-                ..DsdupReport::default()
-            };
-            for (d, c) in r.counters.iter_mut().zip(&rep.counters) {
-                *d = counters(c);
-            }
-            for (d, c) in r.pcm_clipped.iter_mut().zip(&rep.pcm_clipped) {
-                *d = *c;
-            }
-            // SAFETY: non-NULL and writable for `report_size` bytes (caller contract).
-            unsafe { write_sized(report, report_size, &r, "report")? };
-        }
-        Ok(())
+        r.map(|_| ())
     })
+}
+
+/// Salvage mode: like `dsdup_convert_file_sized`, but a damaged input is converted as far as
+/// it can be read instead of being refused. Gaps are written to `gaps` (up to `max_gaps`
+/// entries; `gaps` may be NULL if `max_gaps` is 0) and their total number to `*n_gaps`
+/// (may be NULL). Returns `DSDUP_DAMAGED` if the output was written but has gaps.
+///
+/// # Safety
+/// Pointers as documented in the header; `gaps` is NULL or writable for `max_gaps` entries;
+/// `n_gaps` is NULL or writable.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_convert_file_salvage_sized(
+    in_path: *const c_char,
+    out_path: *const c_char,
+    settings: *const DsdupSettings,
+    progress: DsdupProgressFn,
+    user: *mut c_void,
+    report: *mut DsdupReport,
+    report_size: usize,
+    gaps: *mut DsdupGap,
+    max_gaps: usize,
+    n_gaps: *mut usize,
+) -> i32 {
+    guard_code(|| {
+        if gaps.is_null() && max_gaps != 0 {
+            return Err(null("gaps"));
+        }
+        if !n_gaps.is_null() {
+            // SAFETY: non-NULL and writable (caller contract).
+            unsafe { n_gaps.write_unaligned(0) };
+        }
+        // SAFETY: caller contract for each pointer.
+        let found = unsafe {
+            convert_file_impl(
+                in_path,
+                out_path,
+                settings,
+                progress,
+                user,
+                report,
+                report_size,
+                true,
+            )
+        }?;
+        if !n_gaps.is_null() {
+            // SAFETY: non-NULL and writable (caller contract).
+            unsafe { n_gaps.write_unaligned(found.len()) };
+        }
+        for (i, g) in found.iter().take(max_gaps).enumerate() {
+            let d = DsdupGap {
+                position: g.position,
+                length: g.length,
+                reason: match g.reason {
+                    GapReason::Truncated => DSDUP_GAP_TRUNCATED,
+                },
+                reserved: 0,
+            };
+            // SAFETY: `i < max_gaps`, and `gaps` is writable for `max_gaps` entries.
+            unsafe { gaps.add(i).write_unaligned(d) };
+        }
+        Ok(if found.is_empty() {
+            DSDUP_OK
+        } else {
+            DSDUP_DAMAGED
+        })
+    })
+}
+
+/// The conversion behind both file entry points; returns the gaps (empty without salvage).
+///
+/// # Safety
+/// Pointers as documented in the header.
+#[allow(clippy::too_many_arguments)]
+unsafe fn convert_file_impl(
+    in_path: *const c_char,
+    out_path: *const c_char,
+    settings: *const DsdupSettings,
+    progress: DsdupProgressFn,
+    user: *mut c_void,
+    report: *mut DsdupReport,
+    report_size: usize,
+    salvage: bool,
+) -> Result<Vec<Gap>, Fail> {
+    // SAFETY: caller contract for each pointer.
+    let (inp, out, st) = unsafe {
+        (
+            path(in_path, "in_path")?,
+            path(out_path, "out_path")?,
+            self::settings(settings)?,
+        )
+    };
+    let mut o = options_of(&st)?;
+    o.salvage = salvage;
+    // A report too small is refused before any work.
+    if !report.is_null() && report_size < std::mem::size_of::<DsdupReport>() {
+        return Err(invalid(format!(
+            "report: size {report_size} is smaller than this library's {}",
+            std::mem::size_of::<DsdupReport>()
+        )));
+    }
+    let file = FileOutput {
+        no_overwrite: st.no_overwrite != 0,
+        ..FileOutput::default()
+    };
+    let mut cb = |done: u64, total: u64| match progress {
+        // SAFETY: a caller-supplied C function with this signature.
+        Some(f) => unsafe { f(user, done, total) != 0 },
+        None => true,
+    };
+    let rep = convert_file_to(&inp, &out, &o, &file, Some(&mut cb))?;
+    if !report.is_null() {
+        let mut r = DsdupReport {
+            in_rate: rep.in_rate,
+            out_rate: rep.out_rate,
+            seconds: rep.seconds,
+            out_samples: rep.out_samples,
+            channels: rep.counters.len().max(rep.pcm_clipped.len()) as u32,
+            ..DsdupReport::default()
+        };
+        for (d, c) in r.counters.iter_mut().zip(&rep.counters) {
+            *d = counters(c);
+        }
+        for (d, c) in r.pcm_clipped.iter_mut().zip(&rep.pcm_clipped) {
+            *d = *c;
+        }
+        // SAFETY: non-NULL and writable for `report_size` bytes (caller contract).
+        unsafe { write_sized(report, report_size, &r, "report")? };
+    }
+    Ok(rep.gaps)
 }
 
 /// A stream handle. Entry points take it by shared reference only: `busy` marks a call in

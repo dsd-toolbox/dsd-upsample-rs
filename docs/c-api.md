@@ -19,6 +19,12 @@ at `include/` and the linker at `lib/` yourself.
   an optional report. The output is written to a temporary `NAME.partN.EXT` next to it and
   renamed on success: an error or a cancel leaves no partial file, and an existing output
   is replaced only by a complete one.
+- Salvage mode (`dsdup_convert_file_salvage`): like `dsdup_convert_file`, but an input that
+  ends before its declared length is converted up to its last good data. It fills an array of
+  `dsdup_gap` (position and length per channel, reason `DSDUP_GAP_TRUNCATED`) and returns
+  `DSDUP_DAMAGED` (10, not an error: the output is written) when there are gaps. It is a
+  separate function so that the layouts of `dsdup_settings` and `dsdup_report` stay as they
+  are. Streams have no salvage mode. See the [user guide](user-guide.md#damaged-input-salvage-mode).
 - A streaming converter: `dsdup_stream_new`, push DSD (`dsdup_stream_push_dsd`) or PCM
   (`dsdup_stream_push_pcm`), receive DSD through an output callback, `dsdup_stream_finish`.
   PCM streams take 44.1, 88.2, 176.4 or 352.8 kHz, or 48, 96, 192 or 384 kHz (resampled

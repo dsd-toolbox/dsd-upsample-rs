@@ -126,6 +126,9 @@ the middle of their data cannot be detected and the file converts as it is. Repl
 stretches in the middle of a stream with silence is not done yet. Salvage is not in the plug-ins:
 there the host decodes the input.
 
+C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
+`Options::salvage`.
+
 ## Troubleshooting
 
 - **`--rate 64` is refused:** DSD64 output needs PCM input (WAV or FLAC).

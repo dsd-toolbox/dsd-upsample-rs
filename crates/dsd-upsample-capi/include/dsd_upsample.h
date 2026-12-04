@@ -51,6 +51,9 @@ extern "C" {
 #define DSDUP_ERR_INTERNAL 7         /* a bug in the library; please report it */
 #define DSDUP_ERR_BUSY 8             /* the stream is in a call (from its own callback) */
 #define DSDUP_ERR_EXISTS 9           /* no_overwrite is set and the output exists */
+/* Not an error: dsdup_convert_file_salvage wrote the output, but the input was damaged and
+ * the output has gaps (see dsdup_gap). */
+#define DSDUP_DAMAGED 10
 
 /* Outputs (dsdup_settings.output). */
 #define DSDUP_OUT_DSD64 64 /* PCM input only */
@@ -117,6 +120,15 @@ typedef struct dsdup_report {
     uint64_t pcm_clipped[DSDUP_MAX_CHANNELS];     /* PCM output: samples clamped to 24 bits */
 } dsdup_report;
 
+/* Salvage mode: a stretch of the input that was not converted. */
+#define DSDUP_GAP_TRUNCATED 1 /* the input ends before the length it declares */
+typedef struct dsdup_gap {
+    uint64_t position; /* first missing sample per channel (DSD input: bits; PCM: frames) */
+    uint64_t length;   /* missing samples per channel, same unit */
+    uint32_t reason;   /* DSDUP_GAP_* */
+    uint32_t reserved; /* always 0 */
+} dsdup_gap;
+
 /* The structs have no implicit padding on any target (every byte is a field, so the library
  * writes every byte and a field added later changes sizeof); checked where the compiler
  * can (C11, C++11). */
@@ -137,6 +149,8 @@ DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, seconds) == 8, "dsdup_report layout"
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, reserved) == 28, "dsdup_report layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, counters) == 32, "dsdup_report layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, pcm_clipped) == 176, "dsdup_report layout");
+DSDUP_STATIC_ASSERT_(sizeof(dsdup_gap) == 24, "dsdup_gap layout");
+DSDUP_STATIC_ASSERT_(offsetof(dsdup_gap, reason) == 16, "dsdup_gap layout");
 #undef DSDUP_STATIC_ASSERT_
 #endif
 
@@ -186,6 +200,25 @@ int32_t dsdup_convert_file_sized(const char *in_path, const char *out_path,
 #define dsdup_convert_file(in_path, out_path, settings, progress, user, report)          \
     dsdup_convert_file_sized((in_path), (out_path), (settings), (progress), (user), \
                              (report), sizeof(dsdup_report))
+
+/* Salvage mode: like dsdup_convert_file_sized, but an input that ends before the length it
+ * declares (DSF, DFF, WAV, FLAC) is converted up to its last good data instead of being
+ * refused (the default of dsdup_convert_file is unchanged). The gaps are written to `gaps`
+ * (at most `max_gaps` entries; `gaps` may be NULL if `max_gaps` is 0) and their total
+ * number to `*n_gaps` (may be NULL), which may exceed `max_gaps`. Returns DSDUP_OK for an
+ * undamaged input and DSDUP_DAMAGED when the output was written but has gaps; any other
+ * value is an error and no output is left. This function adds no field to the frozen
+ * structs. */
+int32_t dsdup_convert_file_salvage_sized(const char *in_path, const char *out_path,
+                                         const dsdup_settings *settings,
+                                         dsdup_progress_fn progress, void *user,
+                                         dsdup_report *report, size_t report_size,
+                                         dsdup_gap *gaps, size_t max_gaps, size_t *n_gaps);
+#define dsdup_convert_file_salvage(in_path, out_path, settings, progress, user, report, \
+                                   gaps, max_gaps, n_gaps)                              \
+    dsdup_convert_file_salvage_sized((in_path), (out_path), (settings), (progress), (user), \
+                                     (report), sizeof(dsdup_report), (gaps), (max_gaps),   \
+                                     (n_gaps))
 
 /* A streaming converter to DSD64 (PCM input only), DSD128 or DSD256 for `channels` (1 to 6) channels of
  * `input_kind` (DSDUP_IN_*) at `input_rate` Hz. `output` receives the DSD output.
