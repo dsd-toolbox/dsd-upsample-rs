@@ -18,7 +18,7 @@ use std::time::Instant;
 const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--dither] [--limit FRACTION] [--single-thread]
-                      [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite]
+                      [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
   dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]
   dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
@@ -41,10 +41,18 @@ container regardless of OUT's name. --tag (repeatable) writes an ID3v2 tag into 
 replacing the source's: title, artist, album, albumartist, track, disc, date, genre,
 composer, comment, or any other key (stored as a user text frame). --no-overwrite fails
 instead of replacing an existing OUT. -- ends the options: every later argument is a file
-name, even one starting with -. --help (-h) prints this text, --version (-V) the version.
+name, even one starting with -. --salvage converts as much audio as can be read from a damaged
+input instead of refusing it: an input that ends before the length its header declares is
+converted up to its last good data (FLAC: up to the first frame that fails its checks; DSF in
+whole blocks, others to within a few hundred samples). Every gap is reported on stderr (position,
+length, reason) and, with --json, in the done event (damaged, gaps); exit status 3 says the
+file was converted with damage. Formats without checksums (DSF, DFF, WAV) show no damage in the
+middle of the data. --help (-h) prints this text, --version (-V) the version.
 
 Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file failed),
-2 a usage error (the command line is invalid; nothing was converted), 130 interrupted
+2 a usage error (the command line is invalid; nothing was converted), 3 converted with
+--salvage, but the input was damaged and has gaps (in batch mode: no file failed, at least one has
+gaps), 130 interrupted
 (Ctrl-C before every conversion finished; unfinished outputs are removed).";
 
 /// A conversion error: [`Fail::Interrupted`] if Ctrl-C cancelled it.
@@ -111,6 +119,42 @@ fn report(rep: &dsd_upsample::Report, secs: f64) -> String {
         );
     }
     s
+}
+
+/// Salvage mode: one line per gap, naming the position, length and reason (input samples and
+/// seconds). Empty if the input was whole.
+fn gap_lines(rep: &dsd_upsample::Report) -> Vec<String> {
+    let rate = f64::from(rep.in_rate.max(1));
+    rep.gaps
+        .iter()
+        .map(|g| {
+            format!(
+                "gap at sample {} ({:.3} s), {} samples ({:.3} s) missing: {}",
+                g.position,
+                g.position as f64 / rate,
+                g.length,
+                g.length as f64 / rate,
+                g.reason.as_str()
+            )
+        })
+        .collect()
+}
+
+/// The gaps as a JSON array.
+fn gaps_json(rep: &dsd_upsample::Report) -> String {
+    let items: Vec<String> = rep
+        .gaps
+        .iter()
+        .map(|g| {
+            format!(
+                "{{\"position\":{},\"length\":{},\"reason\":\"{}\"}}",
+                g.position,
+                g.length,
+                g.reason.as_str()
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 /// Samples limited before the modulator, all channels together.
@@ -248,6 +292,13 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     if let Some(w) = limit_warning(&rep) {
         eprintln!("dsd-upsample: warning: {w}");
     }
+    if rep.damaged() {
+        eprintln!("dsd-upsample: warning: the input is damaged; converted with gaps:");
+        for l in gap_lines(&rep) {
+            eprintln!("  {l}");
+        }
+        return Err(Fail::Damaged);
+    }
     Ok(())
 }
 
@@ -255,6 +306,8 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
 enum J<'a> {
     S(&'a str),
     T(&'a str),
+    /// A JSON value already rendered.
+    R(&'a str),
     P(&'a Path),
     N(u64),
     B(bool),
@@ -287,6 +340,7 @@ fn emit_json(fields: &[(&str, J<'_>)]) {
         .map(|(k, v)| {
             let v = match v {
                 J::S(s) | J::T(s) => json_str(s),
+                J::R(s) => (*s).to_string(),
                 J::P(p) => json_str(&p.to_string_lossy()),
                 J::N(n) => n.to_string(),
                 J::B(b) => b.to_string(),
@@ -361,12 +415,14 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
         }
     }
     let json = a.flag("--json");
+    let opts_salvage = o.salvage;
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
     let workers = a.num("jobs", (cpus / 4).max(1))?.clamp(1, jobs.len());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let failed = std::sync::atomic::AtomicUsize::new(0);
     let stopped = std::sync::atomic::AtomicUsize::new(0);
     let converted = std::sync::atomic::AtomicUsize::new(0);
+    let damaged = std::sync::atomic::AtomicUsize::new(0);
     // limited samples, samples, and files with limited samples
     let limited = std::sync::Mutex::new((0u64, 0u64, 0usize));
     let audio = std::sync::Mutex::new(0.0f64);
@@ -409,6 +465,10 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             l.2 += usize::from(limited_total(&rep) > 0);
                         }
                         let warning = limit_warning(&rep);
+                        let gaps = gaps_json(&rep);
+                        if rep.damaged() {
+                            damaged.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
                         if json {
                             let mut f = vec![
                                 ("event", J::S("done")),
@@ -417,6 +477,10 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                                 ("ok", J::B(true)),
                             ];
                             f.extend(done_fields(&rep));
+                            if opts_salvage {
+                                f.push(("damaged", J::B(rep.damaged())));
+                                f.push(("gaps", J::R(&gaps)));
+                            }
                             if let Some(w) = &warning {
                                 f.push(("warning", J::T(w)));
                             }
@@ -430,6 +494,9 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                         );
                         if let Some(w) = &warning {
                             eprintln!("{}: warning: {w}", shown(inp));
+                        }
+                        for l in gap_lines(&rep) {
+                            eprintln!("{}: warning: damaged input, {l}", shown(inp));
                         }
                     }
                     Err(e) => {
@@ -462,6 +529,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
     let audio = *audio.lock().expect("lock");
     let failed = failed.into_inner();
     let converted = converted.into_inner();
+    let damaged = damaged.into_inner();
     let stopped = stopped.into_inner();
     eprintln!(
         "{} of {} files converted, {:.1} s of audio in {:.2} s, {:.2}x real time ({workers} at a time)",
@@ -482,6 +550,10 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
     }
     if failed > 0 {
         return Err(Fail::Run(format!("{failed} file(s) failed")));
+    }
+    if damaged > 0 {
+        eprintln!("{damaged} of {converted} converted files were damaged and have gaps");
+        return Err(Fail::Damaged);
     }
     Ok(())
 }
@@ -561,6 +633,8 @@ fn finish(res: Result<(), Fail>) -> ExitCode {
         return ExitCode::SUCCESS;
     };
     match &f {
+        // already reported with the gaps
+        Fail::Damaged => {}
         Fail::Usage(e) => eprintln!("dsd-upsample: {e}\n\n{USAGE}"),
         Fail::Run(e) => eprintln!("dsd-upsample: {e}"),
         Fail::Interrupted => {
@@ -621,5 +695,6 @@ mod tests {
         assert_eq!(Fail::Usage(String::new()).code(), 2);
         assert_eq!(Fail::Run(String::new()).code(), 1);
         assert_eq!(Fail::Interrupted.code(), 130);
+        assert_eq!(Fail::Damaged.code(), 3);
     }
 }

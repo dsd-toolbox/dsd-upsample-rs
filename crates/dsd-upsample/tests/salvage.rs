@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Salvage mode: a damaged (truncated) input is converted up to its last good data, the gap
+//! is reported exactly, and the output equals the conversion of a clean file holding the
+//! same samples. Without salvage the same input is refused.
+
+use dsd_upsample::dsd2pcm::dff::DffWriter;
+use dsd_upsample::dsd2pcm::dsf::DsfWriter;
+use dsd_upsample::dsd2pcm::io::DsdWrite;
+use dsd_upsample::dsd2pcm::wav::WavFormat;
+use dsd_upsample::dsd2pcm::{open_input, Input};
+use dsd_upsample::salvage::salvage_with;
+use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::{convert, convert_file, Gap, GapReason, InputFormat, Options, Output, Stream};
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+fn scratch(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("dsdup-salvage-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn sine(seconds: f64) -> Sine {
+    Sine {
+        freq: 1000,
+        level_db: -6.0,
+        seconds,
+        channels: 2,
+    }
+}
+
+fn dsf_bytes(seconds: f64) -> Vec<u8> {
+    let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 64, None).unwrap();
+    testsignal::write_dsd_to(&mut w, 64, &sine(seconds)).unwrap();
+    w.into_inner().into_inner()
+}
+
+/// Every DSD byte per channel of a file, and its declared sample count.
+fn dsd_data(path: &Path) -> (Vec<Vec<u8>>, u64) {
+    let Input::Dsd(mut r) = open_input(path).unwrap() else {
+        panic!("not DSD")
+    };
+    let samples = r.info().samples;
+    let mut bufs = vec![Vec::new(); usize::from(r.info().channels)];
+    while r.read_bytes(4096, &mut bufs).unwrap() > 0 {}
+    (bufs, samples)
+}
+
+fn opts(salvage: bool) -> Options {
+    let mut o = Options::new(Output::Dsd { mult: 128 });
+    o.salvage = salvage;
+    o
+}
+
+#[test]
+fn dsf_truncated_is_converted_up_to_the_last_whole_block() {
+    let d = scratch("dsf");
+    let full = dsf_bytes(0.5);
+    let (inp, whole) = (d.join("in.dsf"), d.join("whole.dsf"));
+    std::fs::write(&whole, &full).unwrap();
+    let (data, declared) = dsd_data(&whole);
+    // header 92 bytes, then blocks of 4096 bytes per channel; cut inside the 21st group
+    let cut = 92 + 20 * 8192 + 1000;
+    std::fs::write(&inp, &full[..cut]).unwrap();
+    let good_bits = 20 * 4096 * 8;
+
+    // refused without salvage
+    let out = d.join("refused.dsf");
+    assert!(convert_file(&inp, &out, &opts(false)).is_err());
+    assert!(!out.exists());
+
+    // with salvage: one gap, exact
+    let out = d.join("salvaged.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(
+        rep.gaps,
+        vec![Gap {
+            position: good_bits,
+            length: declared - good_bits,
+            reason: GapReason::Truncated
+        }]
+    );
+    assert!(rep.damaged());
+
+    // the output is the conversion of a clean file with the same samples
+    let clean = d.join("clean.dsf");
+    let mut w =
+        DsfWriter::new(std::fs::File::create(&clean).unwrap(), 2, 44_100 * 64, None).unwrap();
+    let n = (good_bits / 8) as usize;
+    let part: Vec<Vec<u8>> = data.iter().map(|c| c[..n].to_vec()).collect();
+    w.write_bytes(&part).unwrap();
+    w.finish(good_bits).unwrap();
+    drop(w);
+    let ref_out = d.join("ref.dsf");
+    let r = convert_file(&clean, &ref_out, &opts(false)).unwrap();
+    assert!(r.gaps.is_empty());
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        std::fs::read(&ref_out).unwrap()
+    );
+}
+
+#[test]
+fn dff_truncated_is_converted_up_to_the_end_of_the_file() {
+    let d = scratch("dff");
+    let whole = d.join("whole.dff");
+    testsignal::write_dsd(&whole, 64, &sine(0.5)).unwrap();
+    let full = std::fs::read(&whole).unwrap();
+    let (data, declared) = dsd_data(&whole);
+    let inp = d.join("in.dff");
+    std::fs::write(&inp, &full[..full.len() * 6 / 10]).unwrap();
+
+    assert!(convert_file(&inp, &d.join("refused.dsf"), &opts(false)).is_err());
+
+    let out = d.join("salvaged.dff");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(rep.gaps.len(), 1, "{:?}", rep.gaps);
+    let g = rep.gaps[0];
+    assert_eq!(g.reason, GapReason::Truncated);
+    assert_eq!(g.position + g.length, declared);
+    // whole bytes per channel; the last step may be partial
+    assert_eq!(g.position % 8, 0);
+    // about 60 % of the audio, less the header and less than one step per channel
+    assert!(
+        g.position > declared * 55 / 100 && g.position < declared * 6 / 10,
+        "{g:?} of {declared}"
+    );
+
+    let clean = d.join("clean.dff");
+    let mut w = DffWriter::new(std::fs::File::create(&clean).unwrap(), 2, 44_100 * 64).unwrap();
+    let n = (g.position / 8) as usize;
+    let part: Vec<Vec<u8>> = data.iter().map(|c| c[..n].to_vec()).collect();
+    w.write_bytes(&part).unwrap();
+    w.finish(g.position).unwrap();
+    drop(w);
+    let ref_out = d.join("ref.dff");
+    convert_file(&clean, &ref_out, &opts(false)).unwrap();
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        std::fs::read(&ref_out).unwrap()
+    );
+}
+
+#[test]
+fn wav_truncated_reports_the_missing_frames() {
+    let d = scratch("wav");
+    let full =
+        testsignal::write_wav_to(Cursor::new(Vec::new()), 44_100, WavFormat::I24, &sine(1.0))
+            .unwrap()
+            .into_inner();
+    let inp = d.join("in.wav");
+    // 68-byte header (WAVE_FORMAT_EXTENSIBLE), 6 bytes per frame; 5 bytes of a partial frame
+    std::fs::write(&inp, &full[..68 + 20_000 * 6 + 5]).unwrap();
+    let out = d.join("salvaged.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(
+        rep.gaps,
+        vec![Gap {
+            position: 20_000,
+            length: 44_100 - 20_000,
+            reason: GapReason::Truncated
+        }]
+    );
+    // the same audio as a plain conversion of the same file
+    let plain = d.join("plain.dsf");
+    let r = convert_file(&inp, &plain, &opts(false)).unwrap();
+    assert!(r.gaps.is_empty());
+    assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&plain).unwrap());
+}
+
+#[test]
+fn a_whole_input_converts_as_without_salvage() {
+    let d = scratch("whole");
+    let inp = d.join("in.dsf");
+    std::fs::write(&inp, dsf_bytes(0.2)).unwrap();
+    let (a, b) = (d.join("a.dsf"), d.join("b.dsf"));
+    let ra = convert_file(&inp, &a, &opts(true)).unwrap();
+    let rb = convert_file(&inp, &b, &opts(false)).unwrap();
+    assert!(ra.gaps.is_empty() && !ra.damaged());
+    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+    assert_eq!(ra.out_samples, rb.out_samples);
+}
+
+#[test]
+fn nothing_readable_is_an_error() {
+    let d = scratch("none");
+    let inp = d.join("in.dsf");
+    std::fs::write(&inp, &dsf_bytes(0.2)[..92 + 100]).unwrap();
+    let out = d.join("out.dsf");
+    assert!(convert_file(&inp, &out, &opts(true)).is_err());
+    assert!(!out.exists());
+}
+
+#[test]
+fn salvage_is_for_file_conversions_only() {
+    let o = opts(true);
+    let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 128, None).unwrap();
+    let inp = Input::Dsd(Box::new(
+        dsd_upsample::dsd2pcm::dsf::DsfReader::new(Cursor::new(dsf_bytes(0.05))).unwrap(),
+    ));
+    assert!(convert(inp, &mut w, &o).is_err());
+    assert!(Stream::new(InputFormat::Dsd { rate: 44_100 * 64 }, 2, &o).is_err());
+}
+
+/// A file cut at any length: never a panic; when it opens, the gap and the declared length
+/// agree and every sample the input promises can be read.
+#[test]
+fn every_cut_is_bounded_and_consistent() {
+    let full = dsf_bytes(0.1);
+    let mut dff = Vec::new();
+    {
+        let d = scratch("cuts");
+        let p = d.join("a.dff");
+        testsignal::write_dsd(&p, 64, &sine(0.1)).unwrap();
+        dff.extend(std::fs::read(&p).unwrap());
+    }
+    for bytes in [full, dff] {
+        let step = (bytes.len() / 211).max(1);
+        for cut in (0..=bytes.len()).step_by(step).chain([bytes.len() - 1]) {
+            let src = bytes[..cut].to_vec();
+            let Ok((inp, gaps)) = salvage_with(&mut || Ok(Cursor::new(src.clone()))) else {
+                continue;
+            };
+            let Input::Dsd(mut r) = inp else {
+                panic!("DSD expected")
+            };
+            let samples = r.info().samples;
+            let mut bufs = vec![Vec::new(); usize::from(r.info().channels)];
+            let mut got = 0u64;
+            loop {
+                let n = r.read_bytes(32_768, &mut bufs).unwrap();
+                if n == 0 {
+                    break;
+                }
+                got += n as u64;
+            }
+            assert_eq!(got, samples.div_ceil(8), "cut {cut}");
+            for g in gaps {
+                assert_eq!(g.position, samples, "cut {cut}");
+            }
+        }
+    }
+}
+
+/// Converts `inp` without salvage to `out` and returns the bytes.
+fn clean_output(inp: &Path, out: &Path) -> Vec<u8> {
+    convert_file(inp, out, &opts(false)).unwrap();
+    std::fs::read(out).unwrap()
+}
+
+#[test]
+fn dff_chunk_after_the_audio_is_not_converted_as_audio() {
+    let d = scratch("dff-trailing");
+    let whole = d.join("whole.dff");
+    testsignal::write_dsd(&whole, 64, &sine(0.2)).unwrap();
+    let mut bytes = std::fs::read(&whole).unwrap();
+    let reference = clean_output(&whole, &d.join("ref.dff"));
+    // a placeholder FRM8 size (interrupted writer) and a chunk after the audio
+    bytes[4..12].copy_from_slice(&0u64.to_be_bytes());
+    bytes.extend_from_slice(b"DIIN");
+    bytes.extend_from_slice(&4096u64.to_be_bytes());
+    bytes.extend_from_slice(&[0xFF; 4096]);
+    let inp = d.join("in.dff");
+    std::fs::write(&inp, &bytes).unwrap();
+
+    let out = d.join("out.dff");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert!(rep.gaps.is_empty(), "{:?}", rep.gaps);
+    assert_eq!(std::fs::read(&out).unwrap(), reference);
+}
+
+#[test]
+fn dsf_tag_after_the_data_is_not_converted_as_audio() {
+    let d = scratch("dsf-trailing");
+    let whole = d.join("whole.dsf");
+    std::fs::write(&whole, dsf_bytes(0.2)).unwrap();
+    let (_, samples) = dsd_data(&whole);
+    // the data chunk holds whole blocks; the clean file counts all of them
+    let samples = samples.div_ceil(4096 * 8) * 4096 * 8;
+    let mut bytes = std::fs::read(&whole).unwrap();
+    bytes[64..72].copy_from_slice(&samples.to_le_bytes());
+    let clean = d.join("clean.dsf");
+    std::fs::write(&clean, &bytes).unwrap();
+    let reference = clean_output(&clean, &d.join("ref.dff"));
+    // a sample count larger than the data chunk, and a tag after the data
+    bytes[64..72].copy_from_slice(&(samples * 2).to_le_bytes());
+    bytes.extend_from_slice(&[0xFF; 20_000]);
+    let inp = d.join("in.dsf");
+    std::fs::write(&inp, &bytes).unwrap();
+
+    let out = d.join("out.dff");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert_eq!(rep.gaps.len(), 1, "{:?}", rep.gaps);
+    assert_eq!(rep.gaps[0].position, samples);
+    assert_eq!(std::fs::read(&out).unwrap(), reference);
+}
+
+#[test]
+fn truncated_dsf_declaring_zero_samples_is_refused() {
+    let d = scratch("dsf-zero");
+    let mut bytes = dsf_bytes(0.2);
+    bytes[64..72].copy_from_slice(&0u64.to_le_bytes());
+    bytes.truncate(bytes.len() * 6 / 10);
+    let inp = d.join("in.dsf");
+    std::fs::write(&inp, &bytes).unwrap();
+    let out = d.join("out.dff");
+    let e = convert_file(&inp, &out, &opts(true)).unwrap_err();
+    assert!(e.to_string().contains("declares 0 samples"), "{e}");
+    assert!(!out.exists());
+}
