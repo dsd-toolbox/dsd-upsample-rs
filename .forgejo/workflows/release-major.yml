@@ -13,12 +13,8 @@ jobs:
           API: ${{ github.server_url }}/api/v1
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -eu
           test "$ACTOR" = aclater || { echo "REFUSED: only the owner may release a major version (actor $ACTOR)"; exit 1; }
-          if [ -z "$DEFAULT_BRANCH" ]; then
-            DEFAULT_BRANCH=$(curl -fsS -H "Authorization: token $TOKEN" "$API/repos/$REPO" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["default_branch"])')
-          fi
-          curl -fsS -H "Authorization: token $TOKEN" -o /tmp/pipeline.py "$API/repos/$REPO/raw/.forgejo/pipeline/pipeline.py?ref=$DEFAULT_BRANCH"
+          curl -fsS -H "Authorization: token $TOKEN" -o /tmp/pipeline.py "$API/repos/$REPO/raw/.forgejo/pipeline/pipeline.py?ref=main"
           python3 -I -B /tmp/pipeline.py major
