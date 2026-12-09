@@ -15,6 +15,12 @@ All notable changes to this project are listed here. The format follows
   (the DFF writer takes no channel IDs).
 - WAV output from a type-5 (3.1) DSF input carries the 3.1 channel mask, not the quad mask
   of four channels.
+- `tests/heap_flat.rs`: the peak rule no longer fails on thread timing. With 10 rounds it
+  compared 2 rounds with 2 rounds, and a kind whose peak sits near one of two levels (queues
+  nearly empty or full) failed it without any growth (seen once in CI: 10.7 MB in the first two
+  rounds, 18.4 MB in the last two). The windows are now at least 5 rounds (unchanged at 100
+  rounds), and a new exact rule covers what timing hides: without threads the peak of each whole
+  conversion must be the same number in every run, to the byte. The rules have their own controls.
 
 ### Added
 - DSD512 and DSD1024, step 4: the command-line help, the README, the user guide (a section on

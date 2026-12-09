@@ -178,6 +178,10 @@ const GOLDEN: &[(&str, &str)] = &[
         "e0df852013546044294efe46acaf8fbb57f6b7f3e0eadd819f33ccad03544837",
     ),
     (
+        "dsd64-to-dsd512-o6",
+        "5d75287fbc919908f310d171181c37d58d6034b3224eb5d71043b5f381c2de29",
+    ),
+    (
         "dsd256-to-dsd512-o6",
         "97ec2f80c344b6950d2f903996cee27df205026e32897dc7eae782de5d75b477",
     ),
@@ -220,8 +224,14 @@ fn golden_hashes() {
         );
         match GOLDEN.iter().find(|(n, _)| *n == c.name) {
             Some((_, g)) if *g == h => {}
-            Some((_, g)) => fails.push(format!("{}: got {h}, golden {g}", c.name)),
-            None => fails.push(format!("{}: no golden, got {h}", c.name)),
+            Some((_, g)) => fails.push(format!(
+                "golden hash FAILED: {}: got {h}, golden {g}",
+                c.name
+            )),
+            None => fails.push(format!(
+                "golden hash FAILED: {}: no golden, got {h}",
+                c.name
+            )),
         }
     }
     assert!(fails.is_empty(), "{}", fails.join("\n"));
@@ -424,7 +434,7 @@ fn bad_options_are_errors() {
             input_limit: Some(0.0),
             ..Options::new(Output::Dsd { mult: 128 })
         },
-        Options::new(Output::Dsd { mult: 512 }),
+        Options::new(Output::Dsd { mult: 2048 }),
     ] {
         let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 128, None).unwrap();
         assert!(convert(dsf_in(input.clone()), &mut w, &o).is_err());
@@ -479,7 +489,7 @@ fn hostile_options_are_errors() {
     for order in [0, 1, 4, 9, usize::MAX] {
         bad.push(Options { order, ..base });
     }
-    for mult in [0, 1, 32, 127, 512, 1024, u32::MAX] {
+    for mult in [0, 1, 32, 127, 2048, 4096, u32::MAX] {
         bad.push(Options::new(Output::Dsd { mult }));
     }
     for o in bad {

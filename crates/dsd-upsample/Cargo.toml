@@ -11,6 +11,9 @@ keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 
 [dependencies]
+# Stays on 0.1: dsd2pcm 0.2 seals `DsdWrite` and `PcmRead` (this crate and its tests implement
+# both, salvage mode included) and gives its error details no public constructor. Moving to 0.2
+# needs this crate's own stream traits, `Input` and error type first, which changes its public API.
 dsd2pcm = "0.1.2"
 same-file = "1.0.6"
 
