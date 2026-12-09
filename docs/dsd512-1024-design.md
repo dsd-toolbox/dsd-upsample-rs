@@ -160,7 +160,7 @@ manufacturer data sheets (native and DoP limit per device). Until then the READM
 
 ## Validation plan
 
-Tool: dsd-measure (companion item `aclater/dsd-measure-work#49` carries the measurement
+Tool: dsd-measure (a companion measurement item carries the measurement
 set). **No private meter is written here.** Anything dsd-measure cannot yet measure at
 these rates is raised there. Pass limits, **fixed here before the first measurement**:
 
