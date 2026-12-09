@@ -178,8 +178,14 @@ mod linux {
         Kind { name, end }
     }
 
-    /// Fixed upper bound for the peak live heap of any one conversion (the largest kind,
-    /// dsd64-stereo, peaks near 40 MB with the current queue depth).
+    /// Fixed upper bound for the peak live heap of any one conversion. The peak is bounded by
+    /// the block queue of `run_pipelined` (convert.rs): per channel at most 64 queued blocks
+    /// plus the ones in the two workers' hands, each 1024 samples at 352.8 kHz interpolated
+    /// to the output rate (256 KiB of `f64` at DSD256, 128 KiB at DSD128), so about 17 MiB a
+    /// channel at DSD256 and 8.4 MiB at DSD128, plus a few MiB of stage buffers. The largest
+    /// kind is dsd64-6ch (6 channels to DSD128, about 50 MiB of blocks): 55.6 MiB was the
+    /// largest peak of 400 rounds (four runs with `HEAP_FLAT_N=100`); dsd64-stereo (to DSD256)
+    /// stays at 38 MiB. A deeper queue, a larger block or a larger kind needs a new cap.
     const PEAK_CAP: usize = 64 << 20;
 
     const KINDS: [Kind; 14] = [
