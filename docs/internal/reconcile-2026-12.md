@@ -19,7 +19,9 @@ Done by the Developer on 2026-12-03 from `RECONCILE-SURVEY.md` (survey of 2026-1
   has seen this page. Not done.
 
 ## Pull requests
-- Internal #5 (Forgejo CI and candidate gate) targets main, which is alive: left open.
+- Internal #5 (Forgejo CI and candidate gate) targeted main, which is alive, so it was left
+  open on 3 Dec. It has since been closed unmerged; its content reached main through the
+  later pipeline pull requests.
 - GitHub: no open pull requests, none from bots.
 
 ## Issues
@@ -39,3 +41,15 @@ one-line change if the owner wants 27 Nov, but CITATION/DOI would have to follow
 ## Decisions taken without the owner (undoable)
 - Keep the 0.1.1 date as published (see Releases). Undo: merge `docs/redate-1127`.
 - Old repositories: archiving is proposed, not done.
+
+## Closing check, 2026-12-09
+Checked again against the survey and current main before closing the reconcile issue:
+- Every branch in the survey has a decision above or in parked-work.md. `main`,
+  `public-main` and `public-v0.1.0` are the published history itself and need none.
+- No open issue in this repository carries `blocked: after reconcile`, so no label had to
+  be restored.
+- Latest public tag `v0.1.1`; the manifest says 0.1.1 and the CHANGELOG holds the later
+  work under "Unreleased". They agree.
+- Still open, and not part of the reconcile itself: the move of parked and dropped
+  branches under `archive/` (the checklist allows the list here instead) and the proposal
+  to archive the old repositories. Neither blocks any work.
