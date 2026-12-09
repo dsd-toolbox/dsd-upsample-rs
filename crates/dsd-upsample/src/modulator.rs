@@ -247,9 +247,11 @@ mod tests {
     #[test]
     fn overload_is_limited_and_counted() {
         for (mult, order, wide) in (5..=8).flat_map(|o| {
-            [64, 128, 256]
-                .into_iter()
-                .flat_map(move |m| [(m, o, false), (m, o, true)])
+            [64, 128, 256, 512, 1024].into_iter().flat_map(move |m| {
+                [(m, o, false), (m, o, true)]
+                    .into_iter()
+                    .filter(|c| c.0 <= 256 || !c.2)
+            })
         }) {
             {
                 let t = crate::tables::modulator(mult, order, wide).unwrap();

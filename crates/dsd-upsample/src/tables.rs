@@ -2254,7 +2254,177 @@ pub(crate) static MOD_DSD256_A8: ModTable = ModTable {
     ],
 };
 
-/// Modulator table for a DSD rate multiple (64, 128, 256), an order (5..=8) and a
+/// CRFB order 5 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
+pub(crate) static MOD_DSD512_A5: ModTable = ModTable {
+    order: 5,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fcd984bff80d0b8, 0x3fcf2654af6d2f52, 0x3fcedc368418931f, 0x3fc5746560f7952b,
+        0x3fce64e9d68366a8,
+    ],
+    g: &[
+        0x3f12d5a1dea00000, 0x3f0aaba2e9170000,
+    ],
+    b: &[
+        0x3fcd984bff80d0b8, 0x3fcf2654af6d2f52, 0x3fcedc368418931f, 0x3fc5746560f7952b,
+        0x3fce64e9d68366a8, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fb0000000000000, 0x3fc0000000000000, 0x3fc0000000000000, 0x3fe0000000000000,
+        0x4000000000000000,
+    ],
+};
+
+/// CRFB order 6 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
+pub(crate) static MOD_DSD512_A6: ModTable = ModTable {
+    order: 6,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fc9015264963e82, 0x3fc30ae2a2fdd99c, 0x3fce2b0e86d96f34, 0x3fcbf54ed93ae3a8,
+        0x3fc3cb5c4613d067, 0x3fcd660e3ac51f6e,
+    ],
+    g: &[
+        0x3f0d96d59d500000, 0x3f1c6642f1320000, 0x3f0c3d8ae14d0000,
+    ],
+    b: &[
+        0x3fc9015264963e82, 0x3fc30ae2a2fdd99c, 0x3fce2b0e86d96f34, 0x3fcbf54ed93ae3a8,
+        0x3fc3cb5c4613d067, 0x3fcd660e3ac51f6e, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fa0000000000000, 0x3fc0000000000000, 0x3fc0000000000000, 0x3fc0000000000000,
+        0x3fe0000000000000, 0x4000000000000000,
+    ],
+};
+
+/// CRFB order 7 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
+pub(crate) static MOD_DSD512_A7: ModTable = ModTable {
+    order: 7,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fc622356d0949a2, 0x3fc7191266e1cfe6, 0x3fc76ab36893977b, 0x3fc039f24624fede,
+        0x3fbc5fdd790bfe82, 0x3fc3d3dd82099145, 0x3fcd6617121e7e9c,
+    ],
+    g: &[
+        0x3f15660341680000, 0x3f21dbf1331c0000, 0x3f0d41d7ac830000,
+    ],
+    b: &[
+        0x3fc622356d0949a2, 0x3fc7191266e1cfe6, 0x3fc76ab36893977b, 0x3fc039f24624fede,
+        0x3fbc5fdd790bfe82, 0x3fc3d3dd82099145, 0x3fcd6617121e7e9c, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fa0000000000000, 0x3fb0000000000000, 0x3fb0000000000000, 0x3fc0000000000000,
+        0x3fd0000000000000, 0x3fe0000000000000, 0x4000000000000000,
+    ],
+};
+
+/// CRFB order 8 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.35.
+pub(crate) static MOD_DSD512_A8: ModTable = ModTable {
+    order: 8,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fbc0c1c97a24aa7, 0x3fb33bb259544c24, 0x3fbaee6807b661cd, 0x3fb76ceade447f0a,
+        0x3fbeef957acdad77, 0x3fbaceee26017fd4, 0x3fc2fe19808e2607, 0x3fcce26928d79e9f,
+    ],
+    g: &[
+        0x3f117c5c94d00000, 0x3f21f0bba77e0000, 0x3f249d18384e0000, 0x3f0df35d84250000,
+    ],
+    b: &[
+        0x3fbc0c1c97a24aa7, 0x3fb33bb259544c24, 0x3fbaee6807b661cd, 0x3fb76ceade447f0a,
+        0x3fbeef957acdad77, 0x3fbaceee26017fd4, 0x3fc2fe19808e2607, 0x3fcce26928d79e9f,
+        0x3ff0000000000000,
+    ],
+    c: &[
+        0x3f90000000000000, 0x3fb0000000000000, 0x3fb0000000000000, 0x3fc0000000000000,
+        0x3fc0000000000000, 0x3fd0000000000000, 0x3fe0000000000000, 0x4000000000000000,
+    ],
+};
+
+/// CRFB order 5 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
+pub(crate) static MOD_DSD1024_A5: ModTable = ModTable {
+    order: 5,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fcd97967a2c823f, 0x3fcf281b084351c6, 0x3fcedca0197f8fda, 0x3fc5750b4f5c92a5,
+        0x3fce64cd69e8228a,
+    ],
+    g: &[
+        0x3ef2d5a290000000, 0x3eeaaba5b0680000,
+    ],
+    b: &[
+        0x3fcd97967a2c823f, 0x3fcf281b084351c6, 0x3fcedca0197f8fda, 0x3fc5750b4f5c92a5,
+        0x3fce64cd69e8228a, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fb0000000000000, 0x3fc0000000000000, 0x3fc0000000000000, 0x3fe0000000000000,
+        0x4000000000000000,
+    ],
+};
+
+/// CRFB order 6 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
+pub(crate) static MOD_DSD1024_A6: ModTable = ModTable {
+    order: 6,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fc90300180e72e9, 0x3fc30ae6dd5661e0, 0x3fce2e091e9cc375, 0x3fcbf630ebbadc33,
+        0x3fc3cc2997eac743, 0x3fcd65ea4fd26ed5,
+    ],
+    g: &[
+        0x3eed96d5d4000000, 0x3efc664484780000, 0x3eec3d8dfed40000,
+    ],
+    b: &[
+        0x3fc90300180e72e9, 0x3fc30ae6dd5661e0, 0x3fce2e091e9cc375, 0x3fcbf630ebbadc33,
+        0x3fc3cc2997eac743, 0x3fcd65ea4fd26ed5, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fa0000000000000, 0x3fc0000000000000, 0x3fc0000000000000, 0x3fc0000000000000,
+        0x3fe0000000000000, 0x4000000000000000,
+    ],
+};
+
+/// CRFB order 7 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
+pub(crate) static MOD_DSD1024_A7: ModTable = ModTable {
+    order: 7,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fc6210d70ed9844, 0x3fc71c1cddf2876c, 0x3fc76b9ed8e8d061, 0x3fc03c2aea7ab451,
+        0x3fcc61437c850993, 0x3fc3d4d08754e4e5, 0x3fcd65ec85ab2b32,
+    ],
+    g: &[
+        0x3ef56603b3e00000, 0x3ef1dbf272100000, 0x3eed41db04800000,
+    ],
+    b: &[
+        0x3fc6210d70ed9844, 0x3fc71c1cddf2876c, 0x3fc76b9ed8e8d061, 0x3fc03c2aea7ab451,
+        0x3fcc61437c850993, 0x3fc3d4d08754e4e5, 0x3fcd65ec85ab2b32, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fa0000000000000, 0x3fb0000000000000, 0x3fb0000000000000, 0x3fd0000000000000,
+        0x3fc0000000000000, 0x3fe0000000000000, 0x4000000000000000,
+    ],
+};
+
+/// CRFB order 8 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.35.
+pub(crate) static MOD_DSD1024_A8: ModTable = ModTable {
+    order: 8,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fbc0fa3a8a68955, 0x3fc33bb49cfd7cb8, 0x3fbaf447bddf5f79, 0x3fb76f0f3dbfe24a,
+        0x3fbef5561266b34f, 0x3fbad0da457ff67b, 0x3fc2ff339e35ff0a, 0x3fcce23742e11a07,
+    ],
+    g: &[
+        0x3ee17c5ca8000000, 0x3f01f0bc48700000, 0x3f049d19e13c0000, 0x3eedf36105300000,
+    ],
+    b: &[
+        0x3fbc0fa3a8a68955, 0x3fc33bb49cfd7cb8, 0x3fbaf447bddf5f79, 0x3fb76f0f3dbfe24a,
+        0x3fbef5561266b34f, 0x3fbad0da457ff67b, 0x3fc2ff339e35ff0a, 0x3fcce23742e11a07,
+        0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fa0000000000000, 0x3fa0000000000000, 0x3fb0000000000000, 0x3fc0000000000000,
+        0x3fc0000000000000, 0x3fd0000000000000, 0x3fe0000000000000, 0x4000000000000000,
+    ],
+};
+
+/// Modulator table for a DSD rate multiple (64 to 1024), an order (5..=8) and a
 /// noise-shaping band (`wide`: the zeros spread to 22, 50 or 80 kHz).
 pub(crate) fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'static ModTable> {
     match (rate_mult, order, wide) {
@@ -2282,6 +2452,14 @@ pub(crate) fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'st
         (256, 6, false) => Some(&MOD_DSD256_A6),
         (256, 7, false) => Some(&MOD_DSD256_A7),
         (256, 8, false) => Some(&MOD_DSD256_A8),
+        (512, 5, false) => Some(&MOD_DSD512_A5),
+        (512, 6, false) => Some(&MOD_DSD512_A6),
+        (512, 7, false) => Some(&MOD_DSD512_A7),
+        (512, 8, false) => Some(&MOD_DSD512_A8),
+        (1024, 5, false) => Some(&MOD_DSD1024_A5),
+        (1024, 6, false) => Some(&MOD_DSD1024_A6),
+        (1024, 7, false) => Some(&MOD_DSD1024_A7),
+        (1024, 8, false) => Some(&MOD_DSD1024_A8),
         _ => None,
     }
 }
