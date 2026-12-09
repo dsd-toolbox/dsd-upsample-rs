@@ -46,6 +46,7 @@ WAV and FLAC to DSD128 or DSD256 (and from PCM to DSD64).
 - [Security policy](../SECURITY.md): how to report a vulnerability
 - [Release process](release.md)
 - [Release test plan](release-test-plan.md): what a release candidate must pass
+- [ARM test plan](arm64-test-plan.md): the aarch64 Linux legs, what they prove and what is not covered
 - [Quality against the previous release](quality/README.md): the dsd-measure comparison of
   every release
 - [Contributing](../AGENTS.md)

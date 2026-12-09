@@ -1,0 +1,77 @@
+[dsd-upsample-rs](../README.md) › [Documentation](README.md) › ARM test plan
+
+# ARM (aarch64 Linux) test plan
+
+Status: plan and workflow written; **no ARM leg has run yet** because no runner carries the labels
+below. This page says per leg what it needs.
+
+## What the test machine is
+
+A Jetson Orin Nano class board: aarch64, 6 cores, 7 GiB of memory, NVMe, RHEL 9.8 (image mode),
+KVM and FUSE present. It has **one job slot**: legs run one after the other. Containers of 20
+userlands (glibc 2.28 to 2.44, and musl) share the host's 5.14 kernel; virtual machine guests with
+their own kernels (5.14 to 7.3, one at a time, 2 GiB each) are run by the lab's host scripts.
+
+## The legs
+
+Runner labels: `lab-arm64` (native, no mount) and `lab-arm64-fuse` (a mount is needed; no leg of
+this product needs it today). Neither label has a runner yet. The workflow `.forgejo/workflows/arm64.yml`
+asks the server whether a runner with the label is online; if not, the legs are **skipped** and the
+`probe` job's log says so. They do not fail and do not wait in the queue.
+
+| Leg | What it runs | When | Release-blocking | Needs |
+|---|---|---|---|---|
+| `test-arm64` | `cargo test --release --workspace` (golden hashes), CLI and C library build, glibc 2.34 floor, C smoke test | pull requests touching code; nightly | not yet: a required check only after ten green runs | runner label `lab-arm64` |
+| `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | pull requests touching code; nightly | not yet | runner label `lab-arm64` |
+| `userlands-arm64` | the test binaries run in UBI 9, Debian 12, Ubuntu 24.04 and Alpine 3.22 containers | nightly, by hand | no | `lab-arm64` and rootless containers for the runner account (image fix pending) |
+| `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | nightly, by hand | no | `lab-arm64` |
+| candidate gate on ARM | `test-arm64` and `product-arm64` at the candidate tag | candidate gate, by hand until wired | yes, once the legs have a track record | `lab-arm64` and a change to `candidate-gate.yml` |
+| kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
+| bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
+
+Small set for a pull request: `test-arm64` and `musl-arm64` (about 15 to 30 minutes of the one
+slot). Wide matrix: everything else, nightly or at the candidate.
+
+## Not covered
+
+- **No ARM test has run in the lab yet.** Until the first run, nothing on this page is evidence.
+- FreeBSD and other non-Linux guests on ARM; Windows on ARM (not a release target, never run).
+- 32-bit ARM, and aarch64 CPUs other than the one in this board (other cores can differ in speed, not in output).
+- Kernels in virtual machines are by hand, not part of the pull request workflow.
+- Real music files (not on the runner), DSD512 and DSD1024 speed (see below).
+
+## What is published for ARM
+
+| Artifact | Built by | Proved by | Status |
+|---|---|---|---|
+| macOS universal archive (arm64 and x86_64 slices) | release workflow on GitHub's macOS arm64 runner | the same tests on that runner (release, golden hashes) | tested on GitHub's runner only; no lab leg |
+| Linux aarch64 archive | **not published** | `test-arm64`, once a runner exists | `cargo install` builds from source; the install guide says aarch64 follows when the ARM test machine arrives |
+| Windows on ARM | **not published** | none | not a release target |
+| crates.io source | n/a | builds and tests with `test-arm64` | none |
+
+A Linux aarch64 archive is added to the release workflow only after `test-arm64` is green on the
+board for the release candidate.
+
+## Product specifics
+
+- **NEON against the scalar reference.** The crate has no NEON (or other vector) code today, so there
+  is nothing to compare: the output is the scalar code's, and the golden hashes in `crates/dsd-upsample/tests`
+  already prove it byte-identical on aarch64 (macOS, and Linux with `test-arm64`). When vector code is
+  added (including for DSD512 and DSD1024, [design note](dsd512-1024-design.md)), the rule in
+  [AGENTS.md](../AGENTS.md) holds: byte-identical, no fused multiply-add, fixed summation order. The
+  `product-arm64` leg then runs the vector path against the scalar one on the board; the comparison
+  test is part of that change.
+- **Speed and memory on 7 GiB.** `product-arm64` records memory and runs the heap-flat test; the speed
+  figure comes from `tools/speed` and is kept as a note, not a gate: the README promises no speed on ARM.
+  DSD512 and DSD1024 need a measurement first (the design note says below real time on slow cores is
+  expected).
+- **Quality with dsd-measure on ARM.** The comparison of `tools/quality` runs on x86-64 in the
+  candidate gate. Because output is byte-identical, an ARM run of it would be a repeat; the plan is one
+  run per minor release by hand, comparing the hash of the output files with the x86-64 run, not the
+  measurements.
+
+## Next steps
+
+1. A runner with the labels (a lab change, outside this repository).
+2. The first `arm64` workflow run on the board; link it from the issue and fix this page with what it showed.
+3. After ten green runs, make `test-arm64` a required check and put it in the candidate gate.

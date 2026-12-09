@@ -1,0 +1,143 @@
+# ARM (aarch64 Linux) test legs. The plan is docs/arm64-test-plan.md.
+# Labels: lab-arm64 (native aarch64 host) and lab-arm64-fuse (the same with FUSE, for mounts). Neither label has a
+# runner yet. A job whose label has no runner would wait in the queue for ever, so the `probe` job asks the server
+# first and every ARM job needs it: with no runner the legs are SKIPPED, and `probe` writes the reason in its log.
+# Not a required check. Triggers: pull requests that touch ARM-relevant paths (the small set), a nightly run (the
+# wide set), and by hand.
+name: arm64
+on:
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tools/glibc-floor.sh'
+      - '.forgejo/workflows/arm64.yml'
+      - 'docs/arm64-test-plan.md'
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RUST_STABLE: 1.100.0
+jobs:
+  probe:
+    runs-on: lab-container
+    timeout-minutes: 5
+    outputs:
+      arm64: ${{ steps.p.outputs.arm64 }}
+      wide: ${{ steps.p.outputs.wide }}
+    steps:
+      - name: Is a runner with the label registered and online? (no repository code is checked out)
+        id: p
+        env:
+          READ: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Nightly and manual runs take the wide matrix; a pull request takes the small set.
+          case "$EVENT" in schedule|workflow_dispatch) echo "wide=true" >> "$GITHUB_OUTPUT";; *) echo "wide=false" >> "$GITHUB_OUTPUT";; esac
+          out=$(node -e '
+            const r=process.env;
+            fetch(`${r.API}/repos/${r.REPO}/actions/runners`,{headers:{Authorization:"token "+r.READ}})
+              .then(x=>{if(!x.ok)throw new Error("HTTP "+x.status);return x.json()})
+              .then(j=>{const l=Array.isArray(j)?j:(j.runners||[]);
+                const ok=l.some(x=>x.status==="online"&&(x.labels||[]).some(y=>(y.name||y)==="lab-arm64"));
+                console.log(ok?"yes":"no")})
+              .catch(e=>console.log("unknown "+e.message))' 2>&1) || out="unknown"
+          case "$out" in
+            yes) echo "a runner with label lab-arm64 is online"; echo "arm64=true" >> "$GITHUB_OUTPUT";;
+            no) echo "NOTICE: no online runner has the label lab-arm64: the ARM legs are skipped, not failed (docs/arm64-test-plan.md)"; echo "arm64=false" >> "$GITHUB_OUTPUT";;
+            *) echo "NOTICE: could not list the runners ($out): the ARM legs are skipped (docs/arm64-test-plan.md)"; echo "arm64=false" >> "$GITHUB_OUTPUT";;
+          esac
+  # Small set, every pull request that touches code: native build and the full test suite with the golden hashes.
+  test-arm64:
+    needs: probe
+    if: needs.probe.outputs.arm64 == 'true'
+    runs-on: lab-arm64
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - run: uname -m && rustc -vV && nproc && free -m
+      - name: Tests (release, golden hashes) on aarch64
+        run: cargo test --locked --workspace --release
+      - name: Build the CLI and the C library, glibc floor 2.34
+        run: |
+          cargo build --locked --release -p dsd-upsample-cli -p dsd-upsample-capi
+          sh tools/glibc-floor.sh 2.34 target/release/dsd-upsample target/release/libdsd_upsample.so
+      - name: C interface smoke test
+        run: CARGO_FLAGS=--locked tools/c-smoke.sh
+  # Small set: the aarch64 musl target (Alpine userland), one more libc on the same silicon.
+  musl-arm64:
+    needs: probe
+    if: needs.probe.outputs.arm64 == 'true'
+    runs-on: lab-arm64
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - run: rustup target add aarch64-unknown-linux-musl
+      - name: Tests (release, golden hashes) on aarch64 musl
+        run: cargo test --locked --release --workspace --target aarch64-unknown-linux-musl
+  # Wide matrix (nightly, by hand): the same suite in userland containers of other glibc versions and a musl one.
+  # Needs rootless containers for the runner account; until then the leg fails at `podman info` and says so.
+  userlands-arm64:
+    needs: probe
+    if: needs.probe.outputs.arm64 == 'true' && needs.probe.outputs.wide == 'true'
+    runs-on: lab-arm64
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        image:
+          - registry.access.redhat.com/ubi9/ubi
+          - docker.io/library/debian:12
+          - docker.io/library/ubuntu:24.04
+          - docker.io/library/alpine:3.22
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - name: Build once on the host, with the glibc 2.34 floor, then run the test binaries in the userland
+        run: |
+          set -eu
+          podman info >/dev/null || { echo "rootless containers are not available to this account yet (docs/arm64-test-plan.md)"; exit 1; }
+          case "${{ matrix.image }}" in
+            *alpine*) t=aarch64-unknown-linux-musl; rustup target add "$t" ;;
+            *) t=aarch64-unknown-linux-gnu ;;
+          esac
+          cargo test --locked --release --workspace --target "$t" --no-run --message-format=json \
+            | python3 -I -c 'import sys,json;[print(m["executable"]) for m in map(json.loads,sys.stdin) if m.get("reason")=="compiler-artifact" and m.get("executable") and m["profile"]["test"]]' > tests.lst
+          wc -l tests.lst
+          # The checkout is mounted at the same path, so tests that read files from the tree find them.
+          while read -r exe; do
+            podman run --rm -v "$PWD:$PWD:ro" -w "$PWD" "${{ matrix.image }}" "$exe" -q
+          done < tests.lst
+  # Wide matrix (nightly, by hand): product checks on the board itself. Virtual machine guests with their own kernels
+  # are run by the lab's host scripts, not from this repository (see the plan, "Kernels").
+  product-arm64:
+    needs: probe
+    if: needs.probe.outputs.arm64 == 'true' && needs.probe.outputs.wide == 'true'
+    runs-on: lab-arm64
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default "$RUST_STABLE"
+      - name: Scalar reference against the vector paths (runs only when the crate has vector paths)
+        run: |
+          set -eu
+          if grep -rIlE 'core::arch|std::arch|target_feature' crates --include=*.rs >/dev/null; then
+            cargo test --locked --release -p dsd-upsample
+          else
+            echo "NOTICE: the crate has no NEON or other vector path yet; nothing to compare with the scalar code (docs/arm64-test-plan.md, 'Product specifics')"
+          fi
+      - name: Speed and memory (one slot, 7 GiB)
+        run: |
+          set -eu
+          cargo build --locked --release -p dsd-upsample-cli
+          grep -E 'MemTotal|MemAvailable' /proc/meminfo
+          HEAP_FLAT_N=10 cargo test --locked --release -p dsd-upsample --test heap_flat
