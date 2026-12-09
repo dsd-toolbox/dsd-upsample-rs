@@ -1346,6 +1346,50 @@ pub(crate) static HB_11289600: InterpTable = InterpTable {
     ],
 };
 
+/// x2 half-band interpolator to 22579200 Hz, delay 11 output samples.
+pub(crate) static HB_22579200: InterpTable = InterpTable {
+    out_rate: 22579200,
+    delay: 11,
+    phases: [
+        PhaseTable {
+            offset: 0,
+            taps: &[
+                0xbe93169e32f22adb, 0x3f2a45addd23ae92, 0xbf6f213c7c2eb496, 0x3f9c74612b128d00,
+                0xbfc001bfc9c2012c, 0x3fe33a4a636b39f5, 0x3fe33a4a636b39f5, 0xbfc001bfc9c2012c,
+                0x3f9c74612b128d00, 0xbf6f213c7c2eb496, 0x3f2a45addd23ae92, 0xbe93169e32f22adb,
+            ],
+        },
+        PhaseTable {
+            offset: 5,
+            taps: &[
+                0x3ff0000000000000,
+            ],
+        },
+    ],
+};
+
+/// x2 half-band interpolator to 45158400 Hz, delay 11 output samples.
+pub(crate) static HB_45158400: InterpTable = InterpTable {
+    out_rate: 45158400,
+    delay: 11,
+    phases: [
+        PhaseTable {
+            offset: 0,
+            taps: &[
+                0xbe93169e32f22adb, 0x3f2a45addd23ae92, 0xbf6f213c7c2eb496, 0x3f9c74612b128d00,
+                0xbfc001bfc9c2012c, 0x3fe33a4a636b39f5, 0x3fe33a4a636b39f5, 0xbfc001bfc9c2012c,
+                0x3f9c74612b128d00, 0xbf6f213c7c2eb496, 0x3f2a45addd23ae92, 0xbe93169e32f22adb,
+            ],
+        },
+        PhaseTable {
+            offset: 5,
+            taps: &[
+                0x3ff0000000000000,
+            ],
+        },
+    ],
+};
+
 /// x2 steep interpolator to 88200 Hz, delay 199 output samples.
 pub(crate) static STEEP_44100: InterpTable = InterpTable {
     out_rate: 88200,
