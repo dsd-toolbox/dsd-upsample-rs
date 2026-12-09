@@ -971,6 +971,8 @@ fn interp_table(out_rate: u32) -> Option<&'static crate::filters::InterpTable> {
         2_822_400 => &tables::HB_2822400,
         5_644_800 => &tables::HB_5644800,
         11_289_600 => &tables::HB_11289600,
+        22_579_200 => &tables::HB_22579200,
+        45_158_400 => &tables::HB_45158400,
         _ => return None,
     })
 }
@@ -1814,6 +1816,65 @@ mod alignment {
         (a..z)
             .map(|m| (u[skip + m] - 0.25 * sin_turns(m as u64 * 1000, u64::from(fout))).abs())
             .fold(0.0, f64::max)
+    }
+
+    /// The half-band chain from 352.8 kHz to the DSD512 and DSD1024 rates (step 2 of the
+    /// design note; the modulator tables are a later step): a 1 kHz tone comes out at the
+    /// right level and place, and block size does not change a bit.
+    #[test]
+    fn interpolation_reaches_dsd512_and_dsd1024() {
+        let chain = |fout: u32| {
+            let mut v = Vec::new();
+            let mut r = PCM_RATE * 2;
+            while r <= fout {
+                v.push(interp_table(r).expect("table"));
+                r *= 2;
+            }
+            v
+        };
+        for mult in [512u32, 1024] {
+            let fout = BASE * mult;
+            let plan = chain(fout);
+            assert_eq!(plan.last().unwrap().out_rate, fout);
+            let delay: u64 = plan
+                .iter()
+                .map(|t| t.delay as u64 * u64::from(fout / t.out_rate))
+                .sum();
+            let n = PCM_RATE as usize / 100;
+            let x: Vec<f64> = (0..n as u64)
+                .map(|i| 0.5 * sin_turns(i * 1000, u64::from(PCM_RATE)))
+                .collect();
+            let run = |block: usize| {
+                let mut its: Vec<Interpolator> =
+                    plan.iter().map(|t| Interpolator::new(t)).collect();
+                let mut out = Vec::new();
+                for blk in x.chunks(block) {
+                    let mut a = blk.to_vec();
+                    for it in &mut its {
+                        let mut b = Vec::new();
+                        it.process(&a, &mut b);
+                        a = b;
+                    }
+                    out.extend_from_slice(&a);
+                }
+                out
+            };
+            let u = run(1024);
+            assert_eq!(u.len() as u64, n as u64 * u64::from(fout / PCM_RATE));
+            let (a, z) = (fout as usize / 500, fout as usize / 150);
+            let e = (a..z)
+                .map(|m| {
+                    (u[delay as usize + m] - 0.5 * sin_turns(m as u64 * 1000, u64::from(fout)))
+                        .abs()
+                })
+                .fold(0.0, f64::max);
+            assert!(e < 1e-6, "DSD{mult}: max error {e:e}");
+            let v = run(333);
+            assert!(
+                u.iter().zip(&v).all(|(p, q)| p.to_bits() == q.to_bits()),
+                "DSD{mult}: output depends on the block size"
+            );
+        }
     }
 
     #[test]
