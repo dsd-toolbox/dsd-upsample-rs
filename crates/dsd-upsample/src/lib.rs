@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Deterministic DSD upconversion: DSF, DFF, WAV or FLAC in, DSD128 or DSD256 out (and
+//! Deterministic DSD upconversion: DSF, DFF, WAV or FLAC in, DSD128 to DSD1024 out (and
 //! DSD64 from PCM).
 //!
 //! Container I/O and the DSD64 decimator come from the `dsd2pcm` crate. This crate adds

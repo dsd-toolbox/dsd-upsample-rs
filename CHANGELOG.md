@@ -17,6 +17,10 @@ All notable changes to this project are listed here. The format follows
   of four channels.
 
 ### Added
+- DSD512 and DSD1024, step 4: the command-line help, the README, the user guide (a section on
+  file size, speed and device support), the options page and the C header name the two rates.
+  The command-line tool prints a warning when the audio of a DSD output is larger than 4 GiB
+  (some players and FAT32 media cannot take such a file). No output changes.
 - DSD512 and DSD1024, step 1 of [the design](docs/dsd512-1024-design.md): the rates are
   recognised by `Output::Dsd`, `--rate 512|1024` and `DSDUP_OUT_DSD512`/`DSDUP_OUT_DSD1024`, and
   refused with "not available yet" until the interpolation and modulator steps land. No output changes.

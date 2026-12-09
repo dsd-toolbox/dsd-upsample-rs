@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * C interface of dsd-upsample: DSF, DFF, WAV or FLAC files (or streamed DSD/PCM) in,
- * DSD64 (from PCM), DSD128 or DSD256 out (and 24-bit PCM WAV from DSD64 for whole files).
+ * DSD64 (from PCM), DSD128, DSD256, DSD512 or DSD1024 out (and 24-bit PCM WAV from DSD64 for whole files).
  *
  * Conventions
  * - Every function returning int32_t returns a dsdup_status; on an error,
@@ -59,8 +59,8 @@ extern "C" {
 #define DSDUP_OUT_DSD64 64 /* PCM input only */
 #define DSDUP_OUT_DSD128 128
 #define DSDUP_OUT_DSD256 256
-#define DSDUP_OUT_DSD512 512   /* accepted, refused (DSDUP_INVALID) until the rate is implemented */
-#define DSDUP_OUT_DSD1024 1024 /* likewise */
+#define DSDUP_OUT_DSD512 512   /* 22.5792 MHz; 169 MB per channel-minute */
+#define DSDUP_OUT_DSD1024 1024 /* 45.1584 MHz; 339 MB per channel-minute */
 #define DSDUP_OUT_PCM88 1  /* 88.2 kHz, 24-bit WAV, DSD64 input, files only */
 #define DSDUP_OUT_PCM176 2 /* 176.4 kHz */
 #define DSDUP_OUT_PCM352 3 /* 352.8 kHz */
@@ -223,7 +223,7 @@ int32_t dsdup_convert_file_salvage_sized(const char *in_path, const char *out_pa
                                      (report), sizeof(dsdup_report), (gaps), (max_gaps),   \
                                      (n_gaps))
 
-/* A streaming converter to DSD64 (PCM input only), DSD128 or DSD256 for `channels` (1 to 6) channels of
+/* A streaming converter to DSD64 (PCM input only), DSD128, DSD256, DSD512 or DSD1024 for `channels` (1 to 6) channels of
  * `input_kind` (DSDUP_IN_*) at `input_rate` Hz. `output` receives the DSD output.
  * Input rates: DSD 2822400, 5644800 or 11289600; PCM 44100, 88200, 176400 or 352800, or
  * 48000, 96000, 192000 or 384000 (resampled by 147/160 to the 44.1 kHz family first;

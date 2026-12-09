@@ -11,8 +11,9 @@ in [options](options.md).
 - **Inputs:** DSF and DFF (DSDIFF) at DSD64, DSD128 and DSD256; WAV or FLAC at 44.1, 88.2,
   176.4 or 352.8 kHz, or at 48, 96, 192 or 384 kHz (see
   [48 kHz-family input](#48-khz-family-input)).
-- **Outputs:** DSD64 (PCM input only), DSD128 or DSD256 as DSF or DFF; 24-bit PCM WAV at
-  88.2, 176.4 or 352.8 kHz from DSD64.
+- **Outputs:** DSD64 (PCM input only), DSD128, DSD256, DSD512 or DSD1024 as DSF or DFF; 24-bit
+  PCM WAV at 88.2, 176.4 or 352.8 kHz from DSD64. See [DSD512 and DSD1024](#dsd512-and-dsd1024)
+  before you choose the two highest rates.
 - The output format follows OUT's extension (`.dsf`, `.dff`, `.wav`), or `--format`.
 
 ## Convert a file
@@ -95,6 +96,37 @@ limiting. Each channel runs on two threads (front end and modulator); the modula
 pace: a stereo file converts to DSD256 at about 8.6 × real time with the default threads on
 an Intel Core i9-13900H (both channels in parallel; [speed](measurements.md#speed) has the
 conditions), so batch mode is what uses a large machine.
+
+## DSD512 and DSD1024
+
+`--rate 512` writes DSD512 (22.5792 MHz) and `--rate 1024` writes DSD1024 (45.1584 MHz), from
+every input the converter accepts. Three things differ from the lower rates:
+
+- **Files are large.** The audio takes the output rate divided by 8 in bytes per second and
+  channel:
+
+  | Output | Stereo, per minute | 6 channels, per minute | Stereo audio reaches 4 GiB after |
+  |---|--:|--:|--:|
+  | DSD256 | 169 MB | 508 MB | 25.3 min |
+  | DSD512 | 339 MB | 1.02 GB | 12.7 min |
+  | DSD1024 | 677 MB | 2.03 GB | 6.3 min |
+
+  DSF and DFF hold files over 4 GiB, and the converter writes them, one file per input as at
+  every rate. Some players read no file over 4 GiB, and a FAT32 drive cannot store one, so the
+  converter prints a warning when the audio of an output is larger than that.
+- **Conversion is slower.** The modulator's work grows with the output rate, so expect about
+  half the speed of DSD256 at DSD512 and a quarter at DSD1024. The measured speeds will be
+  in [measurements](measurements.md#speed) with the validation report; until then this is an
+  estimate ([design note, cost](dsd512-1024-design.md#cost)).
+- **Few devices play them.** Check that your player and DAC accept the rate as native DSD
+  before you convert a library; DSD over PCM (DoP) at these rates needs PCM carrier rates that
+  typical hardware does not have ([design note, players and DACs](dsd512-1024-design.md#players-and-dacs)).
+
+The settings are the same as at the other rates: order 6 by default, orders 5 to 8 accepted,
+gain −6 dB. The noise and distortion figures of the two rates are not published yet: they
+come with the validation report ([design note, validation plan](dsd512-1024-design.md#validation-plan)).
+DSD512 and DSD1024 are output rates only; as input the converter reads DSD64, DSD128 and
+DSD256.
 
 ## Memory
 
