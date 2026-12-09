@@ -331,7 +331,7 @@ fn all_combinations(gain_db: Option<f64>, holds_only: bool) -> Vec<Job> {
         let d = Options::new(Output::Dsd { mult });
         assert!(combos.contains(&(d.band, d.order, mult)));
     }
-    assert_eq!(combos.len(), 11);
+    assert_eq!(combos.len(), 19);
     let groups = groups();
     let holds = Group::new(holds());
     let mut jobs = Vec::new();
