@@ -353,23 +353,33 @@ fn utf8_num(n: u64) -> Vec<u8> {
 }
 
 /// A 16-bit stereo 44.1 kHz FLAC of verbatim frames of `BS` samples: the frame start offsets
-/// are returned with the bytes. `frames` is the number of frames.
+/// are returned with the bytes.
 fn flac_bytes(samples: &[[i16; 2]]) -> (Vec<u8>, Vec<usize>) {
-    assert_eq!(samples.len() % BS, 0);
+    flac_bytes_bs(samples, BS)
+}
+
+/// The same with frames of `bs` samples (4096, or 1 to 256).
+fn flac_bytes_bs(samples: &[[i16; 2]], bs: usize) -> (Vec<u8>, Vec<usize>) {
+    assert_eq!(samples.len() % bs, 0);
+    assert!(bs == 4096 || (1..=256).contains(&bs));
     let total = samples.len() as u64;
     let mut out = b"fLaC".to_vec();
     out.extend_from_slice(&[0x80, 0, 0, 34]);
-    out.extend_from_slice(&(BS as u16).to_be_bytes());
-    out.extend_from_slice(&(BS as u16).to_be_bytes());
+    out.extend_from_slice(&(bs as u16).to_be_bytes());
+    out.extend_from_slice(&(bs as u16).to_be_bytes());
     out.extend_from_slice(&[0; 6]);
     let packed: u64 = (44_100u64 << 44) | (1u64 << 41) | (15u64 << 36) | total;
     out.extend_from_slice(&packed.to_be_bytes());
     out.extend_from_slice(&[0; 16]);
     let mut starts = Vec::new();
-    for (n, blk) in samples.chunks(BS).enumerate() {
+    for (n, blk) in samples.chunks(bs).enumerate() {
         starts.push(out.len());
-        let mut f = vec![0xFF, 0xF8, 0xC9, 0x18];
+        // block size code: 12 is 4096 samples, 6 is "one byte follows, holding the size - 1"
+        let mut f = vec![0xFF, 0xF8, if bs == 4096 { 0xC9 } else { 0x69 }, 0x18];
         f.extend(utf8_num(n as u64));
+        if bs != 4096 {
+            f.push((bs - 1) as u8);
+        }
         f.push(crc8(&f));
         for ch in 0..2 {
             f.push(0x02); // verbatim subframe
@@ -611,4 +621,170 @@ fn flac_many_tiny_frames_with_a_huge_block_size_cost_bounded_reads() {
         "read {read} bytes of a {len}-byte file"
     );
     assert!(started.elapsed().as_secs() < 60, "took too long");
+}
+
+// ---- FLAC: truncation alone -------------------------------------------------------------
+
+/// A FLAC cut at `cut(frame starts)` bytes keeps its first `kept` frames: the rest is one
+/// truncation gap, and the output is the conversion of a clean file of those frames.
+fn flac_cut_keeps(name: &str, cut: impl Fn(&[usize]) -> usize, kept: usize) {
+    let (d, _, inp) = flac_case(name, |b, st| b.truncate(cut(st)));
+    let out = d.join("out.dsf");
+    let rep = convert_file(&inp, &out, &opts(true)).unwrap();
+    assert!(rep.damaged());
+    assert_eq!(
+        rep.gaps,
+        vec![Gap {
+            position: (kept * BS) as u64,
+            length: ((NFRAMES - kept) * BS) as u64,
+            reason: GapReason::Truncated
+        }]
+    );
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        reference(&d, &tone(kept * BS))
+    );
+}
+
+#[test]
+fn flac_truncated_at_a_frame_boundary_keeps_every_whole_frame() {
+    flac_cut_keeps("flac-cut-boundary", |st| st[7], 7);
+}
+
+#[test]
+fn flac_truncated_inside_a_frame_keeps_the_frames_before_it() {
+    flac_cut_keeps("flac-cut-inside", |st| st[4] + 5000, 4);
+}
+
+#[test]
+fn flac_truncated_inside_a_frame_header_keeps_the_frames_before_it() {
+    flac_cut_keeps("flac-cut-header", |st| st[9] + 3, 9);
+}
+
+#[test]
+fn flac_truncated_before_the_end_of_its_first_frame_is_an_error() {
+    for (name, cut) in [("flac-cut-first", 42 + 9000), ("flac-cut-streaminfo", 30)] {
+        let (d, _, inp) = flac_case(name, |b, _| b.truncate(cut));
+        let out = d.join("out.dsf");
+        assert!(convert_file(&inp, &out, &opts(true)).is_err(), "{name}");
+        assert!(!out.exists(), "{name}");
+    }
+}
+
+// ---- FLAC seeds of the salvage fuzz target ----------------------------------------------
+
+/// Frame length of the seed files: small, so that the fuzzer's inputs stay short.
+const SEED_BS: usize = 16;
+const SEED_FRAMES: usize = 8;
+
+/// The audio of the seed files: integers only, so the bytes are the same on every platform.
+fn seed_samples() -> Vec<[i16; 2]> {
+    (0..(SEED_FRAMES * SEED_BS) as i32)
+        .map(|i| {
+            [
+                ((i * 37 % 200 - 100) * 50) as i16,
+                ((i * 53 % 160 - 80) * 40) as i16,
+            ]
+        })
+        .collect()
+}
+
+/// The seed files of the salvage fuzz target, by name: a whole FLAC, one with a damaged
+/// frame in the middle, and one cut inside its last but one frame.
+fn seeds() -> [(&'static str, Vec<u8>); 3] {
+    let (clean, st) = flac_bytes_bs(&seed_samples(), SEED_BS);
+    let mut corrupt = clean.clone();
+    corrupt[st[3] + 20] ^= 0x55;
+    let cut = clean[..st[6] + 30].to_vec();
+    [
+        ("flac-clean.flac", clean),
+        ("flac-corrupt-frame.flac", corrupt),
+        ("flac-truncated.flac", cut),
+    ]
+}
+
+/// What salvage makes of `bytes`: the frames the input declares (all of them readable) and
+/// the gaps.
+fn salvaged_pcm(bytes: &[u8]) -> Option<(u64, Vec<Gap>)> {
+    let src = bytes.to_vec();
+    let (inp, gaps) = salvage_with(&mut || Ok(Cursor::new(src.clone()))).ok()?;
+    let Input::Pcm(mut r) = inp else {
+        panic!("PCM expected")
+    };
+    let frames = r.info().frames;
+    let mut bufs = vec![Vec::new(); usize::from(r.info().channels)];
+    let mut got = 0u64;
+    loop {
+        let n = r.read_frames(4096, &mut bufs).unwrap();
+        if n == 0 {
+            break;
+        }
+        got += n as u64;
+        bufs.iter_mut().for_each(Vec::clear);
+    }
+    assert_eq!(got, frames);
+    Some((frames, gaps))
+}
+
+/// The seeds are what this file generates, and salvage reads them as designed. The fuzz
+/// directory is not part of the published crate: without it there is nothing to compare.
+#[test]
+fn flac_fuzz_seeds_are_current_and_salvage_as_designed() {
+    let (bs, total) = (SEED_BS as u64, (SEED_FRAMES * SEED_BS) as u64);
+    let want = [
+        (total, vec![]),
+        (
+            total,
+            vec![Gap {
+                position: 3 * bs,
+                length: bs,
+                reason: GapReason::Corrupt,
+            }],
+        ),
+        (
+            6 * bs,
+            vec![Gap {
+                position: 6 * bs,
+                length: 2 * bs,
+                reason: GapReason::Truncated,
+            }],
+        ),
+    ];
+    let fuzz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz");
+    for ((name, bytes), want) in seeds().into_iter().zip(want) {
+        assert_eq!(salvaged_pcm(&bytes), Some(want), "{name}");
+        if fuzz.is_dir() {
+            let file = fuzz.join("seeds/salvage").join(name);
+            assert_eq!(
+                std::fs::read(&file).ok().as_deref(),
+                Some(&bytes[..]),
+                "{} is not the seed this test generates",
+                file.display()
+            );
+        }
+    }
+}
+
+/// A small FLAC cut at every length: never a panic; when it opens, it holds exactly the
+/// whole frames before the cut and reports the rest as one truncation gap.
+#[test]
+fn flac_every_cut_keeps_exactly_the_whole_frames() {
+    let (full, st) = flac_bytes_bs(&seed_samples(), SEED_BS);
+    let (bs, total) = (SEED_BS as u64, (SEED_FRAMES * SEED_BS) as u64);
+    for cut in 0..full.len() {
+        // frames that end at or before the cut
+        let whole = st[1..].iter().filter(|&&s| s <= cut).count() as u64;
+        let got = salvaged_pcm(&full[..cut]);
+        if whole == 0 {
+            assert_eq!(got, None, "cut {cut}");
+            continue;
+        }
+        let gap = Gap {
+            position: whole * bs,
+            length: total - whole * bs,
+            reason: GapReason::Truncated,
+        };
+        assert_eq!(got, Some((whole * bs, vec![gap])), "cut {cut}");
+    }
+    assert_eq!(salvaged_pcm(&full), Some((total, vec![])));
 }
