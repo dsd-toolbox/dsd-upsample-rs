@@ -180,12 +180,14 @@ pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
         "64" => Output::Dsd { mult: 64 },
         "128" => Output::Dsd { mult: 128 },
         "256" => Output::Dsd { mult: 256 },
+        "512" => Output::Dsd { mult: 512 },
+        "1024" => Output::Dsd { mult: 1024 },
         "pcm88" => Output::Pcm(PcmRate::Hz88200),
         "pcm176" => Output::Pcm(PcmRate::Hz176400),
         "pcm352" => Output::Pcm(PcmRate::Hz352800),
         v => {
             return Err(usage(format!(
-                "rate {v}: 64, 128, 256, pcm88, pcm176 or pcm352"
+                "rate {v}: 64, 128, 256, 512, 1024, pcm88, pcm176 or pcm352"
             )))
         }
     };

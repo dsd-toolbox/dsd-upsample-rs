@@ -17,6 +17,9 @@ All notable changes to this project are listed here. The format follows
   of four channels.
 
 ### Added
+- DSD512 and DSD1024, step 1 of [the design](docs/dsd512-1024-design.md): the rates are
+  recognised by `Output::Dsd`, `--rate 512|1024` and `DSDUP_OUT_DSD512`/`DSDUP_OUT_DSD1024`, and
+  refused with "not available yet" until the interpolation and modulator steps land. No output changes.
 - Salvage mode (`--salvage`, `Options::salvage`, [`dsd_upsample::salvage`]): an input that ends
   before its declared length is converted up to its last good data instead of being refused.
   `Report::gaps` lists what is missing; the command line prints it, adds it to the `--json`

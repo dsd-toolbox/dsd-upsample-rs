@@ -59,6 +59,8 @@ extern "C" {
 #define DSDUP_OUT_DSD64 64 /* PCM input only */
 #define DSDUP_OUT_DSD128 128
 #define DSDUP_OUT_DSD256 256
+#define DSDUP_OUT_DSD512 512   /* accepted, refused (DSDUP_INVALID) until the rate is implemented */
+#define DSDUP_OUT_DSD1024 1024 /* likewise */
 #define DSDUP_OUT_PCM88 1  /* 88.2 kHz, 24-bit WAV, DSD64 input, files only */
 #define DSDUP_OUT_PCM176 2 /* 176.4 kHz */
 #define DSDUP_OUT_PCM352 3 /* 352.8 kHz */
