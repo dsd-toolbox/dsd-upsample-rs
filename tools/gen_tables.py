@@ -274,7 +274,7 @@ def emit(decims, hbs, steeps, mods, amods):
             o.append("    ],")
         o.append("};")
         o.append("")
-    o.append("/// Modulator table for a DSD rate multiple (64, 128, 256), an order (5..=8) and a")
+    o.append("/// Modulator table for a DSD rate multiple (64 to 1024), an order (5..=8) and a")
     o.append("/// noise-shaping band (`wide`: the zeros spread to 22, 50 or 80 kHz).")
     o.append("pub(crate) fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'static ModTable> {")
     o.append("    match (rate_mult, order, wide) {")

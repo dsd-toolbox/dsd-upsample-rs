@@ -2424,7 +2424,7 @@ pub(crate) static MOD_DSD1024_A8: ModTable = ModTable {
     ],
 };
 
-/// Modulator table for a DSD rate multiple (64, 128, 256), an order (5..=8) and a
+/// Modulator table for a DSD rate multiple (64 to 1024), an order (5..=8) and a
 /// noise-shaping band (`wide`: the zeros spread to 22, 50 or 80 kHz).
 pub(crate) fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'static ModTable> {
     match (rate_mult, order, wide) {

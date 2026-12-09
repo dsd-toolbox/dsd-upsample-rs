@@ -137,12 +137,14 @@ pub fn default_order(_output: Output) -> usize {
 }
 
 /// The modulator orders accepted for a noise-shaping band and a DSD output rate (`mult`:
-/// 64, 128 or 256); empty for any other rate. A combination is accepted only if, at the
+/// 64, 128, 256, 512 or 1024); empty for any other rate. A combination is accepted only if, at the
 /// default input limit, it clipped no modulator state and never reset on any legal signal
 /// of the 60 s stability study (docs/modulator-design.md); `tests/stability.rs` runs the
 /// same signals on every accepted combination. Anything else is refused with
 /// [`Error::InvalidArgument`]. Order 8 at DSD128 is not accepted: it clips its states on a
-/// full-scale square at a quarter of the sample rate from 384 kHz PCM.
+/// full-scale square at a quarter of the sample rate from 384 kHz PCM. DSD512 and DSD1024
+/// are accepted on the `tests/stability.rs` run; their 60 s study is part of the validation
+/// that precedes a release (docs/dsd512-1024-design.md).
 pub fn accepted_orders(band: Band, mult: u32) -> &'static [usize] {
     match (band, mult) {
         (Band::Audio, 64 | 256 | 512 | 1024) => &[5, 6, 7, 8],

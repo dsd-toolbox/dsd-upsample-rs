@@ -177,6 +177,18 @@ const GOLDEN: &[(&str, &str)] = &[
         "dsd256-to-dsd128-o7-dither",
         "e0df852013546044294efe46acaf8fbb57f6b7f3e0eadd819f33ccad03544837",
     ),
+    (
+        "dsd256-to-dsd512-o6",
+        "97ec2f80c344b6950d2f903996cee27df205026e32897dc7eae782de5d75b477",
+    ),
+    (
+        "dsd64-to-dsd1024-o6",
+        "04a29986d2692e9fd688f561386c65e7ce4e9f0e1f4dc4b7f20b3ed3df37217a",
+    ),
+    (
+        "dsd256-to-dsd1024-o7",
+        "1a54a6f1ee843cd7f4bd1558c048e7231a481cd41b546642fb425a2546cdc86b",
+    ),
 ];
 
 fn case_hash(c: &Case) -> (String, dsd_upsample::Report, Vec<u8>) {
