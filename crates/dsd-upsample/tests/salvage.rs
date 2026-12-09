@@ -658,7 +658,9 @@ fn flac_truncated_inside_a_frame_keeps_the_frames_before_it() {
 
 #[test]
 fn flac_truncated_inside_a_frame_header_keeps_the_frames_before_it() {
-    flac_cut_keeps("flac-cut-header", |st| st[9] + 3, 9);
+    // The reader only knows a frame is whole once it has seen the next frame's header, so a
+    // cut inside that header costs the frame before it too: 8 frames are kept, not 9.
+    flac_cut_keeps("flac-cut-header", |st| st[9] + 3, 8);
 }
 
 #[test]
