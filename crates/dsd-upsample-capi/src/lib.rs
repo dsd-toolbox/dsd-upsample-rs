@@ -45,6 +45,8 @@ pub const DSDUP_OUT_DSD64: u32 = 64;
 pub const DSDUP_OUT_DSD128: u32 = 128;
 pub const DSDUP_BAND_AUDIO: u32 = 0;
 pub const DSDUP_OUT_DSD256: u32 = 256;
+pub const DSDUP_OUT_DSD512: u32 = 512;
+pub const DSDUP_OUT_DSD1024: u32 = 1024;
 pub const DSDUP_OUT_PCM88: u32 = 1;
 pub const DSDUP_OUT_PCM176: u32 = 2;
 pub const DSDUP_OUT_PCM352: u32 = 3;
@@ -236,6 +238,8 @@ fn output_of(v: u32) -> Result<Output, Fail> {
         DSDUP_OUT_DSD64 => Output::Dsd { mult: 64 },
         DSDUP_OUT_DSD128 => Output::Dsd { mult: 128 },
         DSDUP_OUT_DSD256 => Output::Dsd { mult: 256 },
+        DSDUP_OUT_DSD512 => Output::Dsd { mult: 512 },
+        DSDUP_OUT_DSD1024 => Output::Dsd { mult: 1024 },
         DSDUP_OUT_PCM88 => Output::Pcm(PcmRate::Hz88200),
         DSDUP_OUT_PCM176 => Output::Pcm(PcmRate::Hz176400),
         DSDUP_OUT_PCM352 => Output::Pcm(PcmRate::Hz352800),

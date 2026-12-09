@@ -41,7 +41,8 @@ const RESAMPLE_DOWN: u32 = 160;
 /// What to produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
-    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128 or 256.
+    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128 or 256. 512 and 1024 are
+    /// recognised but refused until their interpolation and modulator tables exist.
     Dsd {
         /// 64, 128 or 256.
         mult: u32,
@@ -772,9 +773,16 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     let Output::Dsd { mult } = opts.output else {
         return Err(Error::InvalidArgument("not a DSD output".into()));
     };
-    if !matches!(mult, 64 | 128 | 256) {
+    if !matches!(mult, 64 | 128 | 256 | 512 | 1024) {
         return Err(Error::InvalidArgument(format!(
             "DSD output rate DSD{mult}: 64 (from PCM), 128 or 256 are supported"
+        )));
+    }
+    if mult > 256 {
+        // The rate is plumbed through the options, the C interface and the writers, but the
+        // interpolation stages and modulator tables arrive in later steps (docs/dsd512-1024-design.md).
+        return Err(Error::InvalidArgument(format!(
+            "DSD{mult} output is not available yet (see docs/dsd512-1024-design.md)"
         )));
     }
     let accepted = accepted_orders(opts.band, mult);
@@ -1778,6 +1786,14 @@ mod alignment {
     //! DSD256).
     use super::*;
     use crate::testsignal::sin_turns;
+
+    #[test]
+    fn dsd512_and_1024_are_recognised_but_refused() {
+        for mult in [512, 1024] {
+            let e = Options::new(Output::Dsd { mult }).validate().unwrap_err();
+            assert!(e.to_string().contains("not available yet"), "{e}");
+        }
+    }
 
     fn max_error(rate: u32, mult: u32) -> f64 {
         let mut o = Options::new(Output::Dsd { mult });
