@@ -177,7 +177,7 @@ struct Job {
 fn accepted() -> Vec<(Band, usize, u32)> {
     let mut v = Vec::new();
     for band in [Band::Audio] {
-        for mult in [64, 128, 256] {
+        for mult in [64, 128, 256, 512, 1024] {
             for &order in accepted_orders(band, mult) {
                 v.push((band, order, mult));
             }
@@ -327,7 +327,7 @@ fn jobs_for(
 fn all_combinations(gain_db: Option<f64>, holds_only: bool) -> Vec<Job> {
     let combos = accepted();
     // the defaults are among them, and the list is the measured one
-    for mult in [64, 128, 256] {
+    for mult in [64, 128, 256, 512, 1024] {
         let d = Options::new(Output::Dsd { mult });
         assert!(combos.contains(&(d.band, d.order, mult)));
     }
@@ -357,7 +357,7 @@ fn all_combinations(gain_db: Option<f64>, holds_only: bool) -> Vec<Job> {
 #[test]
 fn legal_input_is_not_limited_and_never_overloads_at_the_defaults() {
     assert_eq!(dsd_upsample::DEFAULT_GAIN_DB, -6.0);
-    for mult in [64, 128, 256] {
+    for mult in [64, 128, 256, 512, 1024] {
         assert_eq!(Options::new(Output::Dsd { mult }).gain_db, -6.0);
     }
     check(
@@ -392,7 +392,7 @@ fn louder_setting_never_overloads_any_accepted_combination() {
 fn hot_input_is_limited_without_overload() {
     let groups = groups();
     let mut jobs = Vec::new();
-    for mult in [64, 128, 256] {
+    for mult in [64, 128, 256, 512, 1024] {
         let o = Options::new(Output::Dsd { mult });
         jobs.extend(jobs_for(&groups, o.band, o.order, mult, Some(3.0)));
     }
@@ -511,7 +511,7 @@ fn default_headroom_covers_a_true_peak_of_plus_6_dbtp() {
     // a 1 kHz sine, and a sine at a quarter of the sample rate sampled at 45 degrees (the
     // classic intersample over: its samples reach 0.707 of its peak)
     for (fs, freq, phase) in [(88_200, 1000.0, 0.0), (44_100, 11_025.0, 0.125)] {
-        for mult in [64, 128, 256] {
+        for mult in [64, 128, 256, 512, 1024] {
             let at6 = limited_at_defaults(mult, fs, &faded_sine(fs, freq, phase, db(6.0)));
             assert_eq!(
                 at6, 0,

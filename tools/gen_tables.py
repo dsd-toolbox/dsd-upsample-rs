@@ -325,7 +325,7 @@ def main():
     import json
     with open(STATE_SCALE) as fh:
         scale = json.load(fh)
-    amods = [design_audio_modulator(r, n, scale) for r in (64, 128, 256) for n in MOD_ORDERS]
+    amods = [design_audio_modulator(r, n, scale) for r in (64, 128, 256, 512, 1024) for n in MOD_ORDERS]
     for d in decims:
         print(f"{d['name']}: {len(d['taps'])} taps, centre {d['center']}", file=sys.stderr)
     for f in hbs + steeps:

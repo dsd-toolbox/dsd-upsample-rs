@@ -195,10 +195,11 @@ def design(rate_mult, order, hinf, band=None, freqs=None, form="crfb"):
 
 # The audio-band family of the library (tables.rs, band "audio"): Legendre zeros over
 # 0..AUDIO_BAND Hz and the H_inf below per (DSD rate multiple, order). The values are the
-# result of docs/modulator-design.md.
+# result of docs/modulator-design.md. DSD512 and DSD1024 start from the DSD256 values
+# (docs/dsd512-1024-design.md: one rule for all rates); the acceptance gate decides.
 AUDIO_BAND = 20000.0
 AUDIO_HINF = {(r, o): {5: 1.38, 6: 1.36, 7: 1.36, 8: 1.35}[o]
-              for r in (64, 128, 256) for o in (5, 6, 7, 8)}
+              for r in (64, 128, 256, 512, 1024) for o in (5, 6, 7, 8)}
 AUDIO_HINF[(128, 8)] = 1.30
 
 

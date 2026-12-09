@@ -50,10 +50,14 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--secs", type=float, default=60.0)
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--rates", type=int, nargs="*", help="only these DSD rate multiples; merged into an existing OUT")
     a = ap.parse_args()
-    jobs = [(r, o, a.secs) for (r, o) in sorted(D.AUDIO_HINF)]
+    jobs = [(r, o, a.secs) for (r, o) in sorted(D.AUDIO_HINF) if not a.rates or r in a.rates]
     with Pool(a.jobs) as pool:
         res = dict(pool.map(one, jobs))
+    if a.rates and os.path.exists(a.out):
+        with open(a.out) as fh:
+            res = {**json.load(fh), **res}
     with open(a.out, "w") as fh:
         json.dump(res, fh, indent=1, sort_keys=True)
         fh.write("\n")

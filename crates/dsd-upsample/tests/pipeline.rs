@@ -114,6 +114,34 @@ const CASES: &[Case] = &[
         order: 7,
         dither: true,
     },
+    Case {
+        name: "dsd64-to-dsd512-o6",
+        in_mult: 64,
+        out_mult: 512,
+        order: 6,
+        dither: false,
+    },
+    Case {
+        name: "dsd256-to-dsd512-o6",
+        in_mult: 256,
+        out_mult: 512,
+        order: 6,
+        dither: false,
+    },
+    Case {
+        name: "dsd64-to-dsd1024-o6",
+        in_mult: 64,
+        out_mult: 1024,
+        order: 6,
+        dither: false,
+    },
+    Case {
+        name: "dsd256-to-dsd1024-o7",
+        in_mult: 256,
+        out_mult: 1024,
+        order: 7,
+        dither: false,
+    },
 ];
 
 const GOLDEN: &[(&str, &str)] = &[
