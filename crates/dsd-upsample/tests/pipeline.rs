@@ -178,6 +178,10 @@ const GOLDEN: &[(&str, &str)] = &[
         "e0df852013546044294efe46acaf8fbb57f6b7f3e0eadd819f33ccad03544837",
     ),
     (
+        "dsd64-to-dsd512-o6",
+        "5d75287fbc919908f310d171181c37d58d6034b3224eb5d71043b5f381c2de29",
+    ),
+    (
         "dsd256-to-dsd512-o6",
         "97ec2f80c344b6950d2f903996cee27df205026e32897dc7eae782de5d75b477",
     ),
