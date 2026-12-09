@@ -20,6 +20,13 @@
 //! sink-error path only; a thread left running past its conversion. If a control passes,
 //! the test fails.
 //!
+//! Peak live heap: with threads the peak of one conversion depends on how many blocks are
+//! in the bounded queues at once (thread timing), so it is held under a fixed cap and
+//! checked only for a lasting climb. Without threads the peak is the same number every
+//! time, so there it must be EQUAL from run to run, byte for byte: the serial-path kind in
+//! every round, and each whole-conversion kind run again without threads after the rounds.
+//! The peak rules have their own controls (series that must and must not be caught).
+//!
 //! This test has its own `main` (`harness = false`), so no test-harness thread allocates
 //! while it measures. `HEAP_FLAT_N` sets the rounds of the gate run (default 3; each round
 //! converts every kind once). `HEAP_FLAT_INPUT` names a DSF file to use for the whole
@@ -271,11 +278,17 @@ mod linux {
         }
     }
 
-    /// One conversion of `kind`; returns how it ended.
-    fn one(kind: usize, ins: &Inputs) -> End {
+    /// One conversion of `kind`; returns how it ended. `serial` turns the threads off for
+    /// the whole conversions of files (the other kinds ignore it).
+    fn one(kind: usize, ins: &Inputs, serial: bool) -> End {
         let out_dsf = ins.dir.join("out.dsf");
         let d128 = Options::new(Output::Dsd { mult: 128 });
         assert!(d128.threads, "the pipelined path is the default");
+        let opt = |output: Output| {
+            let mut o = Options::new(output);
+            o.threads = !serial;
+            o
+        };
         let class = |r: dsd_upsample::Result<dsd_upsample::Report>| match r {
             Ok(_) => End::Ok,
             Err(e) if is_cancelled(&e) => End::Cancelled,
@@ -283,23 +296,15 @@ mod linux {
         };
         let file = |inp: &Path, out: &Path, o: &Options| class(convert_file(inp, out, o));
         match KINDS[kind].name {
-            "dsd256-stereo" => file(&ins.dsd256, &out_dsf, &d128),
-            "dsd64-stereo" => file(
-                &ins.dsd64,
-                &out_dsf,
-                &Options::new(Output::Dsd { mult: 256 }),
-            ),
-            "dsd64-6ch" => file(&ins.six, &out_dsf, &d128),
-            "pcm88k2" => file(&ins.wav88, &out_dsf, &d128),
-            "pcm48k-resampled" => file(
-                &ins.wav48,
-                &out_dsf,
-                &Options::new(Output::Dsd { mult: 64 }),
-            ),
+            "dsd256-stereo" => file(&ins.dsd256, &out_dsf, &opt(Output::Dsd { mult: 128 })),
+            "dsd64-stereo" => file(&ins.dsd64, &out_dsf, &opt(Output::Dsd { mult: 256 })),
+            "dsd64-6ch" => file(&ins.six, &out_dsf, &opt(Output::Dsd { mult: 128 })),
+            "pcm88k2" => file(&ins.wav88, &out_dsf, &opt(Output::Dsd { mult: 128 })),
+            "pcm48k-resampled" => file(&ins.wav48, &out_dsf, &opt(Output::Dsd { mult: 64 })),
             "dsd-to-pcm" => file(
                 &ins.dsd64,
                 &ins.dir.join("out.wav"),
-                &Options::new(Output::Pcm(PcmRate::Hz176400)),
+                &opt(Output::Pcm(PcmRate::Hz176400)),
             ),
             "serial-path" => {
                 let mut o = d128;
@@ -371,7 +376,7 @@ mod linux {
         let mut failures = Vec::new();
         // Warm-up: the one-time allocations (lazily built tables, this thread's state).
         for (kind, k) in KINDS.iter().enumerate().filter(|_| warm) {
-            let end = one(kind, ins);
+            let end = one(kind, ins, false);
             if k.end != End::Either && end != k.end {
                 failures.push(format!("warm-up {}: ended {}", k.name, name(end)));
             }
@@ -383,7 +388,7 @@ mod linux {
         for i in 0..n {
             let kind = i % KINDS.len();
             PEAK.store(LIVE.load(Relaxed), Relaxed);
-            let end = one(kind, ins);
+            let end = one(kind, ins, false);
             inject(kind);
             let (live_ret, thr_ret) = (LIVE.load(Relaxed), threads());
             let settle_ms = settle(threads0);
@@ -419,40 +424,174 @@ mod linux {
                 ));
             }
         }
-        // The queues are bounded, so the peak of one kind varies with the blocks in flight
-        // (thread timing) but must not climb from round to round, and must stay under a
-        // fixed cap. The smallest sample is timing-dependent and says nothing about
-        // growth, so it is not compared. A leak lifts every round, a timing spike only one:
-        // the smallest peak of the last quarter of rounds is compared with the largest of
-        // the first quarter (with 10 rounds a quarter is 2 samples, and one spike in them
-        // failed the check without any growth).
         for (kind, k) in KINDS.iter().enumerate() {
             let p: Vec<usize> = rows
                 .iter()
                 .filter(|r| r.kind == kind)
                 .map(|r| r.peak)
                 .collect();
-            let q = p.len() / 4;
-            if q == 0 {
-                continue;
-            }
-            let first = p[..q].iter().copied().max().unwrap_or(0);
-            let last = p[p.len() - q..].iter().copied().min().unwrap_or(0);
-            let all = p.iter().copied().max().unwrap_or(0);
-            if last > first + first / 4 + (2 << 20) {
-                failures.push(format!(
-                    "{}: peak live heap climbs: largest of first {q} rounds {first} B, smallest of last {q} rounds {last} B",
-                    k.name
-                ));
-            }
-            if all > PEAK_CAP {
-                failures.push(format!(
-                    "{}: peak live heap {all} B over the cap of {PEAK_CAP} B",
-                    k.name
-                ));
+            failures.extend(peak_findings(k.name, &p));
+            if k.name == SERIAL_KIND {
+                failures.extend(same_peak_findings(k.name, &p));
             }
         }
         (rows, failures)
+    }
+
+    /// The kind that runs without threads in every round.
+    const SERIAL_KIND: &str = "serial-path";
+
+    /// Rounds in each of the two windows of the climb check, at least.
+    const CLIMB_WINDOW: usize = 5;
+
+    /// The peak rules for a kind that runs with threads; `p` is its peak in each round.
+    ///
+    /// The queues are bounded, so the peak varies with the blocks in flight (thread
+    /// timing): on one machine a kind can peak near either of two levels (queues nearly
+    /// empty, queues full) from one round to the next, with nothing growing. So the peak
+    /// must stay under a fixed cap, and must not climb for good: the smallest peak of the
+    /// last window of rounds is compared with the largest of the first window. A window is
+    /// a quarter of the rounds and at least `CLIMB_WINDOW` rounds; with fewer than two
+    /// windows of rounds there is no climb check. (With 10 rounds the windows were 2 rounds
+    /// each at first, and two quiet rounds followed by two busy ones failed the check
+    /// without any growth.) A slow climb inside the timing spread cannot be told from
+    /// timing here; the equal-peak rule of the runs without threads catches it
+    /// (`same_peak_findings`).
+    fn peak_findings(kind: &str, p: &[usize]) -> Vec<String> {
+        let mut findings = Vec::new();
+        let w = CLIMB_WINDOW.max(p.len() / 4);
+        if p.len() >= 2 * w {
+            let first = p[..w].iter().copied().max().unwrap_or(0);
+            let last = p[p.len() - w..].iter().copied().min().unwrap_or(0);
+            if last > first + first / 4 + (2 << 20) {
+                findings.push(format!(
+                    "{kind}: peak live heap climbs: largest of first {w} rounds {first} B, smallest of last {w} rounds {last} B"
+                ));
+            }
+        }
+        let all = p.iter().copied().max().unwrap_or(0);
+        if all > PEAK_CAP {
+            findings.push(format!(
+                "{kind}: peak live heap {all} B over the cap of {PEAK_CAP} B"
+            ));
+        }
+        findings
+    }
+
+    /// The peak rule for conversions without threads: one thread makes the same
+    /// allocations in the same order every time, so the peak must be the same number in
+    /// every run. No margin: the smallest growth it detects is 1 byte.
+    fn same_peak_findings(kind: &str, p: &[usize]) -> Vec<String> {
+        match p.iter().position(|&x| x != p[0]) {
+            Some(i) => vec![format!(
+                "{kind}: peak live heap without threads differs between runs: {} B in run 1, {} B in run {}",
+                p[0],
+                p[i],
+                i + 1
+            )],
+            None => Vec::new(),
+        }
+    }
+
+    /// Runs of each kind in `serial_peaks`.
+    const SERIAL_RUNS: usize = 3;
+
+    /// Every whole-conversion kind `SERIAL_RUNS` times without threads: the peak of each
+    /// must be the same every time (`same_peak_findings`), and the live heap back at the
+    /// baseline. Returns the peak of each kind and the failures.
+    fn serial_peaks(ins: &Inputs) -> (Vec<(&'static str, usize)>, Vec<String>) {
+        let mut peaks = Vec::new();
+        let mut failures = Vec::new();
+        for (kind, k) in KINDS.iter().enumerate().filter(|(_, k)| k.end == End::Ok) {
+            // One run first: what the first conversion without threads allocates for good.
+            one(kind, ins, true);
+            let mut p = [0usize; SERIAL_RUNS];
+            let base = LIVE.load(Relaxed);
+            for x in p.iter_mut() {
+                PEAK.store(base, Relaxed);
+                let end = one(kind, ins, true);
+                *x = PEAK.load(Relaxed).saturating_sub(base);
+                let live = LIVE.load(Relaxed) as isize - base as isize;
+                if end != End::Ok || live != 0 {
+                    failures.push(format!(
+                        "{} without threads: ended {}, live heap {live:+} B after it",
+                        k.name,
+                        name(end)
+                    ));
+                }
+            }
+            failures.extend(same_peak_findings(k.name, &p));
+            peaks.push((k.name, p[0]));
+        }
+        (peaks, failures)
+    }
+
+    /// Controls of the peak rules on made-up series: what must be caught is, and timing
+    /// spread is not. Returns what went wrong (empty: the rules behave).
+    fn peak_rule_controls() -> Vec<String> {
+        const MB: usize = 1 << 20;
+        let (lo, hi) = (10 * MB, 18 * MB);
+        let mut wrong = Vec::new();
+        let mut expect = |what: &str, findings: Vec<String>, caught: bool| {
+            if findings.is_empty() == caught {
+                wrong.push(format!(
+                    "peak rule control \"{what}\": {}",
+                    if caught {
+                        "NOT caught"
+                    } else {
+                        "caught, but nothing grows"
+                    }
+                ));
+            }
+        };
+        // A step up that stays (10 rounds, and 100 rounds with the step at one half).
+        let step = |n: usize| {
+            (0..n)
+                .map(|i| if i < n / 2 { lo } else { hi })
+                .collect::<Vec<_>>()
+        };
+        expect(
+            "lasting step, 10 rounds",
+            peak_findings("x", &step(10)),
+            true,
+        );
+        expect(
+            "lasting step, 100 rounds",
+            peak_findings("x", &step(100)),
+            true,
+        );
+        // A steady climb of 1/4 MiB per round over 100 rounds (it stays under the cap).
+        let ramp: Vec<usize> = (0..100).map(|i| lo + i * MB / 4).collect();
+        expect("steady climb, 100 rounds", peak_findings("x", &ramp), true);
+        // One round over the cap.
+        expect(
+            "over the cap",
+            peak_findings("x", &[lo, PEAK_CAP + 1, lo]),
+            true,
+        );
+        // Timing spread: two quiet rounds first, two busy rounds last, both levels between
+        // (the series that failed the 2-round windows), and the two levels in turn.
+        let spread = [lo, lo, hi, lo, hi, lo, lo, hi, hi, hi];
+        expect(
+            "two levels, quiet start and busy end",
+            peak_findings("x", &spread),
+            false,
+        );
+        let turn: Vec<usize> = (0..100).map(|i| if i % 2 == 0 { lo } else { hi }).collect();
+        expect("two levels in turn", peak_findings("x", &turn), false);
+        expect("flat", peak_findings("x", &[lo; 10]), false);
+        // Without threads: one byte more in one run is caught; equal runs are not.
+        expect(
+            "1 B more without threads",
+            same_peak_findings("x", &[lo, lo, lo + 1]),
+            true,
+        );
+        expect(
+            "equal without threads",
+            same_peak_findings("x", &[lo, lo, lo]),
+            false,
+        );
+        wrong
     }
 
     fn name(e: End) -> &'static str {
@@ -554,9 +693,21 @@ mod linux {
             }
         }
 
+        // The peak rules, on made-up series.
+        checks += 1;
+        let wrong = peak_rule_controls();
+        if wrong.is_empty() {
+            println!("heap_flat: peak rule controls: caught as expected, and timing spread is not");
+        } else {
+            failed += 1;
+            bad.extend(wrong);
+        }
+
         // The gate.
         checks += 1;
-        let (rows, failures) = run(&ins, rounds, Fault::None, true);
+        let (rows, mut failures) = run(&ins, rounds, Fault::None, true);
+        let (serial, serial_failures) = serial_peaks(&ins);
+        failures.extend(serial_failures);
         let table = tsv(&rows);
         eprint!("heap_flat: gate run, {rounds} rounds of {} kinds; bytes relative to the baseline\n{table}", KINDS.len());
         if let Some(p) = std::env::var_os("HEAP_FLAT_TSV") {
@@ -564,12 +715,18 @@ mod linux {
         }
         let max_peak = rows.iter().map(|r| r.peak).max().unwrap_or(0);
         let max_settle = rows.iter().map(|r| r.settle_ms).max().unwrap_or(0);
+        for (kind, peak) in &serial {
+            eprintln!(
+                "heap_flat: {kind} without threads: peak {peak} B in each of {SERIAL_RUNS} runs"
+            );
+        }
         if failures.is_empty() {
             println!(
-                "heap_flat: gate PASS: {} conversions, live heap = baseline after every one ({} of {}), threads back every time (longest settle {max_settle} ms), largest peak {max_peak} B",
+                "heap_flat: gate PASS: {} conversions, live heap = baseline after every one ({} of {}), threads back every time (longest settle {max_settle} ms), largest peak {max_peak} B; without threads the peak of each of {} kinds is the same in {SERIAL_RUNS} runs",
                 rows.len(),
                 rows.iter().filter(|r| r.live == 0).count(),
-                rows.len()
+                rows.len(),
+                serial.len()
             );
         } else {
             failed += 1;
@@ -579,7 +736,8 @@ mod linux {
 
         let secs = t0.elapsed().as_secs_f64();
         if bad.is_empty() {
-            // The line test counters read (as libtest prints it): the three controls and the gate.
+            // The line test counters read (as libtest prints it): the three controls, the peak
+            // rule controls and the gate.
             println!("test result: ok. {checks} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in {secs:.2}s");
         } else {
             for b in &bad {
