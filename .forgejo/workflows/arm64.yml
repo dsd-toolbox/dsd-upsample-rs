@@ -1,7 +1,12 @@
 # ARM (aarch64 Linux) test legs. The plan is docs/arm64-test-plan.md.
 # Labels: lab-arm64 (native aarch64 host) and lab-arm64-fuse (the same with FUSE, for mounts). Neither label has a
-# runner yet. A job whose label has no runner would wait in the queue for ever, so the `probe` job asks the server
-# first and every ARM job needs it: with no runner the legs are SKIPPED, and `probe` writes the reason in its log.
+# runner yet. A job whose label has no runner would wait in the queue for ever, so the `probe` job decides first and
+# every ARM job needs it: with no runner the legs are SKIPPED, and `probe` writes the reason in its log.
+# How `probe` decides, first match wins:
+#   1. a run started by hand with the input `force` set: the legs run (the caller answers for the runner being online);
+#   2. the repository or organisation variable LAB_ARM64: `true` runs the legs, `false` skips them;
+#   3. the server's runner list. The job's own token may NOT read that list (HTTP 403, seen on every run so far),
+#      so this only works when the secret RUNNERS_READ_TOKEN holds a token that may; without it the legs are skipped.
 # Not a required check. Triggers: pull requests that touch ARM-relevant paths (the small set), a nightly run (the
 # wide set), and by hand.
 name: arm64
@@ -17,6 +22,11 @@ on:
   schedule:
     - cron: '37 3 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: Run the ARM legs without asking for the runner (only when a runner with label lab-arm64 is online; else the jobs wait in the queue)
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -33,13 +43,28 @@ jobs:
       - name: Is a runner with the label registered and online? (no repository code is checked out)
         id: p
         env:
-          READ: ${{ secrets.GITHUB_TOKEN }}
+          READ: ${{ secrets.RUNNERS_READ_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_READ_TOKEN: ${{ secrets.RUNNERS_READ_TOKEN != '' }}
           API: ${{ github.server_url }}/api/v1
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          FORCE: ${{ inputs.force }}
+          LAB_ARM64: ${{ vars.LAB_ARM64 }}
         run: |
           # Nightly and manual runs take the wide matrix; a pull request takes the small set.
           case "$EVENT" in schedule|workflow_dispatch) echo "wide=true" >> "$GITHUB_OUTPUT";; *) echo "wide=false" >> "$GITHUB_OUTPUT";; esac
+          run_legs() { echo "$1"; echo "arm64=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          skip_legs() { echo "NOTICE: $1: the ARM legs are skipped, not failed (docs/arm64-test-plan.md)"; echo "arm64=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          # 1. By hand, forced.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$FORCE" = true ]; then run_legs "started by hand with force: the ARM legs run without asking for the runner"; fi
+          # 2. The variable.
+          case "$LAB_ARM64" in
+            true) run_legs "the variable LAB_ARM64 is true: the ARM legs run";;
+            false) skip_legs "the variable LAB_ARM64 is false";;
+            "") ;;
+            *) echo "the variable LAB_ARM64 is neither true nor false; it is ignored";;
+          esac
+          # 3. The runner list.
           out=$(node -e '
             const r=process.env;
             fetch(`${r.API}/repos/${r.REPO}/actions/runners`,{headers:{Authorization:"token "+r.READ}})
@@ -49,9 +74,10 @@ jobs:
                 console.log(ok?"yes":"no")})
               .catch(e=>console.log("unknown "+e.message))' 2>&1) || out="unknown"
           case "$out" in
-            yes) echo "a runner with label lab-arm64 is online"; echo "arm64=true" >> "$GITHUB_OUTPUT";;
-            no) echo "NOTICE: no online runner has the label lab-arm64: the ARM legs are skipped, not failed (docs/arm64-test-plan.md)"; echo "arm64=false" >> "$GITHUB_OUTPUT";;
-            *) echo "NOTICE: could not list the runners ($out): the ARM legs are skipped (docs/arm64-test-plan.md)"; echo "arm64=false" >> "$GITHUB_OUTPUT";;
+            yes) run_legs "a runner with label lab-arm64 is online";;
+            no) skip_legs "no online runner has the label lab-arm64";;
+            *) if [ "$HAS_READ_TOKEN" = true ]; then why="with the secret RUNNERS_READ_TOKEN"; else why="with the job's own token, which may not read the runner list; set the variable LAB_ARM64 or the secret RUNNERS_READ_TOKEN"; fi
+               skip_legs "could not list the runners ($out, $why), so it is NOT known whether a runner is online";;
           esac
   # Small set, every pull request that touches code: native build and the full test suite with the golden hashes.
   test-arm64:

@@ -15,9 +15,23 @@ their own kernels (5.14 to 7.3, one at a time, 2 GiB each) are run by the lab's 
 ## The legs
 
 Runner labels: `lab-arm64` (native, no mount) and `lab-arm64-fuse` (a mount is needed; no leg of
-this product needs it today). Neither label has a runner yet. The workflow `.forgejo/workflows/arm64.yml`
-asks the server whether a runner with the label is online; if not, the legs are **skipped** and the
-`probe` job's log says so. They do not fail and do not wait in the queue.
+this product needs it today). Neither label has a runner yet. In the workflow `.forgejo/workflows/arm64.yml`
+a `probe` job decides whether the legs run; if not, the legs are **skipped** and the `probe` job's log
+says why. They do not fail and do not wait in the queue.
+
+How `probe` decides, first match wins:
+
+1. A run started by hand with the input `force` set: the legs run. Whoever starts it answers for the
+   runner being online; with no runner the jobs wait in the queue.
+2. The variable `LAB_ARM64` (repository or organisation): `true` runs the legs, `false` skips them.
+3. The server's runner list: the legs run when a runner with the label is online. A job's own token
+   may not read that list (HTTP 403 on every run so far), so this works only when the secret
+   `RUNNERS_READ_TOKEN` holds a token that may. Without it the legs are skipped and the log says that
+   the state of the runner is not known.
+
+So when the runner is registered, one of these is needed before a leg runs: the variable, the secret,
+or a forced run by hand. Until 9 December 2026 the workflow had only the third way with the job's own
+token, which could never have said yes.
 
 | Leg | What it runs | When | Release-blocking | Needs |
 |---|---|---|---|---|
@@ -72,6 +86,7 @@ board for the release candidate.
 
 ## Next steps
 
-1. A runner with the labels (a lab change, outside this repository).
-2. The first `arm64` workflow run on the board; link it from the issue and fix this page with what it showed.
+1. A runner with the labels (a lab change, outside this repository), and the variable `LAB_ARM64`
+   set to `true` or the secret `RUNNERS_READ_TOKEN` (settings, also outside this repository).
+2. The first `arm64` workflow run on the board (a forced run by hand is enough for it); link it from the issue and fix this page with what it showed.
 3. After ten green runs, make `test-arm64` a required check and put it in the candidate gate.
