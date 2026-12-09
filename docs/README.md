@@ -32,6 +32,7 @@ WAV and FLAC to DSD128 or DSD256 (and from PCM to DSD64).
 - [Modulator design](modulator-design.md): the noise-transfer functions, their candidates and measurements
 - [Stability study harness](../tools/stability/README.md): the 60 s acceptance test behind the
   modulator defaults
+- [DSD512 and DSD1024 design note](dsd512-1024-design.md): proposal for the two new output rates and their validation plan
 - [Resampler design](resampler-design.md): the 147/160 filter for 48 kHz-family input, its
   specification and measurements
 - [Measurements](measurements.md): noise floor, distortion, IMD, idle tones, overload, speed,
