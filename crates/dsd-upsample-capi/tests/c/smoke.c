@@ -430,6 +430,53 @@ int main(int argc, char **argv) {
     CHECK(dsdup_stream_push_dsd(fin, bb, sizeof big) == DSDUP_OK);
     CHECK(owned_frees == 1);
 
+    /* salvage mode: a DSF cut short is refused by default, converted with a gap report in
+     * salvage mode, and an undamaged input gives DSDUP_OK with no gaps */
+    {
+        long size = file_size(argv[1]);
+        char cut[4096], sout[4096];
+        snprintf(cut, sizeof cut, "%s/cut.dsf", argv[2]);
+        snprintf(sout, sizeof sout, "%s/salvaged.dsf", argv[2]);
+        CHECK(size > 92 + 4 * 8192);
+        long keep = 92 + (size - 92) * 6 / 10;
+        FILE *in = fopen(argv[1], "rb");
+        FILE *cf = fopen(cut, "wb");
+        CHECK(in != NULL && cf != NULL);
+        char buf[8192];
+        long left = keep;
+        while (in && cf && left > 0) {
+            size_t want = left < (long)sizeof buf ? (size_t)left : sizeof buf;
+            size_t got = fread(buf, 1, want, in);
+            if (got == 0) break;
+            CHECK(fwrite(buf, 1, got, cf) == got);
+            left -= (long)got;
+        }
+        if (in) fclose(in);
+        if (cf) fclose(cf);
+        CHECK(dsdup_convert_file(cut, sout, &s, NULL, NULL, NULL) != DSDUP_OK);
+        dsdup_gap gaps[4];
+        size_t n = 99;
+        dsdup_report srep;
+        CHECK(dsdup_convert_file_salvage(cut, sout, &s, NULL, NULL, &srep, gaps, 4, &n) ==
+              DSDUP_DAMAGED);
+        CHECK(n == 1 && gaps[0].reason == DSDUP_GAP_TRUNCATED && gaps[0].length > 0 &&
+              gaps[0].reserved == 0 && gaps[0].position > 0);
+        CHECK(file_size(sout) > 0 && srep.out_samples > 0);
+        /* counting only: no array */
+        n = 99;
+        CHECK(dsdup_convert_file_salvage(cut, sout, &s, NULL, NULL, NULL, NULL, 0, &n) ==
+              DSDUP_DAMAGED);
+        CHECK(n == 1);
+        /* an undamaged input: DSDUP_OK, no gaps */
+        n = 99;
+        CHECK(dsdup_convert_file_salvage(argv[1], sout, &s, NULL, NULL, NULL, gaps, 4, &n) ==
+              DSDUP_OK);
+        CHECK(n == 0);
+        /* a missing array with room claimed is refused */
+        CHECK(dsdup_convert_file_salvage(argv[1], sout, &s, NULL, NULL, NULL, NULL, 4, &n) ==
+              DSDUP_ERR_NULL);
+    }
+
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

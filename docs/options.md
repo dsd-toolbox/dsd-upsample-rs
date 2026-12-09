@@ -52,6 +52,7 @@ conversion succeeds; a failure or Ctrl-C removes it.
 | `--tag KEY=VALUE` | ID3v2 tag in DSF output, repeatable, replacing the source's: title, artist, album, albumartist, track, disc, date, genre, composer, comment, or any other key (stored as a user text frame); single files only |
 | `--format dsf\|dff\|wav` | Container, regardless of OUT's name |
 | `--no-overwrite` | Fail instead of replacing an existing OUT, including one that appears during the conversion |
+| `--salvage` | Salvage mode: convert as much audio as can be read from a damaged input instead of refusing it ([user guide](user-guide.md#damaged-input-salvage-mode)). Exit status 3 means converted, with gaps |
 | `--single-thread` | One thread per file |
 
 ## Batch mode

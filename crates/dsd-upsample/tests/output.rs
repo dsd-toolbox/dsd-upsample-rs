@@ -253,29 +253,27 @@ fn wav_channel_mask_sets_dsf_type() {
     }
 }
 
-/// A DSD input's channel type becomes the channel mask of the WAV output: type 5 (3.1) gives
-/// FL FR C LFE, not the quad mask of four channels.
+/// A type-5 (3.1) DSF gives a WAV with the 3.1 mask, not the quad mask of four channels.
 #[test]
-fn dsf_channel_type_sets_wav_mask() {
+fn dsf_31_sets_wav_mask() {
     use dsd_upsample::dsd2pcm::io::DsdWrite;
     use dsd_upsample::dsd2pcm::wav::WavReader;
     let d = scratch("wavmask");
     for (ctype, want) in [(5u32, 0x0Fu32), (4, 0x33)] {
-        let samples = 8 * 35_280;
         let inp = d.join("in.dsf");
         let f = std::io::BufWriter::new(std::fs::File::create(&inp).unwrap());
         let mut w = DsfWriter::new(f, 4, 2_822_400, Some(ctype)).unwrap();
         let ch = vec![0x69u8; 35_280];
         w.write_bytes(&[ch.clone(), ch.clone(), ch.clone(), ch])
             .unwrap();
-        w.finish(samples).unwrap();
+        w.finish(8 * 35_280).unwrap();
         drop(w);
         let out = d.join("out.wav");
         let o = Options::new(Output::Pcm(dsd_upsample::dsd2pcm::PcmRate::Hz176400));
         convert_file_to(&inp, &out, &o, &FileOutput::default(), None).unwrap();
-        let r =
-            WavReader::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).unwrap();
-        assert_eq!(r.channel_mask(), Some(want), "type {ctype}");
+        let b = std::fs::read(&out).unwrap();
+        let _ = WavReader::new(Cursor::new(&b)).unwrap();
+        assert_eq!(u32::from_le_bytes(b[40..44].try_into().unwrap()), want);
         std::fs::remove_file(&out).unwrap();
     }
     std::fs::remove_dir_all(&d).unwrap();

@@ -41,7 +41,8 @@ const RESAMPLE_DOWN: u32 = 160;
 /// What to produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
-    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128 or 256.
+    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128 or 256. 512 and 1024 are
+    /// recognised but refused until their interpolation and modulator tables exist.
     Dsd {
         /// 64, 128 or 256.
         mult: u32,
@@ -86,6 +87,11 @@ pub struct Options {
     pub input_limit: Option<f64>,
     /// Process channels on separate threads.
     pub threads: bool,
+    /// Salvage mode (file conversions only, [`convert_file_to`] and its siblings): an input
+    /// that ends before its declared length is converted up to its last good data instead
+    /// of being refused, and [`Report::gaps`] lists what is missing. See [`crate::salvage`].
+    /// [`convert`], [`convert_with`] and [`Stream`](crate::Stream) refuse it.
+    pub salvage: bool,
 }
 
 impl Options {
@@ -106,6 +112,7 @@ impl Options {
             dither: false,
             input_limit: None,
             threads: true,
+            salvage: false,
         }
     }
 
@@ -186,6 +193,16 @@ pub struct Report {
     /// limited samples. Measured on the input before the gain; the output does not depend on
     /// it.
     pub input_mean: Vec<f64>,
+    /// Salvage mode: the stretches of the input that were not converted (empty for a whole
+    /// input and without salvage).
+    pub gaps: Vec<crate::salvage::Gap>,
+}
+
+impl Report {
+    /// Whether the input was damaged: some of it was not converted ([`Report::gaps`]).
+    pub fn damaged(&self) -> bool {
+        !self.gaps.is_empty()
+    }
 }
 
 /// Output container, by file extension.
@@ -325,8 +342,22 @@ fn convert_file_impl(
             output.display()
         )));
     }
-    let inp = open_input(input)?;
-    check_declared_length(input, &inp)?;
+    let (inp, gaps) = if opts.salvage {
+        // a header that declares no samples is refused in salvage mode too
+        if let Ok(probe) = open_input(input) {
+            check_declared_length(input, &probe)?;
+        }
+        crate::salvage::salvage(input)?
+    } else {
+        let inp = open_input(input)?;
+        check_declared_length(input, &inp)?;
+        (inp, Vec::new())
+    };
+    let conv = Options {
+        salvage: false,
+        ..*opts
+    };
+    let opts = &conv;
     if file.no_overwrite && output.symlink_metadata().is_ok() {
         return Err(Error::Io(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
@@ -337,7 +368,8 @@ fn convert_file_impl(
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
-    let report = write_output(inp, out, opts, container, new_tag, progress)?;
+    let mut report = write_output(input, inp, out, opts, container, new_tag, progress)?;
+    report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
     temp.commit(output, file.no_overwrite)?;
@@ -424,7 +456,113 @@ fn dsf_type_for_mask(channels: u16, mask: u32) -> Option<u32> {
     }
 }
 
+/// The `WAVE_FORMAT_EXTENSIBLE` channel mask of DSF channel type `ctype` for `channels`
+/// channels, when it differs from the mask dsd2pcm writes for that count (only 3.1, type 5:
+/// the count's mask for 4 channels is quad). Needs an extensible header (more than 2 channels).
+fn wav_mask_for_dsf_type(ctype: u32, channels: u16) -> Option<u32> {
+    (ctype == 5 && channels == 4).then_some(0x0F)
+}
+
+/// The channel mask of a WAV file's `WAVE_FORMAT_EXTENSIBLE` `fmt ` chunk, if it has one.
+fn wav_channel_mask(path: &Path) -> Option<u32> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = File::open(path).ok()?;
+    let mut h = [0u8; 12];
+    f.read_exact(&mut h).ok()?;
+    if &h[..4] != b"RIFF" || &h[8..] != b"WAVE" {
+        return None;
+    }
+    for _ in 0..64 {
+        let mut c = [0u8; 8];
+        f.read_exact(&mut c).ok()?;
+        let size = u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
+        match &c[..4] {
+            b"fmt " => {
+                if !(40..=1024).contains(&size) {
+                    return None;
+                }
+                let mut b = vec![0u8; size as usize];
+                f.read_exact(&mut b).ok()?;
+                if u16::from_le_bytes([b[0], b[1]]) != 0xFFFE {
+                    return None;
+                }
+                return Some(u32::from_le_bytes([b[20], b[21], b[22], b[23]]));
+            }
+            b"data" => return None,
+            _ => {
+                f.seek(SeekFrom::Current(i64::from(size) + i64::from(size & 1)))
+                    .ok()?;
+            }
+        }
+    }
+    None
+}
+
+/// The channel mask a FLAC file carries in its `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` Vorbis
+/// comment (the convention of the reference encoder), if it has one.
+fn flac_channel_mask(path: &Path) -> Option<u32> {
+    use std::io::Read;
+    let mut f = File::open(path).ok()?;
+    let mut h = [0u8; 4];
+    f.read_exact(&mut h).ok()?;
+    if &h != b"fLaC" {
+        return None;
+    }
+    for _ in 0..1024 {
+        let mut b = [0u8; 4];
+        f.read_exact(&mut b).ok()?;
+        let last = b[0] & 0x80 != 0;
+        let len = u32::from_be_bytes([0, b[1], b[2], b[3]]) as usize;
+        if b[0] & 0x7F == 4 {
+            if len > 1 << 20 {
+                return None;
+            }
+            let mut v = vec![0u8; len];
+            f.read_exact(&mut v).ok()?;
+            return vorbis_mask(&v);
+        }
+        if last {
+            return None;
+        }
+        std::io::copy(&mut f.by_ref().take(len as u64), &mut std::io::sink()).ok()?;
+    }
+    None
+}
+
+/// The channel mask comment in a Vorbis comment block body.
+fn vorbis_mask(v: &[u8]) -> Option<u32> {
+    let le32 = |at: usize| -> Option<usize> {
+        let b = v.get(at..at + 4)?;
+        Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    };
+    let mut at = 4usize.checked_add(le32(0)?)?;
+    let n = le32(at)?;
+    at += 4;
+    for _ in 0..n {
+        let len = le32(at)?;
+        let c = v.get(at + 4..at.checked_add(4)?.checked_add(len)?)?;
+        at += 4 + len;
+        let text = std::str::from_utf8(c).ok()?;
+        let (k, val) = text.split_once('=')?;
+        if k.eq_ignore_ascii_case("WAVEFORMATEXTENSIBLE_CHANNEL_MASK") {
+            let hex = val
+                .trim()
+                .strip_prefix("0x")
+                .or_else(|| val.trim().strip_prefix("0X"))?;
+            return u32::from_str_radix(hex, 16).ok();
+        }
+    }
+    None
+}
+
+/// The DSF channel type a PCM input file's channel mask asks for, if any.
+fn mask_type(path: &Path, channels: u16) -> Option<u32> {
+    let mask = wav_channel_mask(path).or_else(|| flac_channel_mask(path))?;
+    dsf_type_for_mask(channels, mask)
+}
+
 fn write_output(
+    input_path: &Path,
     inp: Input,
     out: BufWriter<File>,
     opts: &Options,
@@ -438,14 +576,10 @@ fn write_output(
                 return Err(Error::Unsupported("PCM output needs DSD input".into()));
             };
             let info = r.info();
-            // A DSD input's channel layout (DSF type, DFF IDs) becomes the WAV channel mask;
-            // a mask that does not fit the channel count gives the count's default.
-            let mask = r
-                .channel_mask()
-                .filter(|m| m.count_ones() == u32::from(info.channels))
-                .unwrap_or_else(|| dsd2pcm::wav::channel_mask(info.channels));
-            let mut w =
-                WavWriter::with_channel_mask(out, WavFormat::I24, info.channels, rate.hz(), mask)?;
+            let layout = r
+                .channel_type()
+                .and_then(|t| wav_mask_for_dsf_type(t, info.channels));
+            let mut w = WavWriter::new(out, WavFormat::I24, info.channels, rate.hz())?;
             let pcm_opts = pcm_options(opts, rate);
             let mut hook = |p: dsd2pcm::convert::Progress| {
                 if let Some(f) = progress.as_mut() {
@@ -457,6 +591,15 @@ fn write_output(
             };
             let rep = dsd2pcm::convert::dsd64_to_pcm_with(r, &mut w, &pcm_opts, &mut hook)?;
             w.finish()?;
+            if let Some(mask) = layout {
+                // dsd2pcm 0.1.2 writes the channel mask of the count; the input's layout
+                // replaces it (the mask is at byte 40 of an extensible header).
+                use std::io::{Seek, SeekFrom, Write};
+                let mut out = w.into_inner();
+                out.seek(SeekFrom::Start(40))?;
+                out.write_all(&mask.to_le_bytes())?;
+                out.flush()?;
+            }
             Ok(Report {
                 in_rate: rep.in_rate,
                 out_rate: rep.out_rate,
@@ -465,6 +608,7 @@ fn write_output(
                 counters: Vec::new(),
                 pcm_clipped: rep.clipped,
                 input_mean: Vec::new(),
+                gaps: Vec::new(),
             })
         }
         Output::Dsd { mult } => {
@@ -476,9 +620,7 @@ fn write_output(
                 ),
                 Input::Pcm(r) => (
                     r.info().channels,
-                    // WAV and FLAC inputs carry the mask; the writer falls back to the count.
-                    r.channel_mask()
-                        .and_then(|m| dsf_type_for_mask(r.info().channels, m)),
+                    mask_type(input_path, r.info().channels),
                     new_tag,
                 ),
             };
@@ -631,9 +773,16 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     let Output::Dsd { mult } = opts.output else {
         return Err(Error::InvalidArgument("not a DSD output".into()));
     };
-    if !matches!(mult, 64 | 128 | 256) {
+    if !matches!(mult, 64 | 128 | 256 | 512 | 1024) {
         return Err(Error::InvalidArgument(format!(
             "DSD output rate DSD{mult}: 64 (from PCM), 128 or 256 are supported"
+        )));
+    }
+    if mult > 256 {
+        // The rate is plumbed through the options, the C interface and the writers, but the
+        // interpolation stages and modulator tables arrive in later steps (docs/dsd512-1024-design.md).
+        return Err(Error::InvalidArgument(format!(
+            "DSD{mult} output is not available yet (see docs/dsd512-1024-design.md)"
         )));
     }
     let accepted = accepted_orders(opts.band, mult);
@@ -822,6 +971,8 @@ fn interp_table(out_rate: u32) -> Option<&'static crate::filters::InterpTable> {
         2_822_400 => &tables::HB_2822400,
         5_644_800 => &tables::HB_5644800,
         11_289_600 => &tables::HB_11289600,
+        22_579_200 => &tables::HB_22579200,
+        45_158_400 => &tables::HB_45158400,
         _ => return None,
     })
 }
@@ -1038,6 +1189,11 @@ pub fn convert_with(
     opts: &Options,
     progress: Option<Progress<'_>>,
 ) -> Result<Report> {
+    if opts.salvage {
+        return Err(Error::InvalidArgument(
+            "salvage applies to file conversions (convert_file_to), not to convert()".into(),
+        ));
+    }
     let (fmt, channels, n_in) = match &input {
         Input::Dsd(r) => {
             let i = r.info();
@@ -1099,6 +1255,7 @@ pub fn convert_with(
         counters,
         pcm_clipped: Vec::new(),
         input_mean: reader.mean.get(),
+        gaps: Vec::new(),
     })
 }
 
@@ -1632,6 +1789,14 @@ mod alignment {
     use super::*;
     use crate::testsignal::sin_turns;
 
+    #[test]
+    fn dsd512_and_1024_are_recognised_but_refused() {
+        for mult in [512, 1024] {
+            let e = Options::new(Output::Dsd { mult }).validate().unwrap_err();
+            assert!(e.to_string().contains("not available yet"), "{e}");
+        }
+    }
+
     fn max_error(rate: u32, mult: u32) -> f64 {
         let mut o = Options::new(Output::Dsd { mult });
         o.gain_db = 0.0;
@@ -1651,6 +1816,65 @@ mod alignment {
         (a..z)
             .map(|m| (u[skip + m] - 0.25 * sin_turns(m as u64 * 1000, u64::from(fout))).abs())
             .fold(0.0, f64::max)
+    }
+
+    /// The half-band chain from 352.8 kHz to the DSD512 and DSD1024 rates (step 2 of the
+    /// design note; the modulator tables are a later step): a 1 kHz tone comes out at the
+    /// right level and place, and block size does not change a bit.
+    #[test]
+    fn interpolation_reaches_dsd512_and_dsd1024() {
+        let chain = |fout: u32| {
+            let mut v = Vec::new();
+            let mut r = PCM_RATE * 2;
+            while r <= fout {
+                v.push(interp_table(r).expect("table"));
+                r *= 2;
+            }
+            v
+        };
+        for mult in [512u32, 1024] {
+            let fout = BASE * mult;
+            let plan = chain(fout);
+            assert_eq!(plan.last().unwrap().out_rate, fout);
+            let delay: u64 = plan
+                .iter()
+                .map(|t| t.delay as u64 * u64::from(fout / t.out_rate))
+                .sum();
+            let n = PCM_RATE as usize / 100;
+            let x: Vec<f64> = (0..n as u64)
+                .map(|i| 0.5 * sin_turns(i * 1000, u64::from(PCM_RATE)))
+                .collect();
+            let run = |block: usize| {
+                let mut its: Vec<Interpolator> =
+                    plan.iter().map(|t| Interpolator::new(t)).collect();
+                let mut out = Vec::new();
+                for blk in x.chunks(block) {
+                    let mut a = blk.to_vec();
+                    for it in &mut its {
+                        let mut b = Vec::new();
+                        it.process(&a, &mut b);
+                        a = b;
+                    }
+                    out.extend_from_slice(&a);
+                }
+                out
+            };
+            let u = run(1024);
+            assert_eq!(u.len() as u64, n as u64 * u64::from(fout / PCM_RATE));
+            let (a, z) = (fout as usize / 500, fout as usize / 150);
+            let e = (a..z)
+                .map(|m| {
+                    (u[delay as usize + m] - 0.5 * sin_turns(m as u64 * 1000, u64::from(fout)))
+                        .abs()
+                })
+                .fold(0.0, f64::max);
+            assert!(e < 1e-6, "DSD{mult}: max error {e:e}");
+            let v = run(333);
+            assert!(
+                u.iter().zip(&v).all(|(p, q)| p.to_bits() == q.to_bits()),
+                "DSD{mult}: output depends on the block size"
+            );
+        }
     }
 
     #[test]
@@ -1682,5 +1906,30 @@ mod channel_mask {
         assert_eq!(t(6, 0), None);
         assert_eq!(t(4, 0x0B), None);
         assert_eq!(t(2, 0x3), None);
+    }
+
+    fn comment_block(comments: &[&str]) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(&3u32.to_le_bytes());
+        v.extend_from_slice(b"abc");
+        v.extend_from_slice(&(comments.len() as u32).to_le_bytes());
+        for c in comments {
+            v.extend_from_slice(&(c.len() as u32).to_le_bytes());
+            v.extend_from_slice(c.as_bytes());
+        }
+        v
+    }
+
+    #[test]
+    fn flac_comment_mask() {
+        let v = comment_block(&["TITLE=x", "WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x000F"]);
+        assert_eq!(super::vorbis_mask(&v), Some(0xF));
+        assert_eq!(super::vorbis_mask(&comment_block(&["TITLE=x"])), None);
+        assert_eq!(
+            super::vorbis_mask(&comment_block(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=zz"])),
+            None
+        );
+        assert_eq!(super::vorbis_mask(&v[..v.len() - 3]), None);
+        assert_eq!(super::vorbis_mask(&[]), None);
     }
 }

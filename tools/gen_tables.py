@@ -318,7 +318,8 @@ def main():
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     decims = [design_decimator(k) for k in (1, 2, 4)]
-    hbs = [design_halfband(r) for r in (176400, 352800, 705600, 1411200, 2822400, 5644800, 11289600)]
+    hbs = [design_halfband(r) for r in (176400, 352800, 705600, 1411200, 2822400, 5644800, 11289600,
+                                          22579200, 45158400)]
     steeps = [design_steep(f) for f in (44100, 88200, 176400)]
     mods = [design_modulator(r, n) for r in (64, 128, 256) for n in MOD_ORDERS]
     import json

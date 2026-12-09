@@ -618,3 +618,106 @@ fn limited_samples_are_reported_however_few() {
     assert!(o.status.success() && !err.contains("limited: "), "{err}");
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// `--salvage`: a truncated input is refused without it (exit 1) and converted with it, with
+/// the gap on stderr and exit status 3; a whole input is converted as usual (exit 0).
+#[test]
+fn salvage_exit_status_and_report() {
+    let d = scratch("salvage");
+    let whole = d.join("whole.dsf");
+    gen_tone(&whole, "-20", "0.3");
+    let bytes = std::fs::read(&whole).unwrap();
+    let cut = d.join("cut.dsf");
+    // header (92 bytes) and 10 blocks of 4096 bytes per channel, stereo, and a few bytes more
+    std::fs::write(&cut, &bytes[..92 + 10 * 8192 + 17]).unwrap();
+
+    let out = d.join("out.dsf");
+    let o = bin()
+        .arg(&cut)
+        .arg(&out)
+        .args(["--rate", "128"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(!out.exists());
+
+    let o = bin()
+        .arg(&cut)
+        .arg(&out)
+        .args(["--rate", "128", "--salvage"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(3), "{err}");
+    assert!(out.exists());
+    assert!(
+        err.contains("damaged")
+            && err.contains("gap at sample 327680 ")
+            && err.contains("truncated"),
+        "{err}"
+    );
+
+    let ok = d.join("ok.dsf");
+    let o = bin()
+        .arg(&whole)
+        .arg(&ok)
+        .args(["--rate", "128", "--salvage"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("damaged"));
+
+    // batch: --json carries the gaps; exit status 3 when no file failed
+    let dir = d.join("batch");
+    std::fs::create_dir(&dir).unwrap();
+    let o = bin()
+        .arg(&cut)
+        .arg(&whole)
+        .args([
+            "--rate",
+            "128",
+            "--salvage",
+            "--json",
+            "--jobs",
+            "1",
+            "--out-dir",
+        ])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let stdout = String::from_utf8(o.stdout).unwrap();
+    let done: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.contains("\"event\":\"done\""))
+        .collect();
+    assert_eq!(done.len(), 2, "{stdout}");
+    let c = done.iter().find(|l| l.contains("cut.dsf")).unwrap();
+    assert!(c.contains("\"damaged\":true"), "{c}");
+    assert!(
+        c.contains("\"gaps\":[{\"position\":327680,\"length\":"),
+        "{c}"
+    );
+    assert!(c.contains("\"reason\":\"truncated\""), "{c}");
+    let w = done.iter().find(|l| l.contains("whole.dsf")).unwrap();
+    assert!(
+        w.contains("\"damaged\":false") && w.contains("\"gaps\":[]"),
+        "{w}"
+    );
+    std::fs::remove_dir_all(&d).unwrap();
+}
