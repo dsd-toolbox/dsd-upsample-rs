@@ -13,7 +13,7 @@ flowchart LR
   B["DSD128, DSD256"] -- "byte-LUT Kaiser FIR (30/70 kHz)" --> P
   C["PCM 44.1 to 176.4 kHz"] -- "steep ×2 + half-bands" --> P
   R["PCM 48, 96, 192, 384 kHz"] -- "×147/160 polyphase, then as 44.1 to 352.8 kHz" --> C
-  P["PCM 352.8 kHz"] --> G["gain"] --> H["×2 half-bands"] --> D["TPDF dither (optional)"] --> L["limit"] --> M["CRFB modulator"] --> O["DSD64 (from PCM), DSD128, DSD256"]
+  P["PCM 352.8 kHz"] --> G["gain"] --> H["×2 half-bands"] --> D["TPDF dither (optional)"] --> L["limit"] --> M["CRFB modulator"] --> O["DSD64 (from PCM), DSD128 to DSD1024"]
 ```
 
 - **Containers and DSD64 decimation** come from the `dsd2pcm` crate (a crates.io

@@ -12,7 +12,7 @@ use crate::{Error, Options, Result};
 /// Receives output: one byte vector per channel (MSB-first, equal lengths).
 pub type Emit<'a> = &'a mut dyn FnMut(&[Vec<u8>]) -> Result<()>;
 
-/// A streaming converter to DSD64 (from PCM), DSD128 or DSD256.
+/// A streaming converter to DSD64 (from PCM), DSD128, DSD256, DSD512 or DSD1024.
 pub struct Stream {
     fronts: Vec<FrontStage>,
     mods: Vec<ModStage>,

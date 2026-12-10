@@ -8,8 +8,11 @@
 [![crates.io](https://img.shields.io/crates/v/dsd-upsample.svg)](https://crates.io/crates/dsd-upsample)
 [![docs.rs](https://img.shields.io/docsrs/dsd-upsample)](https://docs.rs/dsd-upsample)
 
-dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128 or DSD256 (and PCM to DSD64), for
-listeners who like upsampled DSD as files rather than real-time processing. The output is
+dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or DSD1024 (and
+PCM to DSD64), for listeners who like upsampled DSD as files rather than real-time processing.
+DSD512 and DSD1024 are new: their measured figures are not published yet, and few devices play
+them ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
+The output is
 designed to be byte-identical across platforms and thread counts within a release, and its
 noise, distortion and overload behaviour are measured and published with the commands to
 reproduce them.

@@ -5,7 +5,7 @@
 # Documentation
 
 Everything about installing, using and maintaining dsd-upsample, the converter from DSF, DFF,
-WAV and FLAC to DSD128 or DSD256 (and from PCM to DSD64).
+WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 ## Install
 

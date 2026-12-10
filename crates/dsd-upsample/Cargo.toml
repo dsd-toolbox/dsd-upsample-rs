@@ -1,6 +1,6 @@
 [package]
 name = "dsd-upsample"
-description = "Deterministic DSD upconversion: DSF, DFF or PCM in, DSD64, DSD128 or DSD256 out"
+description = "Deterministic DSD upconversion: DSF, DFF or PCM in, DSD64 to DSD1024 out"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
