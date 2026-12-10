@@ -13,9 +13,11 @@ targets=$(cargo fuzz list)
 cargo fuzz build
 for t in $targets; do
   mkdir -p "corpus/$t" "artifacts/$t"
+  # committed seed inputs (fuzz/seeds/<target>/), read in addition to the corpus; new inputs go to corpus/
+  seeds=; [ -d "seeds/$t" ] && seeds="seeds/$t"
   # the binary cargo-fuzz built, run directly: the same libFuzzer and sanitizer as `cargo fuzz run`
   ( rc=0
-    "target/x86_64-unknown-linux-gnu/release/$t" "corpus/$t" -artifact_prefix="artifacts/$t/" \
+    "target/x86_64-unknown-linux-gnu/release/$t" "corpus/$t" ${seeds:+"$seeds"} -artifact_prefix="artifacts/$t/" \
       -max_total_time="$secs" -timeout=30 -rss_limit_mb=2048 -print_final_stats=1 -detect_leaks=1 \
       > "$out/$t.log" 2>&1 || rc=$?
     echo "$rc" > "$out/$t.exit" ) &
