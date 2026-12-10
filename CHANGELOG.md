@@ -23,6 +23,11 @@ All notable changes to this project are listed here. The format follows
   conversion must be the same number in every run, to the byte. The rules have their own controls.
 
 ### Added
+- DSD512 and DSD1024: the clipped-state reset is a time rule (#107). The run that triggers a reset
+  stays 64 samples at DSD64, DSD128 and DSD256 (so their output is unchanged) and is 128 at DSD512 and
+  256 at DSD1024, the same 5.67 microseconds as at DSD256. The golden hashes of the new rates are
+  expected not to change (no reset occurs in them); the stability study at the new rates is rerun by the
+  `stability` job and its figures are in the pull request.
 - DSD512 and DSD1024, step 4: the command-line help, the README, the user guide (a section on
   file size, speed and device support), the options page and the C header name the two rates.
   The command-line tool prints a warning when the audio of a DSD output is larger than 4 GiB

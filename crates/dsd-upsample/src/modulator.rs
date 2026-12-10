@@ -10,15 +10,27 @@
 //! operation order against the toolbox's own simulator.
 //!
 //! Overload handling: the input is hard-limited, every state is clipped to `STATE_CLIP`,
-//! and if clipping persists for `RESET_RUN` consecutive samples the states are reset to 0.
-//! Each event is counted.
+//! and if clipping persists for `reset_run(mult)` consecutive samples the states are reset
+//! to 0. Each event is counted. The run is a time rule: 64 samples (5.67 microseconds) at
+//! DSD256 and below, and the same time above it (128 at DSD512, 256 at DSD1024).
 
 use crate::filters::{f64s, ModTable};
 
 /// Integrator state bound. The scaled states stay within +-1 for stable inputs.
 pub const STATE_CLIP: f64 = 1.5;
-/// Consecutive samples with clipped states that trigger a reset.
+/// Consecutive samples with clipped states that trigger a reset at DSD256 and below
+/// (5.67 microseconds at DSD256; the run at DSD64 and DSD128 is the same count, as before).
 pub const RESET_RUN: u32 = 64;
+
+/// The reset run for DSD at `44.1 kHz x mult`: [`RESET_RUN`] up to DSD256, then the same
+/// time (so it doubles for each doubling of the rate).
+pub const fn reset_run(mult: u32) -> u32 {
+    if mult > 256 {
+        RESET_RUN * (mult / 256)
+    } else {
+        RESET_RUN
+    }
+}
 
 /// Overload counters of one channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +63,7 @@ pub struct Modulator {
     x: [f64; 8],
     limit: f64,
     run: u32,
+    reset_run: u32,
     /// Counts so far.
     pub counters: Counters,
 }
@@ -66,6 +79,7 @@ impl Modulator {
             x: [0.0; 8],
             limit,
             run: 0,
+            reset_run: RESET_RUN,
             counters: Counters::default(),
         };
         m.a[..t.order].copy_from_slice(&f64s(t.a));
@@ -73,6 +87,13 @@ impl Modulator {
         m.b[..=t.order].copy_from_slice(&f64s(t.b));
         m.c[..t.order].copy_from_slice(&f64s(t.c));
         m
+    }
+
+    /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
+    #[must_use]
+    pub(crate) fn for_rate(mut self, mult: u32) -> Modulator {
+        self.reset_run = reset_run(mult);
+        self
     }
 
     /// Modulates `u` and appends one bit per sample (`true` = +1) through `emit`.
@@ -126,7 +147,7 @@ impl Modulator {
             if clipped {
                 self.counters.clipped += 1;
                 self.run += 1;
-                if self.run >= RESET_RUN {
+                if self.run >= self.reset_run {
                     x = [0.0; 8];
                     self.run = 0;
                     self.counters.resets += 1;
@@ -202,6 +223,19 @@ mod tests {
             }
         });
         bytes
+    }
+
+    /// The reset run is the same time at DSD256 and above, and unchanged below.
+    #[test]
+    fn reset_run_is_a_time_rule() {
+        let t = |m: u32| f64::from(reset_run(m)) / (44_100.0 * f64::from(m));
+        for m in [64, 128, 256] {
+            assert_eq!(reset_run(m), 64);
+        }
+        assert_eq!(reset_run(512), 128);
+        assert_eq!(reset_run(1024), 256);
+        assert_eq!(t(512), t(256));
+        assert_eq!(t(1024), t(256));
     }
 
     /// The audio-band tables (tools/modulator/design.py, states scaled by powers of two)

@@ -41,7 +41,7 @@ flowchart LR
   H_inf 1.30 to 1.38 (`tools/modulator/design.py`). See
   [modulator design](modulator-design.md). Overload: input hard limit (default 0.51, that
   is 0.17 dB above 0 dB SACD), states clipped at 1.5, reset after 64 consecutive clipped
-  samples; all counted.
+  samples (the same time, 5.67 µs, at DSD512 and DSD1024: 128 and 256 samples); all counted.
 - **Dither**: optional TPDF, ±1 LSB at 24 bits, SplitMix64 seeded per channel.
 - **Threads**: two per channel, front end (decimator, interpolators, dither) and modulator,
   joined by bounded queues; the stages after the decimator run in blocks of 1024 samples so

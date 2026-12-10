@@ -1173,7 +1173,7 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
             b: Vec::new(),
         });
         mods.push(ModStage {
-            modulator: Modulator::new(table, limit),
+            modulator: Modulator::new(table, limit).for_rate(mult),
             packer: Packer {
                 skip: delay,
                 left: u64::MAX,
