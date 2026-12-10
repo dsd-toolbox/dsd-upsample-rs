@@ -149,7 +149,7 @@ ratio. For L = 6 that is 39 dB. Our measurement DSD128 to DSD256 at order 6 was 
 (157.1 to 195.8 dB SINAD at −3 dB SACD, [modulator design](../modulator-design.md#result)). Extrapolating the same
 step gives about 235 dB at DSD512 and 274 dB at DSD1024. This is an extrapolation, not a
 measurement. Two limits apply: the quantiser model is approximate for 1 bit (#13), and the loop's
-f64 arithmetic carries a rounding floor that this note did not estimate.
+f64 arithmetic carries a rounding floor, estimated in [3.6](#36-rounding-floor-of-the-modulator-state-f9) at 330 dB or more.
 
 ## 3. What this means for our design
 
@@ -225,10 +225,46 @@ forge tool has no "create issue" command, so they are listed here for filing.
 | F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. | M | sonnet |
 | F7 | Black-box run of SoX-DSD `sdm` at 22.5792 MHz and 45.1584 MHz through the same meter (no source read). | S | sonnet |
 | F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. | L | sonnet |
-| F9 | Estimate the f64 rounding floor of the modulator state at the new rates, and decide if a compensated sum is needed. | S | sonnet |
+| F9 | Estimate the f64 rounding floor of the modulator state at the new rates, and decide if a compensated sum is needed. **Done in 3.6: 330 dB or more, no compensated sum.** | S | sonnet |
 | F10 | Find and read the Reefman and Janssen tutorial (#4) and the AES17 definitions of idle-channel noise and dynamic range; amend the validation plan. | S | sonnet |
 
 On filing: the follow-ups are to be linked from #71 once filed.
+
+### 3.6 Rounding floor of the modulator state (F9)
+
+An estimate on paper, not a measurement. The loop (`crates/dsd-upsample/src/modulator.rs`) keeps
+its states in f64 (unit roundoff 2^-53, about 1.1e-16) and clips them at 1.5. Each state update
+does a handful of multiply-adds, each rounded; the states are scaled to about ±1.
+
+- **Size of the injection.** One rounding on a value near 0.5 has an rms of ulp/√12, about 3e-17.
+  With four to five roundings per update, 3e-17 per state is a fair figure; 3e-16 (ten times more) covers
+  states near the clip and the correlation of the roundings.
+- **Where it shows.** An error added at a state is not shaped like the quantiser error. The worst
+  place is the first integrator, where it reaches the output like input noise (unshaped); later
+  states are shaped at least as much. Take the worst case: white, input-referred, over the whole
+  band up to fs/2. The part that falls in 0 to 20 kHz is √(2·20 kHz / fs) of it: 0.059 at DSD256, 0.042
+  at DSD512, 0.030 at DSD1024.
+- **Result,** against a signal of 0.7 rms (full-scale sine; −3 dB gives 3 dB less):
+
+| Rate | fs | Floor at 3e-17 | Floor at 3e-16 | Predicted loop noise (2.2) |
+|---|---:|---:|---:|---:|
+| DSD256 | 11.2896 MHz | about 352 dB | about 332 dB | 196 dB (measured) |
+| DSD512 | 22.5792 MHz | about 355 dB | about 335 dB | about 235 dB |
+| DSD1024 | 45.1584 MHz | about 358 dB | about 338 dB | about 274 dB |
+
+The floor is at least 60 dB under the predicted figure at both new rates, even with the tenfold
+margin. Added in power, it moves the DSD1024 in-band figure by far less than 0.001 dB.
+
+**Decision (default, can be undone): no compensated sum.** Reasons: the floor is not the limit; a
+compensated (Kahan or double-double) update covers only the sums, not the rounding of the products `a·v`, `b·u`, `c·x`;
+it lengthens the loop-carried chain that the branch-free step was arranged to keep short; and it changes
+every output bit, so the golden hashes (AGENTS.md, Determinism) would change for no gain. The same floor applies
+to the f64 test signal and the f64 resampler stages, which are not better than the loop. The 4.1 plan stands:
+report the figure against the prediction as information.
+
+**What would reopen it:** a measurement (F3, with a 64-bit float source and a double-double
+reference loop run as a runner job over the same input) that puts the in-band figure within 10 dB of
+the floor above. That run was not done here; the host is not for it.
 
 ## 4. Pass limits
 
@@ -277,8 +313,8 @@ No literature applies. Unchanged. One addition: at DSD1024 a long album file is 
 
 - **In the stream:** nothing stops a 1-bit stream at these rates from carrying more than 24 bits of in-band
   resolution; the law gives about 235 dB (DSD512) and 274 dB (DSD1024) in theory. Both are above any
-  PCM format in use (32-bit integer: about 192 dB) and above what the double-precision loop's rounding floor
-  allows to be *proved*. This was not estimated here (F9).
+  PCM format in use (32-bit integer: about 192 dB). The double-precision loop's rounding floor is not the
+  limit on proving them: the estimate is 330 dB or more (3.6).
 - **At the DAC:** the stream is converted by analogue circuits whose own noise, clock jitter and
   filter set the real figure, orders of magnitude above these numbers. The measurement is of the *file*, not of what comes out of a DAC; the README
   must say so ("measured through a reference decoder").
