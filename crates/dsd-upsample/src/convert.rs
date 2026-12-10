@@ -390,7 +390,13 @@ fn convert_file_impl(
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
     let mut report = write_output(
-        input, inp, out, opts, container, new_tag, note_only, progress,
+        input,
+        inp,
+        out,
+        opts,
+        container,
+        (new_tag, note_only),
+        progress,
     )?;
     report.gaps = gaps;
     sync.sync_all()?;
@@ -606,10 +612,11 @@ fn write_output(
     out: BufWriter<File>,
     opts: &Options,
     container: Container,
-    new_tag: Option<Vec<u8>>,
-    note_only: Option<Vec<u8>>,
+    // (tag built from the input's tags, tag holding only the salvage note)
+    tags: (Option<Vec<u8>>, Option<Vec<u8>>),
     mut progress: Option<Progress<'_>>,
 ) -> Result<Report> {
+    let (new_tag, note_only) = tags;
     match opts.output {
         Output::Pcm(rate) => {
             let Input::Dsd(r) = inp else {
