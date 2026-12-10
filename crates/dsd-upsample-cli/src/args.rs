@@ -55,8 +55,14 @@ pub(crate) const CONVERT_VALUES: [&str; 10] = [
     "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
 ];
 /// Options of a conversion without a value.
-pub(crate) const CONVERT_FLAGS: [&str; 5] =
-    ["dither", "single-thread", "no-overwrite", "json", "salvage"];
+pub(crate) const CONVERT_FLAGS: [&str; 6] = [
+    "dither",
+    "single-thread",
+    "no-overwrite",
+    "json",
+    "salvage",
+    "salvage-note",
+];
 /// Options of `gen`, all with a value.
 pub(crate) const GEN_VALUES: [&str; 7] =
     ["rate", "fs", "freq", "level", "seconds", "channels", "bits"];
@@ -198,6 +204,9 @@ pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
     o.salvage = a.flag("--salvage");
+    if a.flag("--salvage-note") && !o.salvage {
+        return Err(usage("--salvage-note needs --salvage"));
+    }
     if let Some(l) = a.get("limit") {
         o.input_limit = Some(l.parse().map_err(|_| usage(format!("bad --limit {l}")))?);
     }

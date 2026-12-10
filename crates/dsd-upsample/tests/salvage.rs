@@ -4,8 +4,8 @@
 //! same samples. Without salvage the same input is refused.
 
 use dsd_upsample::dsd2pcm::dff::DffWriter;
-use dsd_upsample::dsd2pcm::dsf::DsfWriter;
-use dsd_upsample::dsd2pcm::io::DsdWrite;
+use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
+use dsd_upsample::dsd2pcm::io::{DsdRead, DsdWrite};
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::dsd2pcm::{open_input, Input};
 use dsd_upsample::salvage::salvage_with;
@@ -789,4 +789,60 @@ fn flac_every_cut_keeps_exactly_the_whole_frames() {
         assert_eq!(got, Some((whole * bs, vec![gap])), "cut {cut}");
     }
     assert_eq!(salvaged_pcm(&full), Some((total, vec![])));
+}
+
+/// The tag note (`FileOutput::salvage_note`): written into a damaged file's DSF output, alone
+/// or with the `--tag` values; absent when off, and absent when the input was whole. The audio
+/// is the same either way.
+#[test]
+fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
+    use dsd_upsample::{convert_file_to, FileOutput};
+    let d = scratch("note");
+    let full = dsf_bytes(0.5);
+    let (inp, whole) = (d.join("in.dsf"), d.join("whole.dsf"));
+    std::fs::write(&whole, &full).unwrap();
+    let (_, declared) = dsd_data(&whole);
+    std::fs::write(&inp, &full[..92 + 20 * 8192 + 1000]).unwrap();
+    let good_bits = 20 * 4096 * 8;
+    let missing = declared - good_bits;
+    let note = format!(
+        "damaged input converted in salvage mode: 1 gap(s), {missing} samples per channel \
+         missing; first gap at sample {good_bits}, {missing} samples, truncated"
+    );
+    let tag_of = |p: &Path| {
+        let r = DsfReader::new(std::io::BufReader::new(std::fs::File::open(p).unwrap())).unwrap();
+        r.metadata().map(<[u8]>::to_vec)
+    };
+    let run = |name: &str, file: FileOutput, src: &Path| {
+        let out = d.join(name);
+        let rep = convert_file_to(src, &out, &opts(true), &file, None).unwrap();
+        (tag_of(&out), rep)
+    };
+    let on = FileOutput {
+        salvage_note: true,
+        ..FileOutput::default()
+    };
+    // off: no tag; on: the note alone
+    assert_eq!(run("off.dsf", FileOutput::default(), &inp).0, None);
+    let n = ("salvage".to_string(), note);
+    let (t, rep) = run("on.dsf", on.clone(), &inp);
+    assert!(rep.damaged());
+    assert_eq!(
+        t,
+        Some(dsd_upsample::id3::tag(std::slice::from_ref(&n)).unwrap())
+    );
+    // with --tag values: appended after them
+    let mut tags = vec![("title".to_string(), "T".to_string())];
+    let with = FileOutput {
+        tags: tags.clone(),
+        salvage_note: true,
+        ..FileOutput::default()
+    };
+    tags.push(n);
+    assert_eq!(
+        run("tags.dsf", with, &inp).0,
+        Some(dsd_upsample::id3::tag(&tags).unwrap())
+    );
+    // a whole input: no note
+    assert_eq!(run("whole_out.dsf", on, &whole).0, None);
 }

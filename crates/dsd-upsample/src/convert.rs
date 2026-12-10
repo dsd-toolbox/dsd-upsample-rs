@@ -264,6 +264,11 @@ pub struct FileOutput {
     /// the finished file is moved to the output's name only if that name is still free
     /// (see [`convert_file_to`]).
     pub no_overwrite: bool,
+    /// Salvage mode, DSF output: when the input had gaps, write a `salvage` note (a user text
+    /// frame: gap count, missing samples, first gap) into the tag. It is added to `tags`,
+    /// written alone when the input carries no tag, and left out when a tag is carried over
+    /// from a DSF input (that tag is kept as it is). Off by default.
+    pub salvage_note: bool,
 }
 
 /// [`convert_file_with`] with explicit [`FileOutput`] settings.
@@ -316,11 +321,6 @@ fn convert_file_impl(
             "tags are written to DSF output only".into(),
         ));
     }
-    let new_tag = if file.tags.is_empty() {
-        None
-    } else {
-        Some(crate::id3::tag(&file.tags)?)
-    };
     match (container, opts.output) {
         (Container::Wav, Output::Dsd { .. }) => {
             return Err(Error::InvalidArgument(
@@ -354,6 +354,26 @@ fn convert_file_impl(
         check_declared_length(input, &inp)?;
         (inp, Vec::new())
     };
+    // Salvage mode, DSF output, damage found: a `salvage` note in the tag (a user text frame).
+    // Added to the tags given with --tag; written alone when the input has no tag of its own;
+    // a tag carried over from a DSF input is kept as it is, without the note.
+    let note = (file.salvage_note && container == Container::Dsf && !gaps.is_empty())
+        .then(|| salvage_note(&gaps));
+    let mut tags = file.tags.clone();
+    let mut note_only = None;
+    if let Some(n) = note {
+        let n = ("salvage".to_string(), n);
+        if tags.is_empty() {
+            note_only = Some(crate::id3::tag(&[n])?);
+        } else {
+            tags.push(n);
+        }
+    }
+    let new_tag = if tags.is_empty() {
+        None
+    } else {
+        Some(crate::id3::tag(&tags)?)
+    };
     let conv = Options {
         salvage: false,
         ..*opts
@@ -369,12 +389,30 @@ fn convert_file_impl(
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
-    let mut report = write_output(input, inp, out, opts, container, new_tag, progress)?;
+    let mut report = write_output(
+        input, inp, out, opts, container, new_tag, note_only, progress,
+    )?;
     report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
     temp.commit(output, file.no_overwrite)?;
     Ok(report)
+}
+
+/// The text of the `salvage` tag note: the number of gaps, the samples they miss per channel
+/// and the first gap (position, length and reason, in input samples).
+fn salvage_note(gaps: &[crate::salvage::Gap]) -> String {
+    let missing: u64 = gaps.iter().map(|g| g.length).sum();
+    let g = &gaps[0];
+    format!(
+        "damaged input converted in salvage mode: {} gap(s), {} samples per channel missing; \
+         first gap at sample {}, {} samples, {}",
+        gaps.len(),
+        missing,
+        g.position,
+        g.length,
+        g.reason.as_str()
+    )
 }
 
 /// Refuses a DSF file whose header declares no samples while its data chunk holds audio
@@ -569,6 +607,7 @@ fn write_output(
     opts: &Options,
     container: Container,
     new_tag: Option<Vec<u8>>,
+    note_only: Option<Vec<u8>>,
     mut progress: Option<Progress<'_>>,
 ) -> Result<Report> {
     match opts.output {
@@ -617,12 +656,12 @@ fn write_output(
                 Input::Dsd(r) => (
                     r.info().channels,
                     r.channel_type(),
-                    new_tag.or_else(|| r.metadata().map(<[u8]>::to_vec)),
+                    new_tag.or_else(|| r.metadata().map(<[u8]>::to_vec).or(note_only)),
                 ),
                 Input::Pcm(r) => (
                     r.info().channels,
                     mask_type(input_path, r.info().channels),
-                    new_tag,
+                    new_tag.or(note_only),
                 ),
             };
             let rate = BASE * mult;

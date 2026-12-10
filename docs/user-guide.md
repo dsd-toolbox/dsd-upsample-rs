@@ -116,7 +116,11 @@ the audio it can from a file that ends early (an interrupted copy or download):
   reason, `truncated` or `corrupt`), and with `--json` the `done` event carries `damaged` and `gaps`;
 - the exit status is 3 ("converted, with damage") when any file had a gap, instead of 0; a
   file that could not be converted at all is still status 1 and wins in a batch;
-- a whole file converts exactly as without `--salvage`.
+- a whole file converts exactly as without `--salvage`;
+- with `--salvage-note` and DSF output, a damaged file's tag also gets a `salvage` note (a user
+  text frame: number of gaps, samples missing per channel, the first gap). The note is added to
+  the `--tag` values, or written alone; a tag carried over from a DSF input is kept as it is,
+  without the note. Library: `FileOutput::salvage_note`.
 
 What is covered: DSF, DFF, WAV and FLAC files that end before the length they declare, and FLAC files with damaged frames in the
 middle. A DSF

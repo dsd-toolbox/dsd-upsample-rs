@@ -19,6 +19,7 @@ const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
+                      [--salvage-note]
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
   dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]
   dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
@@ -47,7 +48,9 @@ converted up to its last good data (FLAC: up to the first frame that fails its c
 whole blocks, others to within a few hundred samples). Every gap is reported on stderr (position,
 length, reason) and, with --json, in the done event (damaged, gaps); exit status 3 says the
 file was converted with damage. Formats without checksums (DSF, DFF, WAV) show no damage in the
-middle of the data. --help (-h) prints this text, --version (-V) the version.
+middle of the data. --salvage-note (DSF output) also writes a `salvage` note into the tag of a
+damaged file: gap count, missing samples and the first gap; a tag carried over from a DSF input is kept
+as it is, without the note. --help (-h) prints this text, --version (-V) the version.
 
 Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file failed),
 2 a usage error (the command line is invalid; nothing was converted), 3 converted with
@@ -284,6 +287,7 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
         container: format,
         tags: a.tags.clone(),
         no_overwrite: a.flag("--no-overwrite"),
+        salvage_note: a.flag("--salvage-note"),
     };
     let t = Instant::now();
     let mut tick = |_: u64, _: u64| !cancelled();
@@ -439,6 +443,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let t = Instant::now();
                 let file = FileOutput {
                     no_overwrite: a.flag("--no-overwrite"),
+                    salvage_note: a.flag("--salvage-note"),
                     ..FileOutput::default()
                 };
                 let mut last = 0u64;
