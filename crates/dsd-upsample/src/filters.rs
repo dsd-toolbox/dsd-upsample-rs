@@ -360,4 +360,27 @@ mod resampler_tests {
             assert!((v - 0.25).abs() < 1e-12, "{v}");
         }
     }
+
+    /// The half-step plan (down 80) is the same filter sampled twice as densely: its even
+    /// outputs are bit-identical to the down-160 outputs, and DC passes at unity after the
+    /// delay.
+    #[test]
+    fn half_step_matches_full_step() {
+        let x = input();
+        let mut full = Vec::new();
+        Resampler::new(&RESAMPLE_147, 160).process(&x, &mut full);
+        let mut half = Vec::new();
+        Resampler::new(&RESAMPLE_147, 80).process(&x, &mut half);
+        assert_eq!(half.len(), (x.len() * 147).div_ceil(80));
+        for (j, &f) in full.iter().enumerate() {
+            assert_eq!(half[2 * j].to_bits(), f.to_bits(), "output {j}");
+        }
+        let d = Resampler::delay(&RESAMPLE_147, 80);
+        assert_eq!(d, 364);
+        let mut dc = Vec::new();
+        Resampler::new(&RESAMPLE_147, 80).process(&vec![0.25; 48_000], &mut dc);
+        for &v in &dc[2 * d + 10..dc.len() - 10] {
+            assert!((v - 0.25).abs() < 1e-12, "{v}");
+        }
+    }
 }
