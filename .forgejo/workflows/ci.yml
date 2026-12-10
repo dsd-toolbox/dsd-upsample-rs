@@ -90,8 +90,8 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - name: Miri component for the pinned nightly (the runner image has the toolchain without it)
-        run: rustup component add --toolchain $FUZZ_NIGHTLY miri rust-src
+      # The runner image's nightly can lack the miri component (run 11122): add it, a no-op when present.
+      - run: rustup component add --toolchain "$FUZZ_NIGHTLY" miri rust-src
       - run: cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib
         env:
           MIRIFLAGS: -Zmiri-strict-provenance
