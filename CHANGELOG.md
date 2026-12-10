@@ -49,6 +49,9 @@ All notable changes to this project are listed here. The format follows
 - Salvage mode resynchronises FLAC input after a damaged frame: the next frame that passes its
   header and frame checksums is found, the lost stretch is converted as silence of the same
   length and reported as a `corrupt` gap (`GapReason::Corrupt`, `DSDUP_GAP_CORRUPT`, 2).
+- Salvage mode converts a DSDIFF file whose sizes were never patched (a writer interrupted
+  before it finished leaves the sizes at 0): the audio is taken to run to the end of the file.
+  No gap is reported for it, since the declared length is unknown.
 - C ABI: `dsdup_convert_file_salvage` (salvage mode; fills an array of `dsdup_gap` and returns
   `DSDUP_DAMAGED`, 10, when the output has gaps). It is a new function and a new struct; the
   layouts of `dsdup_settings` and `dsdup_report` do not change.
