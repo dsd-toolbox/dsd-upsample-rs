@@ -175,7 +175,9 @@ pub fn write_dsd_counted(sink: &mut dyn DsdWrite, mult: u32, s: &Sine) -> Result
     let amp = 0.5 * db_to_linear(s.level_db);
     let n = (s.seconds * f64::from(rate)) as u64 / 8 * 8;
     let mut m = if s.level_db <= 0.0 {
-        Gen::Table(Box::new(Modulator::new(table, DEFAULT_INPUT_LIMIT)))
+        Gen::Table(Box::new(
+            Modulator::new(table, DEFAULT_INPUT_LIMIT).for_rate(mult),
+        ))
     } else {
         Gen::Second(SecondOrder {
             x1: 0.0,
