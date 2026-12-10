@@ -325,3 +325,12 @@ search results and not opened). Springer, GitHub, Roon, FFmpeg and Crossref page
 **Left out because no working link was found:** the Reefman and Janssen 2002 tutorial (#4, the
 link in the SoX header is dead), Harpe's 2003 report (same), Lee 1987 (MIT thesis), two papers by
 J. Angus on dither in the SACD format (links 404).
+
+**F10 attempt (10 Dec 2026):** the tutorial (#4) could not be read. The link in the SoX header
+(`emmlabs.com/pdf/papers/DerkSigmaDelta.pdf`) does not resolve, the web archive has no copy of it
+(404), and Harpe's report at `pieterharpe.nl` did not answer. The AES17 text is sold by the AES and the
+preview page returns 403 to curl, so its definitions of idle-channel noise and dynamic range were not read either.
+The validation plan is therefore **unchanged**; the limits in section 4 keep resting on the papers
+that were read. What is still open: a copy of #4 and of AES17-2020, from a library or a
+purchase. Until then the "AES17-style" wording of the DR figure in the
+[DSD measurements](../measurements-dsd.md) stays, as it already says the method is not AES17.
