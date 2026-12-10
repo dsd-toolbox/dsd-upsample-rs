@@ -1,0 +1,327 @@
+[dsd-upsample-rs](../../README.md) › [Documentation](../README.md) › Research › DSD512 and DSD1024 spike
+
+# Research spike: building DSD512 and DSD1024 output
+
+Status: **research note, no code** (issue #100, companion to #71; design note
+[DSD512 and DSD1024 design](../dsd512-1024-design.md) is "the design note" below, its issue is #72).
+Written 2026-12-10.
+
+## Contents
+
+- [How to read this note](#how-to-read-this-note)
+- [Summary](#summary)
+- [1. Implementations to learn from](#1-implementations-to-learn-from)
+- [2. Papers that matter](#2-papers-that-matter)
+- [3. What this means for our design](#3-what-this-means-for-our-design)
+- [4. Pass limits](#4-pass-limits)
+- [5. Sources](#5-sources)
+
+## How to read this note
+
+Every claim carries one of three marks:
+
+- **[src]** read in the tool's own source code in this spike.
+- **[doc]** read in documentation, a standard's abstract, a mailing-list post or a developer's
+  own statement in a forum thread.
+- **[hearsay]** heard of, or from a secondary source or my background knowledge, **not verified here**.
+
+What was *not* done: no paper was read in full. Most AES papers are behind a paywall; for them
+only the publisher's abstract and bibliographic record were read (via a web search, see
+[sources](#5-sources)). Where a "what it gives us" sentence goes beyond the abstract, it is
+background knowledge and is marked [hearsay]. Nothing was measured; no figure here is a new
+measurement. A reference that could not be found was left out (two Angus papers on 1-bit
+dither were found by search, but their links answered 404, so they are not listed).
+
+## Summary
+
+1. **Few open implementations write DSD512 or higher.** The only open modulator found that writes
+   DSD (SoX-DSD) is LGPL, and the only documented high-rate modulator family (HQPlayer) is
+   closed and known only from the developer's forum statements. We have nothing to copy and
+   little to compare with; the validation by dsd-measure is the reference.
+2. **The theory is on our side.** Order 6 gains 3·(2L+1) = 39 dB of in-band noise per doubling of
+   the rate (textbook rule); our own measured step DSD128 to DSD256 is 38.7 dB. So the
+   modulator alone should reach about 235 dB at DSD512 and about 274 dB at DSD1024
+   (extrapolation, not measured).
+3. **That makes the in-band pass limits too weak to mean much.** The 32-bit WAV source already
+   limits SINAD to 191.8 dB, which DSD256 reaches. "Not lower than DSD256" is therefore
+   met by any working modulator and says nothing about the new rates unless the source and
+   decoder go beyond 32 bits ([section 4](#4-pass-limits)).
+4. **The risks are not in-band but in time scales and out-of-band noise:** the "64 clipped
+   samples" reset rule shrinks from 5.7 µs to 1.4 µs; the linear NTF prediction used for the
+   out-of-band limit is known to be approximate for 1-bit; idle tones and limit cycles at the new rates have
+   not been looked at.
+5. **Ten follow-ups are proposed** ([section 3.5](#35-proposed-follow-ups)); none is filed yet.
+
+## 1. Implementations to learn from
+
+### 1.1 Table
+
+| Tool | Highest DSD rate it reaches | How | Licence | Reusable as an idea | What it gets wrong or leaves open | Mark |
+|---|---|---|---|---|---|---|
+| **HQPlayer** (Signalyst, J. Laako) | DSD1024 stated by the developer; modulators named for DSD512+ and DSD1024 | Own modulators (names in the developer's posts: ASDM5, ASDM7, EC variants, "512+fs" variants, AHM7EC8B); order only implied (5th and 7th) | Proprietary, no source | Per-rate NTF families; a "512+fs" family that gives up bandwidth for headroom (see below); the observation that the result depends on the DAC chip | Unknown: no source, no measurements published by the author in what was read. User reports of audible differences between modulators are anecdotal | [doc] developer statements in one Roon thread; modulator internals unknown |
+| **SoX-DSD** (M. Rullgård's fork of SoX) | Not read from the source; the design allows any output rate SoX can resample to | `sdm` effect: filter-per-rate tables, optional trellis search (in the source header: references Reefman and Janssen 2002, Harpe 2003, the Delta-Sigma Toolbox) | LGPL 2.1 or later in `sdm.c` (header read); the fork as a whole GPL | The reference list above; the idea of a path search over the last N decisions | In our own black-box runs `sdm-8` at DSD256 and `clans-8` at DSD64 and DSD256 lost stability on a 60 s 0 dB SACD tone ([DSD measurements](../measurements-dsd.md)); the author's mailing-list post blames noise in the DSD128 input and advises a low-pass | [src] file header only, [doc] mailing list, our own black-box measurement |
+| **FFmpeg** | None: DSD is decode only | Decoders `dsd_lsbf`, `dsd_msbf` (and planar) to float planar; DSF and DSDIFF demuxers | LGPL 2.1+/GPL | Nothing for modulation; the demuxer shows how container fields are read | No DSD encoder or DSF muxer found; absence only shown by listing and one search, not by exhaustive search | [src] doxygen of `dsddec.c`, `dsfdec.c`; absence [hearsay] |
+| **Delta-Sigma Toolbox / python-deltasigma** | Any (a design tool, not an encoder) | NTF synthesis, CRFB/CIFB realisation, state scaling, simulation | BSD-2-Clause (python-deltasigma); Toolbox on MATLAB File Exchange | Already used by `tools/gen_tables.py` ([PROVENANCE](../../PROVENANCE.md)) | Designs assume the linear quantiser model; nothing about DSD file output | [doc] repository and PROVENANCE |
+| **dsd-measure**, Archimago's "perfect DAC" method | Measurement, any rate the decoder accepts | Software decode through a high-order filter then PCM analysis | MIT OR Apache-2.0 (dsd-measure); method only (Archimago) | The measurement set of #71 | Rate limits at 512 and 1024 not yet known; companion item dsd-measure-work#49 | [doc] |
+| Closed players and editors that convert to DSD (Audirvana, Roon, JRiver, Pyramix, Korg AudioGate, Weiss Saracon, foobar2000 plugins, dsd2dxd, DAC firmware that re-modulates) | Not established | Not established | Mostly proprietary or decode only | None used | Roon and Audirvana appear in this repository only as *players* in the forum threads of the design note; the others were **not examined** | [hearsay] |
+
+### 1.2 Notes on the two modulators that matter
+
+**HQPlayer.** The only documentation found of the rate-specific design is one developer reply in a
+Roon thread ([5.11 EC modulators and AHM](https://community.roonlabs.com/t/further-information-on-5-11-ec-modulators-and-ahm/292696)).
+It says [doc, developer]: the "512+fs" variants use a different noise-shaping curve that gives
+more headroom in the 100 kHz band at the cost of music bandwidth (as relayed, from 200 kHz at DSD512
+to 100 kHz); ASDM7EC-fast "works fine also at DSD512"; for DSD1024 the developer recommends
+AHM7EC8B; modulators "can sound different on different DAC chips". The user-facing
+bandwidth in that statement is the *band where noise is kept low*, which is what our "wide" tables
+did at DSD64 to 256 and the default tables no longer do ([modulator design](../modulator-design.md#the-earlier-tables)).
+The manual that a search returned (version 3.14, Sonore mirror) could not be read as text
+and is not cited. **What we do not know:** order, NTF, or stability limit of any HQPlayer modulator.
+
+**SoX-DSD.** Its header lists the same three references we use (Reefman and Janssen, Harpe,
+Schreier). `PROVENANCE.md` says SoX source was not consulted for the library's design; this
+spike opened only the licence and reference header of `sdm.c` (the first 60 lines) to
+get licence and references, and read no code. Its behaviour at DSD512 and above is unknown;
+a black-box run at 22.5792 MHz is a cheap follow-up ([3.5](#35-proposed-follow-ups)).
+
+### 1.3 What the survey does not support
+
+- No source found writes DSD1024 at a verified quality with published numbers other than HQPlayer's
+  own claims. Anything we say about "industry practice" at DSD1024 is therefore [hearsay].
+- DSD512/1024 DAC support is user-reported ([design note](../dsd512-1024-design.md#players-and-dacs)).
+
+## 2. Papers that matter
+
+Ranked by how much each changes what we do. "Seen" says what was read in this spike:
+**abstract**, **record only** (title, authors, year, venue confirmed with Crossref or the
+publisher, nothing else), **book/known** (cited from the textbooks listed in `PROVENANCE.md`,
+not opened). Links are in the [sources list](#5-sources). AES sites answered 403 to
+automated fetches, so those records were confirmed by search results only.
+
+| # | Paper | Authors, year | Seen | What it gives us |
+|--:|---|---|---|---|
+| 1 | *An empirical study of high-order single-bit delta-sigma modulators*, IEEE TCAS-II 40(8) | R. Schreier, 1993 | record only | Basis of our NTF design: optimised zeros and the rule that an out-of-band gain H_inf below about 1.5 keeps a 1-bit loop stable in practice (the Lee criterion is a rule of thumb, not a proof). Our default H_inf 1.36 is inside it; see 3.1. |
+| 2 | *Understanding Delta-Sigma Data Converters*, Wiley/IEEE | R. Schreier, G. Temes, 2005; 2nd ed. with S. Pavan, 2017 | book/known | CRFB/CIFB structures, state scaling, high-order stability, the in-band noise law (3(2L+1) dB per octave of oversampling). The chapter on high-order modulators is the authority for 2.2 below. |
+| 3 | *Super-audio CD: an introduction*, IEEE Signal Processing Magazine 20(4) | E. Janssen, D. Reefman, 2003 | record only | Format overview by the Philips side; its closing section is on high-quality DSD generation. Check what the format assumes about the filters before we rely on it for DSD512. |
+| 4 | *Signal processing for Direct Stream Digital: a tutorial for digital sigma delta modulation and 1-bit digital audio processing* (Philips white paper, also referenced by SoX-DSD) | D. Reefman, E. Janssen, 2002 | not opened; link in SoX header is dead | The standard tutorial on DSD modulators and 1-bit processing. Worth finding a copy; not found online. |
+| 5 | *Why 1-bit sigma-delta conversion is unsuitable for high-quality applications*, AES 110th Convention, preprint 5395 | S. Lipshitz, J. Vanderkooy, 2001 | abstract | Argues that a properly dithered single-stage 1-bit modulator is in constant overload and cannot be perfect. This is the strongest argument against our whole approach; our answer is the measurement (3.1). |
+| 6 | *Why Direct Stream Digital is the best choice as a digital audio format*, AES 110th, preprint 5396 | P. Nuijten (as listed), D. Reefman, 2001 | abstract | The reply from the Philips side: 1-bit streams can be dithered so no artefacts appear from 0 to 100 kHz. Says dither is workable; we do not rely on 1-bit dither at all (3.1). |
+| 7 | *Description of limit cycles in sigma-delta modulators*, IEEE TCAS-I 52(6) | D. Reefman, J. Reiss, E. Janssen, 2005 | record only | Limit cycles and idle tones in the loop. Our order 5 settles to a fixed pattern on silence ([DSD measurements](../measurements-dsd.md)); this is the paper to read before judging whether the new rates need the same check. |
+| 8 | *Trellis noise-shaping converters and 1-bit digital audio*, AES 112th, preprint 5615 | H. Kato, 2002 | abstract | Trellis (Viterbi) search over the 1-bit decisions improves stability, SNR and tonal behaviour. Reference for the look-ahead idea (3.3). |
+| 9 | *Efficient trellis-type sigma delta modulator*, AES 114th, preprint 5845 | P. Harpe, D. Reefman, E. Janssen, 2003 | abstract (via search) | A trellis at about a quarter of the earlier CPU cost. Matters because cost is our limiting factor at DSD1024. |
+| 10 | *Look-ahead based sigma-delta modulation* (book), Springer | E. Janssen, A. van Roermund, 2011 | record only | Collects look-ahead, trellis and "efficient trellis" methods with their costs. |
+| 11 | *Enhanced sigma delta structures for Super Audio CD applications*, AES 112th, preprint 5616 | D. Reefman, E. Janssen, 2002 | record only (search) | Philips' own improvements of loop structures for DSD. Not read; candidate for a closer look. |
+| 12 | *The structure of quantization noise from sigma-delta modulation*, IEEE Trans. Commun. 29(9) | J. Candy, G. Benjamin, 1981 | record only | The classic on why the quantiser error is not white at low order, hence why the linear noise model fails for simple loops. |
+| 13 | *An analysis of nonlinear behavior in delta-sigma modulators*, IEEE Trans. Circuits Syst. 34(6) | B. Ardalan, J. Paulos, 1987 | record only | The effective quantiser gain of a 1-bit quantiser depends on the input; so the NTF-times-white-noise prediction is approximate (4.3). |
+| 14 | *Effective dithering of sigma-delta modulators*, ISCAS 1992 | S. Norsworthy, 1992 | record only | Dither in the loop to break limit cycles; the 1-bit version is what Lipshitz and Vanderkooy discuss. |
+| 15 | *Stability tests for single-bit sigma-delta modulators with second-order FIR noise transfer*, ISCAS 1992 | R. Schreier, Y. Yang, 1992 | record only | Source of the empirical stability tests behind the 1.5 rule; compare with our 60 s acceptance gate. |
+| 16 | *On the stability of interpolative sigma delta modulators*, ISCAS 1991 | S. Hein, A. Zakhor, 1991 | record only | A stability analysis for loops with a 1-bit quantiser. Background. |
+| 17 | *Improved stability and performance from sigma-delta modulators using 1-bit vector quantization*, ISCAS 1993 | J. Risbo, 1993 | record only | An early look-ahead idea; read for the stability argument. |
+| 18 | *On half-band, third-band, and Nth-band FIR filters and their design*, IEEE TASSP 30(5) | F. Mintzer, 1982 | record only | Half-band theory behind our interpolation stages; confirms equal pass and stop-band ripple, so a stage's ripple is set once. |
+| 19 | *Optimum FIR digital filter implementations for decimation, interpolation, and narrow-band filtering*, IEEE TASSP 23(5) | R. Crochiere, L. Rabiner, 1975 | record only | Multistage interpolation design: the path to 352.8 kHz and then ×2 stages. |
+| 20 | *Interpolation and decimation of digital signals: a tutorial review*, Proc. IEEE 69(3) | R. Crochiere, L. Rabiner, 1981 | record only | Polyphase forms; what a ×2 stage costs per output sample. |
+
+Further references already in [PROVENANCE](../../PROVENANCE.md): Lee 1987 (MIT thesis, cited by the
+textbook; not opened here), Candy 1985, Kenney and Carley 1993 (CLANS). Standards: AES17
+(measurement of digital audio equipment; the current edition is AES17-2020, which replaced AES17-2015)
+for idle-channel noise and dynamic range definitions; only the publisher's preview page was found.
+
+### 2.1 Where a paper contradicts what the design note assumes
+
+None contradicts it outright. Two come close:
+
+- **Lipshitz and Vanderkooy (#5)** say a 1-bit loop that is properly dithered is permanently
+  overloaded and cannot reach the quality of a multi-bit system. Our design is **not dithered at
+  1 bit** (the optional TPDF dither is ±1 LSB at 24 bits, on the PCM before the modulator,
+  [design](../design.md)), so it is not the case they argue about. It
+  sits on the side of the argument that says an un-dithered high-order loop with a reduced
+  input range is acceptable for audio, and that is something our measurements, not the papers, have to
+  show.
+- **Schreier (#1)** gives H_inf of about 1.5 as the empirical stability line. Our 1.36 is more
+  conservative, so it agrees; the note's claim that "the stable input range carries over" is correctly
+  listed as **cannot be assumed**.
+
+### 2.2 Order and the in-band law (the extrapolation behind this note)
+
+Textbook rule (Schreier and Temes, #2): with order L and the noise-transfer zeros optimised over
+the band, in-band quantisation noise falls by 3(2L+1) dB for each doubling of the oversampling
+ratio. For L = 6 that is 39 dB. Our measurement DSD128 to DSD256 at order 6 was 38.7 dB
+(157.1 to 195.8 dB SINAD at −3 dB SACD, [modulator design](../modulator-design.md#result)). Extrapolating the same
+step gives about 235 dB at DSD512 and 274 dB at DSD1024. This is an extrapolation, not a
+measurement. Two limits apply: the quantiser model is approximate for 1 bit (#13), and the loop's
+f64 arithmetic carries a rounding floor that this note did not estimate.
+
+## 3. What this means for our design
+
+### 3.1 Assumptions confirmed
+
+- **Order 6, NTF zeros over 0 to 20 kHz, H_inf 1.36.** Inside the empirical stability rule
+  (#1); gains 39 dB per rate step by theory (#2), as measured at the last step.
+- **Audio-band-only zeros.** At 22.58 and 45.16 MHz the oversampling is so large that in-band
+  noise needs no help; the choice is not contradicted by anything read.
+- **One modulator rule for all rates and no 1-bit dither.** Consistent with the Philips side
+  (#6) and not the case Lipshitz and Vanderkooy argue (#5). Our evidence has to be the
+  measurement.
+- **Same half-band coefficients at the new stages.** Half-band ripple is fixed by length (#18)
+  and the pass band, 80 kHz, is a smaller and smaller fraction of the stage's rate. The
+  maths is textbook; the exact numbers are in the design note and were not rechecked here.
+- **Decimate to 352.8 kHz and re-interpolate; no DSD-to-DSD path.** Nothing read argues for a direct path.
+
+### 3.2 Assumptions at risk
+
+1. **The reset after 64 clipped samples is sample-count based.** 64 samples are 5.7 µs at DSD256, 2.8 µs at DSD512 and 1.4 µs at DSD1024. At a higher rate a
+   shorter burst triggers a reset, and the loop's absolute time constants also shrink. Whether the stable range holds is
+   measured per rate in the note, but *this particular rule* was not listed as rate dependent.
+   Evidence needed: the stability study with the reset count set in time, not samples.
+2. **The out-of-band prediction "within 3 dB of `design.py`"** uses a linear NTF model, and the
+   effective quantiser gain of a 1-bit quantiser depends on the input level (#13). The 3 dB
+   limit has not been shown to hold even at DSD64 to 256, where the data exist. Check there first.
+3. **Idle tones.** Order 5 locks into a fixed pattern on silence at the existing rates (measured).
+   Limit cycles are the subject of #7; at DSD512 and DSD1024 the same family of patterns
+   may appear at other frequencies, and the idle-tone limit in the note references the DSD256 floor
+   (−213 dBFS idle noise at DSD256, measured), which the decoder may not resolve (4.4).
+4. **Reference decoder precision.** The note says the 24-bit grid of the reference decoder, not the modulator, may set
+   the figure at 200 dB. Then it also sets the figure at 235 and 274 dB.
+5. **Speed.** Cost is extrapolated as O(rate); the real cost depends on whether the serial
+   6th-order recursion keeps its cache and register behaviour at twice the block size. Not measured.
+6. **Out-of-band noise at the DAC.** Our NTF's out-of-band gain is fixed (H_inf 1.36), so the total
+   noise power is roughly fixed and falls in density as the rate rises; but what a DAC's analogue
+   filter does with the shaped noise above 100 kHz is not in any paper read here. HQPlayer's developer
+   treats this band as a design variable (1.2).
+
+### 3.3 Ideas worth trying
+
+1. **Spend the surplus in-band margin.** With 235 dB and above, there is far more in-band suppression than any source
+   or decoder can carry. A lower H_inf (more stable, lower hot-input overload counts, perhaps a higher input limit) or zeros
+   spread to 50 to 100 kHz (like the earlier "wide" tables) could buy lower ultrasonic noise or more headroom for the
+   cost of a few tens of dB that cannot be measured anyway. The developer's "512+fs" family is the same trade ([doc]).
+2. **Per-rate input limit.** Same reasoning: look at limits between 0.51 and 0.6 at the new rates with a lower H_inf.
+3. **Trellis / look-ahead (#8, #9, #10).** Cost is exponential in depth, so probably not for DSD1024;
+   it may be worth a trial at DSD512 only to see if tonal behaviour or hot-input stability improves, not in-band noise.
+4. **Black-box SoX-DSD at DSD512** to learn how far an existing open modulator gets, using our own meter.
+5. **Float64 test sources and a wider-precision decoder** so the in-band lines mean something (4.1).
+6. **SIMD across channels, not across time.** The recursion is serial per channel, so bit-identical
+   vector code has to put one channel (or one stream) per lane with the summation order fixed. This is from
+   general knowledge [hearsay], not from any paper read here.
+
+### 3.4 Where the plan stands
+
+Steps 1 to 4 of #71 are merged or in review, step 5 (performance) and step 6 (validation) are ahead.
+Nothing in this note changes the order; ideas 3.3.5 and the checks of 3.2.1 and 3.2.2 belong *before* step 6.
+
+### 3.5 Proposed follow-ups
+
+Size: S under a day, M a few days, L more. Model label: the model that should take it
+(`model: sonnet` is the default; none needs a larger one). **None is filed yet**: the Developer's
+forge tool has no "create issue" command, so they are listed here for filing.
+
+| # | Follow-up (one line) | Size | Model |
+|--:|---|:-:|---|
+| F1 | Make the 64-sample clipped-state reset a time rule (or measure it per rate) and rerun the stability study at DSD512 and DSD1024. | M | sonnet |
+| F2 | Check the out-of-band prediction of `design.py` against measurement at DSD64, 128 and 256 before using it as a pass limit at 512 and 1024. | S | sonnet |
+| F3 | Add 64-bit float synthetic sources and a decoder precision check to the measurement set, so the in-band lines are not source-limited (companion in dsd-measure-work#49). | M | sonnet |
+| F4 | Idle-tone survey (silence, DC offsets, ±1 LSB) at the new rates for orders 5 to 8, using #7 for the expected tone positions. | M | sonnet |
+| F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. | M | sonnet |
+| F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. | M | sonnet |
+| F7 | Black-box run of SoX-DSD `sdm` at 22.5792 MHz and 45.1584 MHz through the same meter (no source read). | S | sonnet |
+| F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. | L | sonnet |
+| F9 | Estimate the f64 rounding floor of the modulator state at the new rates, and decide if a compensated sum is needed. | S | sonnet |
+| F10 | Find and read the Reefman and Janssen tutorial (#4) and the AES17 definitions of idle-channel noise and dynamic range; amend the validation plan. | S | sonnet |
+
+On filing: the follow-ups are to be linked from #71 once filed.
+
+## 4. Pass limits
+
+The limits of the design note ([validation plan](../dsd512-1024-design.md#validation-plan)) checked against the
+literature and against what the stream can physically reach. Defaults are chosen here; each is
+one that can be undone.
+
+### 4.1 In-band SINAD, THD+N, noise floor ("not lower than DSD256")
+
+- **Consistent in theory:** the law of 2.2 predicts higher figures at every step.
+- **Weak in practice:** the measured SINAD of DSD256 order 6 is 191.0 dB at 0 dB SACD, **within 0.8 dB of the 191.8 dB
+  that the 32-bit integer WAV source allows** ([DSD measurements](../measurements-dsd.md)). Any modulator at the new rates that is
+  as good as the old one meets the limit; a modulator 40 dB worse than predicted
+  would also meet it as long as it stays above 192 dB. The limit then cannot find a modulator problem.
+- **Proposal (default):** keep the limit as pass/fail, **and** add a lower-bounded one that the
+  tool can only fail on a real defect: use 64-bit float or synthetic DSD sources, require at least
+  the DSD256 figure, and report the figure against the predicted 235 and 274 dB as
+  information, not as a limit, until the measurement floor of the decoder (3.2.4) is known (F3, F9).
+
+### 4.2 Idle tones
+
+"No tone above the DSD256 noise floor plus 6 dB." Literature (#7, #14) says tones are expected for
+low-order loops and some orders on silence; the existing data show order 5 doing it. At the new rates
+the floors drop, so the limit becomes *stricter* and may be below the decoder's own floor.
+**Proposal:** limit = higher of (DSD256 floor + 6 dB, decoder floor + 6 dB); report both and the decoder floor. Keep all DC offsets in the idle set (they are the usual trigger of limit cycles, #7).
+
+### 4.3 Out-of-band noise "within 3 dB of the NTF prediction"
+
+The linear model is approximate for 1 bit (#13). **Proposal:** first compare prediction to measurement at DSD64 to 256 (F2). If it holds to 3 dB there,
+keep it. If not, define the limit as the DSD256 error pattern applied to the new rates
+(same offset within 3 dB), not as the absolute prediction. Extend the bands: the note lists 22 to 96 and 100 to 192 kHz, but at DSD1024 the shaped noise
+rises into the MHz range; add one band 192 kHz to 1 MHz, and a total noise power, so a loop that
+puts its noise elsewhere cannot hide there. (Total power is the only quantity a DAC with a fixed analogue filter really sees.)
+
+### 4.4 Overload and recovery
+
+"0 clipped states and 0 resets on the legal set; recovery in at most the DSD256 time in ms." The reset rule is count based (3.2.1), so
+the *same* signal can pass at DSD256 and trip a reset at DSD1024 only because the count is a shorter time. Proposal: report reset counts in time-equivalent and sample units. Keep the limit.
+
+### 4.5 Determinism and real material
+
+No literature applies. Unchanged. One addition: at DSD1024 a long album file is more than 40 GB
+(677 MB per stereo minute) so the corpus run needs a disk budget stated in the report.
+
+### 4.6 What a 1-bit stream can physically reach
+
+- **In the stream:** nothing stops a 1-bit stream at these rates from carrying more than 24 bits of in-band
+  resolution; the law gives about 235 dB (DSD512) and 274 dB (DSD1024) in theory. Both are above any
+  PCM format in use (32-bit integer: about 192 dB) and above what the double-precision loop's rounding floor
+  allows to be *proved*. This was not estimated here (F9).
+- **At the DAC:** the stream is converted by analogue circuits whose own noise, clock jitter and
+  filter set the real figure, orders of magnitude above these numbers. The measurement is of the *file*, not of what comes out of a DAC; the README
+  must say so ("measured through a reference decoder").
+
+## 5. Sources
+
+Links were checked on 2026-12-10 with `curl -L`: result "ok" means an HTTP 2xx/3xx answer at the
+end of the redirects. DOIs redirect to the publisher; **AES e-library pages answer 403 to
+automated fetches** (they are public pages in a browser; their records were confirmed through
+search results and not opened). Springer, GitHub, Roon, FFmpeg and Crossref pages answered 200.
+
+**Implementations**
+
+- [Roon thread, "Further information on 5.11 [EC Modulators and AHM]"](https://community.roonlabs.com/t/further-information-on-5-11-ec-modulators-and-ahm/292696): ok, developer statements quoted in 1.2.
+- [SoX fork with DSD support (M. Rullgård)](https://github.com/mansr/sox): ok. Its [`src/sdm.c`](https://raw.githubusercontent.com/mansr/sox/master/src/sdm.c): ok (header only read).
+- [Mailing-list patch series for the SoX DSD work](https://public-inbox.org/sox-devel/1442412990-20764-5-git-send-email-mans@mansr.com/): answered 300 (redirect list, ok).
+- [FFmpeg doxygen, `dsddec.c`](https://ffmpeg.org/doxygen/8.0/dsddec_8c_source.html) and [`dsfdec.c`](https://ffmpeg.org/doxygen/4.2/dsfdec_8c_source.html): ok.
+- [python-deltasigma](https://github.com/ggventurini/python-deltasigma): ok (BSD-2-Clause).
+- [dsd-measure](https://github.com/dsd-toolbox/dsd-measure): ok. [Archimago, 2021-10 article](https://archimago.blogspot.com/2021/10/measurements-look-at-dsd-and-using-sox.html): ok.
+
+**Papers and books** (DOIs checked against Crossref for title, authors and year)
+
+- #1 [Schreier 1993, 10.1109/82.242348](https://doi.org/10.1109/82.242348)
+- #2 [Schreier and Temes 2005, 10.1109/9780470546772](https://doi.org/10.1109/9780470546772); 2nd edition [Schreier, Pavan, Temes 2017, 10.1002/9781119258308](https://doi.org/10.1002/9781119258308) (Crossref only; the DOI answered 403 to curl)
+- #3 [Janssen and Reefman 2003, 10.1109/MSP.2003.1226728](https://doi.org/10.1109/MSP.2003.1226728)
+- #5 [Lipshitz and Vanderkooy 2001, AES e-lib 9903](https://www.aes.org/e-lib/browse.cfm?elib=9903) (403 to curl)
+- #6 [Nuijten and Reefman 2001, AES e-lib 9902](https://aes2.org/publications/elibrary-page/?id=9902) (403 to curl)
+- #7 [Reefman, Reiss, Janssen 2005, 10.1109/TCSI.2005.849134](https://doi.org/10.1109/TCSI.2005.849134)
+- #8 [Kato 2002, AES e-lib 11386](https://aes2.org/publications/elibrary-page/?id=11386) (403 to curl)
+- #9 [Harpe, Reefman, Janssen 2003, AES e-lib 12575](https://aes.org/publications/elibrary-page/?id=12575) (403 to curl)
+- #10 [Janssen and van Roermund 2011, 10.1007/978-94-007-1387-1](https://link.springer.com/book/10.1007/978-94-007-1387-1)
+- #11 [Reefman and Janssen 2002, AES e-lib 11395](https://aes.org/publications/elibrary-page/?id=11395) (403 to curl)
+- #12 [Candy and Benjamin 1981, 10.1109/TCOM.1981.1095151](https://doi.org/10.1109/TCOM.1981.1095151)
+- #13 [Ardalan and Paulos 1987, 10.1109/TCS.1987.1086187](https://doi.org/10.1109/TCS.1987.1086187)
+- #14 [Norsworthy 1992, 10.1109/ISCAS.1992.230265](https://doi.org/10.1109/ISCAS.1992.230265)
+- #15 [Schreier and Yang 1992, 10.1109/ISCAS.1992.230262](https://doi.org/10.1109/ISCAS.1992.230262)
+- #16 [Hein and Zakhor 1991, 10.1109/ISCAS.1991.176693](https://doi.org/10.1109/ISCAS.1991.176693)
+- #17 [Risbo 1993, 10.1109/ISCAS.1993.393985](https://doi.org/10.1109/ISCAS.1993.393985)
+- #18 [Mintzer 1982, 10.1109/TASSP.1982.1163950](https://doi.org/10.1109/TASSP.1982.1163950)
+- #19 [Crochiere and Rabiner 1975, 10.1109/TASSP.1975.1162719](https://doi.org/10.1109/TASSP.1975.1162719)
+- #20 [Crochiere and Rabiner 1981, 10.1109/PROC.1981.11969](https://doi.org/10.1109/PROC.1981.11969)
+- [AES17 preview page](https://aes.org/publications/standards/preview.cfm?ID=21) (403 to curl)
+
+**Left out because no working link was found:** the Reefman and Janssen 2002 tutorial (#4, the
+link in the SoX header is dead), Harpe's 2003 report (same), Lee 1987 (MIT thesis), two papers by
+J. Angus on dither in the SACD format (links 404).
