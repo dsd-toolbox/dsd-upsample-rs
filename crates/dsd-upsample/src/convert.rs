@@ -41,10 +41,9 @@ const RESAMPLE_DOWN: u32 = 160;
 /// What to produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
-    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128 or 256. 512 and 1024 are
-    /// recognised but refused until their interpolation and modulator tables exist.
+    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128, 256, 512 or 1024.
     Dsd {
-        /// 64, 128 or 256.
+        /// 64, 128, 256, 512 or 1024.
         mult: u32,
     },
     /// 24-bit PCM at the given rate (DSD64 input only).
@@ -138,15 +137,17 @@ pub fn default_order(_output: Output) -> usize {
 }
 
 /// The modulator orders accepted for a noise-shaping band and a DSD output rate (`mult`:
-/// 64, 128 or 256); empty for any other rate. A combination is accepted only if, at the
+/// 64, 128, 256, 512 or 1024); empty for any other rate. A combination is accepted only if, at the
 /// default input limit, it clipped no modulator state and never reset on any legal signal
 /// of the 60 s stability study (docs/modulator-design.md); `tests/stability.rs` runs the
 /// same signals on every accepted combination. Anything else is refused with
 /// [`Error::InvalidArgument`]. Order 8 at DSD128 is not accepted: it clips its states on a
-/// full-scale square at a quarter of the sample rate from 384 kHz PCM.
+/// full-scale square at a quarter of the sample rate from 384 kHz PCM. DSD512 and DSD1024
+/// are accepted on the `tests/stability.rs` run; their 60 s study is part of the validation
+/// that precedes a release (docs/dsd512-1024-design.md).
 pub fn accepted_orders(band: Band, mult: u32) -> &'static [usize] {
     match (band, mult) {
-        (Band::Audio, 64 | 256) => &[5, 6, 7, 8],
+        (Band::Audio, 64 | 256 | 512 | 1024) => &[5, 6, 7, 8],
         (Band::Audio, 128) => &[5, 6, 7],
         _ => &[],
     }
@@ -775,14 +776,7 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     };
     if !matches!(mult, 64 | 128 | 256 | 512 | 1024) {
         return Err(Error::InvalidArgument(format!(
-            "DSD output rate DSD{mult}: 64 (from PCM), 128 or 256 are supported"
-        )));
-    }
-    if mult > 256 {
-        // The rate is plumbed through the options, the C interface and the writers, but the
-        // interpolation stages and modulator tables arrive in later steps (docs/dsd512-1024-design.md).
-        return Err(Error::InvalidArgument(format!(
-            "DSD{mult} output is not available yet (see docs/dsd512-1024-design.md)"
+            "DSD output rate DSD{mult}: 64 (from PCM), 128, 256, 512 or 1024 are supported"
         )));
     }
     let accepted = accepted_orders(opts.band, mult);
@@ -1686,9 +1680,12 @@ mod gate {
 
     #[test]
     fn validate_accepts_exactly_the_accepted_orders() {
-        for mult in [32, 64, 128, 256, 512] {
+        for mult in [32, 64, 128, 256, 512, 1024, 2048] {
             let accepted = accepted_orders(Band::Audio, mult);
-            assert_eq!(accepted.is_empty(), !matches!(mult, 64 | 128 | 256));
+            assert_eq!(
+                accepted.is_empty(),
+                !matches!(mult, 64 | 128 | 256 | 512 | 1024)
+            );
             for order in 0..=12 {
                 let mut o = Options::new(Output::Dsd { mult });
                 o.order = order;
@@ -1788,14 +1785,6 @@ mod alignment {
     //! DSD256).
     use super::*;
     use crate::testsignal::sin_turns;
-
-    #[test]
-    fn dsd512_and_1024_are_recognised_but_refused() {
-        for mult in [512, 1024] {
-            let e = Options::new(Output::Dsd { mult }).validate().unwrap_err();
-            assert!(e.to_string().contains("not available yet"), "{e}");
-        }
-    }
 
     fn max_error(rate: u32, mult: u32) -> f64 {
         let mut o = Options::new(Output::Dsd { mult });

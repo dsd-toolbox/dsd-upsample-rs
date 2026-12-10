@@ -204,7 +204,9 @@ One pull request per step, each with tests, after this note merges:
 1. Rate plumbing and file writers (rates 512 and 1024 in the API, CLI parsing, C ABI enums,
    DSF and DFF headers, over-4 GiB tests, unsupported-combination errors).
 2. Interpolation: the two new half-band stages and their tables; golden hashes added.
-3. Modulator: tables per rate and order, acceptance gate extended, golden hashes.
+3. Modulator: tables per rate and order, acceptance gate extended, golden hashes (done: tables use
+   H_inf 1.38/1.36/1.36/1.35 for orders 5 to 8 as at DSD256; state scaling measured at 20 s per
+   signal, to be repeated at 60 s before release).
 4. CLI, README and docs (the README names the rates with measured figures only after step 6).
 5. Performance work (only what keeps output bit-identical).
 6. Validation: the dsd-measure runs, the report in `docs/quality/`, the README figures.
