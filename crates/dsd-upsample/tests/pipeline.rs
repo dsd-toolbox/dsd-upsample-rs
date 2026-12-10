@@ -764,6 +764,7 @@ fn file_output_container_and_tags() {
         container: Some(Container::Dsf),
         tags: tags.clone(),
         no_overwrite: false,
+        salvage_note: false,
     };
     let o = Options::new(Output::Dsd { mult: 128 });
     convert_file_to(&inp, &out, &o, &file, None).unwrap();
@@ -778,6 +779,7 @@ fn file_output_container_and_tags() {
             container: Some(c),
             tags: tags.clone(),
             no_overwrite: false,
+            salvage_note: false,
         };
         assert!(convert_file_to(&inp, &out, &o, &f, None).is_err());
     }
