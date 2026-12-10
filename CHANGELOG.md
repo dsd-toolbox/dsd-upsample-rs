@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Added
+- Release archives for Linux aarch64 (glibc 2.34 or later): CLI and C library, built and tested
+  natively (full suite, golden hashes) on an ARM runner, with `.sha256` and provenance attestation.
+
 ### Fixed
 - DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel
   3.1 WAV (FL, FR, C, LFE) is now written as DSF channel type 5 (3.1), not type 4 (quad).
