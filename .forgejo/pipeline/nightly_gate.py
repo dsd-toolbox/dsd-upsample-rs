@@ -20,7 +20,7 @@ DONE = ("success", "failure", "cancelled", "skipped")
 ARM_WORKFLOW = "nightly-arm.yml"
 ARM_TITLE = "Nightly ARM run red"
 ARM_PRODUCTS = ("sacdfs", "dsd-upsample-rs", "dsd2pcm-rs", "dsd-measure")
-ARM_WATCH_CRON = "17 6 * * *"   # after the ARM runs (02:17, 02:47, 03:37, 03:37 UTC) and judy's one slot per label; waits up to ARM_WAIT for a run still going
+ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, 30 min apart (more than the 25 min job timeout): one watch holds a pipeline-small seat at a time; after the ARM runs (02:17, 02:47, 03:37, 03:37 UTC) and judy's one slot per label; waits up to ARM_WAIT for a run still going
 ARM_AGE = 20 * 3600            # a run older than this is not last night's: the ARM run did not happen
 
 
@@ -30,6 +30,12 @@ NIGHTLY_HOUR = {"sacdfs": 0, "pysacd": 2, "dsd2pcm-rs": 4, "dsd-upsample-rs": 5,
 def nightly_cron(name):
     """Staggered start (UTC) so the lab hosts are not all busy at once; unknown products 03:07. Pure."""
     return "7 %d * * *" % NIGHTLY_HOUR.get(name, 3)
+
+
+def arm_watch_cron(name):
+    """Own start time per ARM product, 30 minutes apart, so the watches never hold the short-job seats together. Pure."""
+    h, m = ARM_WATCH_START.get(name, (8, 17))
+    return "%d %d * * *" % (m, h)
 
 
 def pick_run(runs, before, workflow=WORKFLOW, branch=None):

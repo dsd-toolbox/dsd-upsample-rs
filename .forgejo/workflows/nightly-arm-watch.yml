@@ -3,7 +3,7 @@ name: nightly-arm-watch
 # or did not happen, and closes that issue when a later run is green. Not a pull request status. Starts after the ARM runs and judy's one slot per label.
 on:
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '47 6 * * *'
   workflow_dispatch:
 jobs:
   nightly-arm-watch:
