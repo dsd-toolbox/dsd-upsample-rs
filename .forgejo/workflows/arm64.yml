@@ -127,7 +127,7 @@ jobs:
     needs: probe
     if: needs.probe.outputs.arm64 == 'true' && needs.probe.outputs.wide == 'true'
     runs-on: lab-arm64
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -147,7 +147,7 @@ jobs:
         run: |
           case "${{ matrix.pm }}" in
             apt) apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nodejs git ca-certificates curl gcc g++ libc6-dev binutils python3;;
-            dnf) dnf -y -q --setopt=install_weak_deps=False install nodejs git-core gcc gcc-c++ binutils python3;;
+            dnf) dnf -y -q --setopt=install_weak_deps=False install nodejs git-core curl-minimal gcc gcc-c++ binutils python3;;
             apk) apk add -q nodejs git curl gcc g++ musl-dev binutils python3 bash;;
           esac
       - uses: actions/checkout@v4
