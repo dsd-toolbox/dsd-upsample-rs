@@ -9,6 +9,9 @@ All notable changes to this project are listed here. The format follows
 ### Added
 - Release archives for Linux aarch64 (glibc 2.34 or later): CLI and C library, built and tested
   natively (full suite, golden hashes) on an ARM runner, with `.sha256` and provenance attestation.
+  They are built by their own workflow and added to the same release after the other platforms, so
+  a failed ARM job never holds the release up; the release notes say the ARM files follow until
+  they are out.
 
 ### Fixed
 - DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel

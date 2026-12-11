@@ -12,9 +12,9 @@ process shared by all DSD Toolbox projects is in
 2. Bump the workspace version, update `CHANGELOG.md` (the release notes come from it: the
    `## X.Y.Z - YYYY-MM-DD` section, dated, not `LAUNCH-DATE`), tag `vX.Y.Z` and push the
    tag. `.github/workflows/release.yml` then:
-   - on `ubuntu-24.04` (x86_64) and `ubuntu-24.04-arm` (aarch64), checks that `CHANGELOG.md` has that section
+   - on `ubuntu-24.04` (x86_64), checks that `CHANGELOG.md` has that section
      (`.github/scripts/release-notes.sh`), runs the full test suite
-     in release natively on each, golden hashes included, then builds the CLI and the C library,
+     in release, golden hashes included, then builds the CLI and the C library,
      checks the glibc floor (2.34) and packages a `.tar.gz` with its `.sha256`;
    - on `macos-15`, runs the full test suite in release (arm64) and builds a universal (arm64
      and x86_64) CLI and library; this job has no environment and no secrets, and it hands
@@ -31,11 +31,36 @@ process shared by all DSD Toolbox projects is in
      signature, its timestamp and the signer against the repository variable
      `WINDOWS_SIGNER_THUMBPRINT`, and packages the `.zip`. Windows on ARM is not built;
    - in the `publish` job (environment `release`, tag pushes only, after the build and
-     signing jobs), checks the sums, adds
+     signing jobs), checks the sums and the exact list of six files, adds
      build provenance attestations and creates a draft release with the notes from that
-     section; it stops if the section is missing, empty or undated.
+     section; it stops if the section is missing, empty or undated. The notes end with a line
+     saying the Linux aarch64 files follow.
+   The same tag also starts `.github/workflows/release-arm.yml` (see below).
 3. Check the draft and publish it, then `cargo publish -p dsd-upsample` and
-   `cargo publish -p dsd-upsample-cli`.
+   `cargo publish -p dsd-upsample-cli`. You do not need to wait for the ARM files: the ARM step
+   works on the draft and on the published release.
+
+## Linux aarch64 follows
+
+Linux aarch64 is built by `release-arm.yml`, on the same tag and commit, apart from
+`release.yml`, so a red ARM job never holds up the other platforms. It runs the same full test
+suite natively on `ubuntu-24.04-arm`, packs the archive the same way (`package-linux.sh`),
+checks its own exact list of two files (`check-release-files.sh arm`), adds the build
+provenance attestation, waits for the release to exist (up to five hours), adds the two files
+to it and removes the "ARM files follow" line from the notes.
+
+- **If it fails:** the workflow opens one issue, "Release vX.Y.Z: Linux aarch64 files are not out
+  yet", and closes it when the files are out. Run it again, no new
+  version: Actions, "Release (Linux aarch64)", Run workflow, `tag` = `vX.Y.Z`. It builds the
+  tag again, so the files come from the tagged commit.
+- **Immutable releases:** if the release is published and GitHub's immutable releases are on,
+  files cannot be added to it (a draft still takes them). The upload then fails and the
+  workflow puts the files in a release of their own, `arm-vX.Y.Z`, on the same commit, and the
+  notes of the main release link to it. This path has not been run against an immutable
+  release yet; check the repository setting and, if it is on, expect it.
+- **Dry run:** a manual run with `tag` empty builds and tests aarch64 and keeps the archive as an
+  artifact; `simulate_failure` fails the ARM job on purpose. A manual run of `release.yml`
+  does not need the ARM job, so it completes for the other platforms either way.
 
 A manual run of the workflow (workflow_dispatch) is a dry run: it builds and tests every
 platform and keeps the archives as workflow artifacts, the macOS and Windows ones unsigned and
@@ -50,7 +75,8 @@ environment secret; the names are at the top of `release.yml`.
 
 ## Distribution
 
-- **Linux:** the release archives for x86_64 and aarch64 (glibc 2.34 or later) and
+- **Linux:** the release archives for x86_64, and for aarch64 shortly after (glibc 2.34 or
+  later), and
   `cargo install dsd-upsample-cli`.
 - **macOS:** the universal release archive, signed and notarised, and `cargo install`. Never
   an unsigned macOS binary: Gatekeeper holds a quarantined unsigned binary behind a dialog.

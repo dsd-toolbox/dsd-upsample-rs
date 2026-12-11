@@ -12,6 +12,9 @@ crates/dsd-upsample-capi/build.rs   # runs at build time
 .github/scripts/release-notes.sh    # builds release text from the changelog
 # Promises to users
 SECURITY.md                         # supported versions and reporting
+.github/workflows/release-arm.yml   # builds, attests and adds the Linux aarch64 files to the release
+.github/scripts/package-linux.sh    # packs the Linux archives
+.github/scripts/check-release-files.sh  # the exact file list of each release step
 .github/workflows/release.yml       # builds, signs (Apple notarisation, Windows signing), publishes; holds signing secrets
 # the pipeline itself: what decides, tags and publishes
 .forgejo/pipeline/
