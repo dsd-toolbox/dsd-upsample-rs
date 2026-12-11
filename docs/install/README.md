@@ -10,7 +10,7 @@ build provenance attestations.
 
 | System | How | Guide |
 |---|---|---|
-| Linux, x86_64 | Release archive (`.tar.gz`, glibc 2.34 or later) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](linux.md) |
+| Linux, x86_64 and aarch64 (aarch64 archive follows the release) | Release archive (`.tar.gz`, glibc 2.34 or later) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](linux.md) |
 | macOS, Apple Silicon and Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](macos.md) |
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](windows.md) |
 | Any of these, as a library | Rust crate `dsd-upsample`, C library `libdsd_upsample` | [Packages](packages.md) |
@@ -18,7 +18,7 @@ build provenance attestations.
 macOS and Windows x64: the full test suite and golden hashes on GitHub's runners (macOS 15
 arm64, Windows Server 2025), and each release in a Windows 11 and a macOS virtual machine. The
 Intel half of the macOS archive is built but not run in our tests; Windows 10 is not tested.
-Linux aarch64 follows when our ARM test machine arrives; Windows on ARM once tested on ARM64
+Linux aarch64 archives are tested natively on an ARM runner and added to a release after the other files (the release notes say so until they are there); Windows on ARM once tested on ARM64
 Windows.
 
 ## See also

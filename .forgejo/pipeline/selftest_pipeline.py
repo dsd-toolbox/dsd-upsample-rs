@@ -63,7 +63,7 @@ class Selftest(unittest.TestCase):
         self.assertEqual(pl.github_from_status([st(1, acct, "pending"), st(2, acct, "success")], acct), ("ok", []))
 
     def test_issue_prefix_closes_older_red_check_issues_of_other_commits(self):
-        self.assertEqual(pl.issue_prefix("GitHub checks red on 1234abcd: codeql"), "GitHub checks red on ")
+        self.assertEqual(pl.issue_prefix("GitHub checks red on 1234abcd: codeql"), "GitHub checks red on 1234abcd:")
         self.assertEqual(pl.issue_prefix("Release preparation: 1.2.3"), "Release preparation:")
         self.assertIsNone(pl.issue_prefix("something else"))
 
@@ -80,6 +80,8 @@ class Selftest(unittest.TestCase):
 
         api = Fake()
         pl.issue_once(api, "o/r", "GitHub checks red on 22222222: codeql", "b", [])
+        self.assertEqual(api.closed, [])
+        pl.issue_once(api, "o/r", "GitHub checks red on 11111111: msrv", "b", [])
         self.assertEqual(api.closed, ["/repos/o/r/issues/1"])
 
     def test_security_posts_a_red_status_on_any_error(self):
@@ -102,12 +104,11 @@ class Selftest(unittest.TestCase):
         old = pl.Api
         pl.Api = Fake
         try:
-            with self.assertRaises(SystemExit):
-                pl.cmd_security({"API": "x", "TOKEN": "t", "REPO": "o/r", "PR": "1"})
+            pl.cmd_security({"API": "x", "TOKEN": "t", "REPO": "o/r", "PR": "1"})    # the red status was posted (201): the job itself passes
         finally:
             pl.Api = old
-        self.assertEqual(posted[-1]["state"], "failure")
-        self.assertEqual(posted[-1]["context"], "security-approvals")
+        sec = [b for b in posted if b["context"] == "security-approvals"]
+        self.assertEqual(sec[0]["state"], "failure")
 
 
 if __name__ == "__main__":

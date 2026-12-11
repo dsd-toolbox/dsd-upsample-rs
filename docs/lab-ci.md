@@ -11,7 +11,7 @@ Forgejo, `.github/workflows/` is what GitHub runs (macOS, Windows, release).
 | `ci.yml` | every push and pull request | The Linux x86-64 change checks of `tools/local-ci.sh` and of GitHub's `ci.yml`: format, lints, tests, heap-flat, C smoke test, C leak loop (100), musl, docs, fuzz build, MSRV |
 | `miri.yml` | pull requests that change `crates/dsd-upsample-capi`, `Cargo.lock` or the file itself; nightly on `main`; by hand | Miri over the C interface's unit tests (all the unsafe code; the core crate forbids it) |
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict` |
-| `arm64.yml` | pull requests touching code, nightly, by hand | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
+| `arm64.yml` | nightly, by hand (no pull request trigger) | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
 Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream`, `convert` and `cli_args`,
 four hours each, in parallel), `heap-flat` (100 rounds, three positive controls), `soak`
