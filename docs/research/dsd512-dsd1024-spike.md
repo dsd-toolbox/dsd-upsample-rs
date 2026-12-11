@@ -268,9 +268,8 @@ the floor above. That run was not done here; the host is not for it.
 
 ### 3.7 Wider zeros at DSD512 and DSD1024 (F6)
 
-Linear model only (`tools/modulator/design.py`, H_inf 1.36, white quantiser noise, 11 Dec 2026).
-The simulated loop figures (tone and noise, ramp limits, hold test) are **not measured yet**:
-the runner probe was not picked up. `tools/modulator/wide_zeros.sh [OUTDIR] [ORDERS]` produces them.
+Linear model (`tools/modulator/design.py`, H_inf 1.36, white quantiser noise) and the simulated loop
+(`tools/modulator/wide_zeros.sh /tmp/wz 6`, order 6, run on a runner with numpy 2.4.6 and scipy 1.16.2, 11 Dec 2026).
 Predicted noise, dBFS (in-band 20 Hz to 20 kHz; ultrasonic 22 to 96 kHz; 100 to 192 kHz):
 
 | Rate | Order | Zeros to | In-band | 22-96 kHz | 100-192 kHz | L1 norm |
@@ -282,16 +281,38 @@ Predicted noise, dBFS (in-band 20 Hz to 20 kHz; ultrasonic 22 to 96 kHz; 100 to 
 | DSD1024 | 6 | 50 kHz | -224.8 | -162.5 | -120.1 | 4.47 |
 | DSD1024 | 6 | 100 kHz | -187.4 | -181.3 | -123.4 | 4.46 |
 
-Orders 5 and 7 follow the same pattern (script output, same day). Reading:
+Orders 5 and 7 follow the same pattern in the linear model (script output, same day).
 
-- Zeros to 50 kHz cost 45 dB in band and gain 3 to 4 dB at 22 to 96 kHz, under 1 dB above 100 kHz.
+Simulated loop, order 6 (S-3 / S0: SINAD of a tone at -3 dB / 0 dB SACD, dB; noise in dBFS):
+
+| Rate | Zeros to | S-3 | S0 | In-band noise | 22-96 kHz | 100-192 kHz | Hold test 0.51 / 0.55 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| DSD512 | 20 kHz (default) | 234.0 | 236.7 | -236.4 | -134.9 | -95.8 | 0 blow-ups / 0 |
+| DSD512 | 50 kHz | 185.4 | 188.5 | -196.5 | -138.5 | -96.7 | 0 / 0 |
+| DSD512 | 100 kHz | 148.2 | 151.2 | -155.1 | -156.6 | -100.1 | 0 / 0 |
+| DSD1024 | 20 kHz (default) | 264.2 | 267.0 | -269.4 | -173.9 | -135.3 | 0 / 0 |
+| DSD1024 | 50 kHz | 222.2 | 225.5 | -230.1 | -177.6 | -136.1 | 0 / 0 |
+| DSD1024 | 100 kHz | 185.0 | 188.2 | -194.3 | -194.1 | -139.4 | 0 / 0 |
+
+Reading:
+
+- The loop agrees with the linear model on the size of the ultrasonic gain (21.7 against 22.4 dB at DSD512, 100 kHz
+  band) and on the in-band noise (within 7 dB); its absolute 22 to 96 kHz noise is about 15 dB lower than the model's
+  (the model assumes white quantiser noise).
+- Zeros to 50 kHz cost 45 to 49 dB of SINAD and gain 3.6 dB at 22 to 96 kHz and under 1 dB above 100 kHz.
   Little gain for the cost.
-- Zeros to 100 kHz gain 22 dB at 22 to 96 kHz and 3 to 4 dB above 100 kHz, and keep the in-band
-  figure at -148 dBFS (DSD512) and -187 dBFS (DSD1024), still beyond what a 24-bit source or decoder carries.
-- The L1 norm (a stability guide) is the same to within 1 %, so the linear model sees no stability gain or loss.
-- **Provisional recommendation, to be confirmed by the loop measurement:** no 50 kHz table. A 100 kHz table at DSD512 and
-  DSD1024 is the only candidate worth the measurement; it enters the library only if the simulated loop
-  confirms the ultrasonic gain and does not lose stability or the hot-input behaviour. No table was added.
+- Zeros to 100 kHz gain 21.7 dB (DSD512) and 20.2 dB (DSD1024) at 22 to 96 kHz and 3.4 to 4.3 dB above 100 kHz,
+  and cost 86 dB (DSD512) and 79 dB (DSD1024) of SINAD. In band they land at 148 to 151 dB (DSD512) and 185 to 188 dB
+  (DSD1024), **below the 192 dB that a 32-bit integer source carries** (4.1), so the table, not the source,
+  would set the in-band figure.
+- Stability is the same: no blow-up on the hold test (5 s per signal) at input limits 0.51 and 0.55 for any band, and the
+  L1 norm is the same to within 1 %.
+- **Decision: no wider-zeros table is added.** The default (zeros to 20 kHz) stays at DSD512 and DSD1024. Why: the
+  ultrasonic noise at the default is already at -135 dBFS (DSD512) and -174 dBFS (DSD1024) at 22 to 96 kHz, far
+  below what any DAC analogue stage sets, so the 22 dB gain buys nothing audible, and the price is the in-band
+  figure that the new rates exist for. Undo: the tool and the script stay in the tree; a table for a band is one
+  `design.py` call and a new row in `tools/gen_tables.py`, nothing in the library changes meanwhile.
+  What would change the decision: a DAC that is shown to be limited by noise at 22 to 96 kHz.
 
 ## 4. Pass limits
 
