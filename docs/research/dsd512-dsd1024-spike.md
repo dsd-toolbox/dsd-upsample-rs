@@ -222,7 +222,7 @@ forge tool has no "create issue" command, so they are listed here for filing.
 | F3 | Add 64-bit float synthetic sources and a decoder precision check to the measurement set, so the in-band lines are not source-limited (companion in dsd-measure-work#49). | M | sonnet |
 | F4 | Idle-tone survey (silence, DC offsets, ±1 LSB) at the new rates for orders 5 to 8, using #7 for the expected tone positions. | M | sonnet |
 | F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. | M | sonnet |
-| F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. | M | sonnet |
+| F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. **Design done in 3.7; the loop measurement is still to run (`tools/modulator/wide_zeros.sh`).** | M | sonnet |
 | F7 | Black-box run of SoX-DSD `sdm` at 22.5792 MHz and 45.1584 MHz through the same meter (no source read). | S | sonnet |
 | F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. | L | sonnet |
 | F9 | Estimate the f64 rounding floor of the modulator state at the new rates, and decide if a compensated sum is needed. **Done in 3.6: 330 dB or more, no compensated sum.** | S | sonnet |
@@ -265,6 +265,33 @@ report the figure against the prediction as information.
 **What would reopen it:** a measurement (F3, with a 64-bit float source and a double-double
 reference loop run as a runner job over the same input) that puts the in-band figure within 10 dB of
 the floor above. That run was not done here; the host is not for it.
+
+### 3.7 Wider zeros at DSD512 and DSD1024 (F6)
+
+Linear model only (`tools/modulator/design.py`, H_inf 1.36, white quantiser noise, 11 Dec 2026).
+The simulated loop figures (tone and noise, ramp limits, hold test) are **not measured yet**:
+the runner probe was not picked up. `tools/modulator/wide_zeros.sh [OUTDIR] [ORDERS]` produces them.
+Predicted noise, dBFS (in-band 20 Hz to 20 kHz; ultrasonic 22 to 96 kHz; 100 to 192 kHz):
+
+| Rate | Order | Zeros to | In-band | 22-96 kHz | 100-192 kHz | L1 norm |
+|---|---:|---:|---:|---:|---:|---:|
+| DSD512 | 6 | 20 kHz (default) | -230.9 | -119.8 | -80.2 | 4.47 |
+| DSD512 | 6 | 50 kHz | -185.7 | -123.4 | -81.0 | 4.46 |
+| DSD512 | 6 | 100 kHz | -148.3 | -142.2 | -84.3 | 4.42 |
+| DSD1024 | 6 | 20 kHz (default) | -270.0 | -158.9 | -119.3 | 4.47 |
+| DSD1024 | 6 | 50 kHz | -224.8 | -162.5 | -120.1 | 4.47 |
+| DSD1024 | 6 | 100 kHz | -187.4 | -181.3 | -123.4 | 4.46 |
+
+Orders 5 and 7 follow the same pattern (script output, same day). Reading:
+
+- Zeros to 50 kHz cost 45 dB in band and gain 3 to 4 dB at 22 to 96 kHz, under 1 dB above 100 kHz.
+  Little gain for the cost.
+- Zeros to 100 kHz gain 22 dB at 22 to 96 kHz and 3 to 4 dB above 100 kHz, and keep the in-band
+  figure at -148 dBFS (DSD512) and -187 dBFS (DSD1024), still beyond what a 24-bit source or decoder carries.
+- The L1 norm (a stability guide) is the same to within 1 %, so the linear model sees no stability gain or loss.
+- **Provisional recommendation, to be confirmed by the loop measurement:** no 50 kHz table. A 100 kHz table at DSD512 and
+  DSD1024 is the only candidate worth the measurement; it enters the library only if the simulated loop
+  confirms the ultrasonic gain and does not lose stability or the hot-input behaviour. No table was added.
 
 ## 4. Pass limits
 
