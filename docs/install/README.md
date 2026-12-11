@@ -18,8 +18,8 @@ build provenance attestations.
 macOS and Windows x64: the full test suite and golden hashes on GitHub's runners (macOS 15
 arm64, Windows Server 2025), and each release in a Windows 11 and a macOS virtual machine. The
 Intel half of the macOS archive is built but not run in our tests; Windows 10 is not tested.
-Linux aarch64 follows when our ARM test machine arrives; Windows on ARM once tested on ARM64
-Windows.
+Linux aarch64: the release archive is built and tested natively on GitHub's ARM runner, and the
+same tests run on our own ARM board. Windows on ARM once tested on ARM64 Windows.
 
 ## See also
 
