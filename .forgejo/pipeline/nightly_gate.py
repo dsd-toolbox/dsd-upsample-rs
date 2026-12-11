@@ -20,7 +20,7 @@ DONE = ("success", "failure", "cancelled", "skipped")
 ARM_WORKFLOW = "nightly-arm.yml"
 ARM_TITLE = "Nightly ARM run red"
 ARM_PRODUCTS = ("sacdfs", "dsd-upsample-rs", "dsd2pcm-rs", "dsd-measure")
-ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, 30 min apart (more than the 25 min job timeout): one watch holds a pipeline-small seat at a time; after the ARM runs (02:17, 02:47, 03:37, 03:37 UTC) and judy's one slot per label; waits up to ARM_WAIT for a run still going
+ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, 30 min apart (more than the 25 min job timeout): one watch holds a pipeline-small seat at a time; after the ARM runs (02:17, 02:47, 03:37, 03:37 UTC) and judy's one slot per label; waits up to ARM_WAIT (15 min) for a run still going; the job runs on pipeline-small, so it never holds a pipeline-wait seat
 ARM_AGE = 20 * 3600            # a run older than this is not last night's: the ARM run did not happen
 
 
@@ -127,6 +127,9 @@ def arm_body(repo, verdict, run, jobs):
         head = (f"The nightly ARM run of {repo} did not run last night (no run of `{ARM_WORKFLOW}` in the last 20 hours).\n\n"
                 f"Last run seen: {(run or {}).get('html_url', (run or {}).get('id', 'none'))}\n")
         task = "Task: find out why it did not start (schedule, the ARM runner's label and slot, workflow file), fix it or say what the pipeline needs. "
+    elif verdict == "unfinished":
+        head = (f"The nightly ARM run of {repo} had still not finished when the watch stopped waiting.\n\nRun: {(run or {}).get('html_url', (run or {}).get('id'))}\n")
+        task = "Task: find out why the run is still queued or running (the ARM runner, its label and slot), fix it or say what the pipeline needs. "
     else:
         failed = "".join(f"- {j}\n" for j in jobs) or "- (jobs not readable; open the run)\n"
         head = f"The nightly ARM run of {repo} ended red.\n\nRun: {run.get('html_url', run.get('id'))}\n\nFailed jobs:\n{failed}"
@@ -181,7 +184,7 @@ def arm_runs(api, repo, token, now, max_pages=40):
     return out
 
 
-def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "10800")), poll=120, now=time.time):
+def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "900")), poll=120, now=time.time):
     """Judge last night's ARM run: red or missing -> one open issue ARM_TITLE (not filed twice); green -> close it. Returns 0, or 1 when the run list cannot be read."""
     deadline = time.time() + wait
     while True:
@@ -197,7 +200,7 @@ def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "10800")), pol
     if verdict == "unread":
         return 1
     if verdict == "running":
-        verdict = "missing" if run is None else "red"   # still going after the wait: judy is stuck, which is a fault to look at
+        verdict = "missing" if run is None else "unfinished"   # still going after the wait: judy is stuck, which is a fault to look at
     try:
         mine = [i for i in open_issues(api, repo, token) if i.get("title", "").strip() == ARM_TITLE]
         if verdict == "green":

@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 jobs:
   nightly-arm-watch:
-    runs-on: pipeline-wait
-    timeout-minutes: 300
+    runs-on: pipeline-small
+    timeout-minutes: 25
     steps:
       - name: judge the last ARM run
         env:
