@@ -1,6 +1,6 @@
 # ARM (aarch64 Linux) test legs. The plan is docs/arm64-test-plan.md.
-# Labels: lab-arm64 (native aarch64 host) and lab-arm64-fuse (the same with FUSE, for mounts). Neither label has a
-# runner yet. A job whose label has no runner would wait in the queue for ever, so the `probe` job decides first and
+# Labels: lab-arm64 (native aarch64 host) and lab-arm64-fuse (the same with FUSE, for mounts); judy serves both since
+# 10 Dec 2026. A job whose label has no runner would wait in the queue for ever, so the `probe` job decides first and
 # every ARM job needs it: with no runner the legs are SKIPPED, and `probe` writes the reason in its log.
 # How `probe` decides, first match wins:
 #   1. a run started by hand with the input `force` set: the legs run (the caller answers for the runner being online);
@@ -18,6 +18,7 @@ on:
       - 'Cargo.lock'
       - 'tools/glibc-floor.sh'
       - '.forgejo/workflows/arm64.yml'
+      - '.forgejo/scripts/arm-setup.sh'
       - 'docs/arm64-test-plan.md'
   schedule:
     - cron: '37 3 * * *'
@@ -85,9 +86,15 @@ jobs:
     if: needs.probe.outputs.arm64 == 'true'
     runs-on: lab-arm64
     timeout-minutes: 90
+    container:
+      # UBI 9: glibc 2.34, the floor the Linux archives promise. Pinned by digest (arm64 and x86-64).
+      image: registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9
     steps:
+      - name: Packages
+        run: dnf -y -q module enable nodejs:22 && dnf -y -q --setopt=install_weak_deps=False install git-core nodejs gcc gcc-c++ clang compiler-rt binutils python3
       - uses: actions/checkout@v4
-      - run: rustup default "$RUST_STABLE"
+        with: {persist-credentials: false}
+      - run: sh .forgejo/scripts/arm-setup.sh "$RUST_STABLE"
       - run: uname -m && rustc -vV && nproc && free -m
       - name: Tests (release, golden hashes) on aarch64
         run: cargo test --locked --workspace --release
@@ -103,46 +110,51 @@ jobs:
     if: needs.probe.outputs.arm64 == 'true'
     runs-on: lab-arm64
     timeout-minutes: 60
+    container:
+      # UBI 9: glibc 2.34, the floor the Linux archives promise. Pinned by digest (arm64 and x86-64).
+      image: registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9
     steps:
+      - name: Packages
+        run: dnf -y -q module enable nodejs:22 && dnf -y -q --setopt=install_weak_deps=False install git-core nodejs gcc gcc-c++ clang compiler-rt binutils python3
       - uses: actions/checkout@v4
-      - run: rustup default "$RUST_STABLE"
-      - run: rustup target add aarch64-unknown-linux-musl
+        with: {persist-credentials: false}
+      - run: sh .forgejo/scripts/arm-setup.sh "$RUST_STABLE" aarch64-unknown-linux-musl
       - name: Tests (release, golden hashes) on aarch64 musl
         run: cargo test --locked --release --workspace --target aarch64-unknown-linux-musl
-  # Wide matrix (nightly, by hand): the same suite in userland containers of other glibc versions and a musl one.
-  # Needs rootless containers for the runner account; until then the leg fails at `podman info` and says so.
+  # Wide matrix (nightly, by hand): the same suite built and run in other userlands, one of them musl. The runner hands
+  # jobs no podman, so each userland is the job's own container. UBI 9 is the image of test-arm64.
   userlands-arm64:
     needs: probe
     if: needs.probe.outputs.arm64 == 'true' && needs.probe.outputs.wide == 'true'
     runs-on: lab-arm64
-    timeout-minutes: 150
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        image:
-          - registry.access.redhat.com/ubi9/ubi
-          - docker.io/library/debian:12
-          - docker.io/library/ubuntu:24.04
-          - docker.io/library/alpine:3.22
+        include:
+          - {image: "docker.io/library/debian:12", pm: apt}
+          - {image: "docker.io/library/ubuntu:24.04", pm: apt}
+          - {image: "registry.fedoraproject.org/fedora:44", pm: dnf}
+          - {image: "docker.io/library/alpine:3.22", pm: apk}
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: sh
     steps:
-      - uses: actions/checkout@v4
-      - run: rustup default "$RUST_STABLE"
-      - name: Build once on the host, with the glibc 2.34 floor, then run the test binaries in the userland
+      - name: Packages
         run: |
-          set -eu
-          podman info >/dev/null || { echo "rootless containers are not available to this account yet (docs/arm64-test-plan.md)"; exit 1; }
-          case "${{ matrix.image }}" in
-            *alpine*) t=aarch64-unknown-linux-musl; rustup target add "$t" ;;
-            *) t=aarch64-unknown-linux-gnu ;;
+          case "${{ matrix.pm }}" in
+            apt) apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nodejs git ca-certificates curl gcc g++ libc6-dev binutils python3;;
+            dnf) dnf -y -q --setopt=install_weak_deps=False install nodejs git-core gcc gcc-c++ binutils python3;;
+            apk) apk add -q nodejs git curl gcc g++ musl-dev binutils python3 bash;;
           esac
-          cargo test --locked --release --workspace --target "$t" --no-run --message-format=json \
-            | python3 -I -c 'import sys,json;[print(m["executable"]) for m in map(json.loads,sys.stdin) if m.get("reason")=="compiler-artifact" and m.get("executable") and m["profile"]["test"]]' > tests.lst
-          wc -l tests.lst
-          # The checkout is mounted at the same path, so tests that read files from the tree find them.
-          while read -r exe; do
-            podman run --rm -v "$PWD:$PWD:ro" -w "$PWD" "${{ matrix.image }}" "$exe" -q
-          done < tests.lst
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sh .forgejo/scripts/arm-setup.sh "$RUST_STABLE"
+      - name: Tests (release, golden hashes) in this userland
+        run: cargo test --locked --release --workspace
   # Wide matrix (nightly, by hand): product checks on the board itself. Virtual machine guests with their own kernels
   # are run by the lab's host scripts, not from this repository (see the plan, "Kernels").
   product-arm64:
@@ -150,9 +162,15 @@ jobs:
     if: needs.probe.outputs.arm64 == 'true' && needs.probe.outputs.wide == 'true'
     runs-on: lab-arm64
     timeout-minutes: 120
+    container:
+      # UBI 9: glibc 2.34, the floor the Linux archives promise. Pinned by digest (arm64 and x86-64).
+      image: registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9
     steps:
+      - name: Packages
+        run: dnf -y -q module enable nodejs:22 && dnf -y -q --setopt=install_weak_deps=False install git-core nodejs gcc gcc-c++ clang compiler-rt binutils python3
       - uses: actions/checkout@v4
-      - run: rustup default "$RUST_STABLE"
+        with: {persist-credentials: false}
+      - run: sh .forgejo/scripts/arm-setup.sh "$RUST_STABLE"
       - name: Scalar reference against the vector paths (runs only when the crate has vector paths)
         run: |
           set -eu
