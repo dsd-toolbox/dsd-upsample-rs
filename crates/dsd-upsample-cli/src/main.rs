@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `dsd-upsample IN OUT --rate 64|128|256|pcm88|pcm176|pcm352 [options]`
+//! `dsd-upsample IN OUT --rate 64|128|256|512|1024|pcm88|pcm176|pcm352 [options]`
 //! `dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]`
 //! `dsd-upsample gen OUT [--rate 64|128|256 | --fs HZ] [--freq HZ] [--level DB] [--seconds S]`
 
@@ -16,16 +16,17 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
 const USAGE: &str = "usage:
-  dsd-upsample IN OUT --rate 64|128|256 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
+  dsd-upsample IN OUT --rate 64|128|256|512|1024 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
+                      [--salvage-note]
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
   dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]
   dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
   dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
 
 IN is DSF, DFF (DSD64..DSD256), WAV or FLAC (44.1, 88.2, 176.4, 352.8 kHz, or 48, 96, 192, 384 kHz, which are
-resampled by 147/160 first); --rate 64 needs PCM input. DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
+resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them. DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
@@ -47,7 +48,9 @@ converted up to its last good data (FLAC: up to the first frame that fails its c
 whole blocks, others to within a few hundred samples). Every gap is reported on stderr (position,
 length, reason) and, with --json, in the done event (damaged, gaps); exit status 3 says the
 file was converted with damage. Formats without checksums (DSF, DFF, WAV) show no damage in the
-middle of the data. --help (-h) prints this text, --version (-V) the version.
+middle of the data. --salvage-note (DSF output) also writes a `salvage` note into the tag of a
+damaged file: gap count, missing samples and the first gap; a tag carried over from a DSF input is kept
+as it is, without the note. --help (-h) prints this text, --version (-V) the version.
 
 Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file failed),
 2 a usage error (the command line is invalid; nothing was converted), 3 converted with
@@ -228,6 +231,30 @@ fn limit_warning(rep: &dsd_upsample::Report) -> Option<String> {
     Some(w)
 }
 
+/// Size of the audio data above which some players and file systems cannot take the file.
+const LARGE_FILE_BYTES: u64 = 1 << 32;
+
+/// A warning when the DSD audio of an output is larger than 4 GiB (`samples` per channel,
+/// one bit each): DSF and DFF hold it, but readers with 32-bit offsets and FAT32 media do not.
+fn size_warning(samples: u64, channels: usize) -> Option<String> {
+    let bytes = (u128::from(samples) / 8) * channels as u128;
+    (bytes > u128::from(LARGE_FILE_BYTES)).then(|| {
+        format!(
+            "the output holds {:.1} GiB of audio; some players and file systems (FAT32) \
+             cannot read a file over 4 GiB",
+            bytes as f64 / f64::from(1u32 << 30)
+        )
+    })
+}
+
+/// [`size_warning`] for a finished conversion (DSD output only).
+fn report_size_warning(rep: &dsd_upsample::Report, output: Output) -> Option<String> {
+    match output {
+        Output::Dsd { .. } => size_warning(rep.out_samples, rep.counters.len()),
+        Output::Pcm(_) => None,
+    }
+}
+
 /// The fields a done event adds for a converted file.
 fn done_fields(rep: &dsd_upsample::Report) -> Vec<(&'static str, J<'static>)> {
     let mut total = dsd_upsample::modulator::Counters::default();
@@ -284,12 +311,16 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
         container: format,
         tags: a.tags.clone(),
         no_overwrite: a.flag("--no-overwrite"),
+        salvage_note: a.flag("--salvage-note"),
     };
     let t = Instant::now();
     let mut tick = |_: u64, _: u64| !cancelled();
     let rep = convert_file_to(inp, out, &o, &file, Some(&mut tick)).map_err(run_error)?;
     eprintln!("{}", report(&rep, t.elapsed().as_secs_f64()));
     if let Some(w) = limit_warning(&rep) {
+        eprintln!("dsd-upsample: warning: {w}");
+    }
+    if let Some(w) = report_size_warning(&rep, o.output) {
         eprintln!("dsd-upsample: warning: {w}");
     }
     if rep.damaged() {
@@ -439,6 +470,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let t = Instant::now();
                 let file = FileOutput {
                     no_overwrite: a.flag("--no-overwrite"),
+                    salvage_note: a.flag("--salvage-note"),
                     ..FileOutput::default()
                 };
                 let mut last = 0u64;
@@ -494,6 +526,9 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                         );
                         if let Some(w) = &warning {
                             eprintln!("{}: warning: {w}", shown(inp));
+                        }
+                        if let Some(w) = report_size_warning(&rep, o.output) {
+                            eprintln!("{}: warning: {w}", shown(out));
                         }
                         for l in gap_lines(&rep) {
                             eprintln!("{}: warning: damaged input, {l}", shown(inp));
@@ -687,6 +722,20 @@ mod tests {
         }
         CANCEL.store(false, Ordering::SeqCst);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The large-file warning starts above 4 GiB of DSD audio: 6.3 minutes of stereo DSD1024.
+    #[test]
+    fn size_warning_above_4_gib() {
+        let per_second = 44_100u64 * 1024;
+        assert_eq!(size_warning(per_second * 60 * 6, 2), None);
+        assert_eq!(size_warning(8 * (1u64 << 31), 2), None); // exactly 4 GiB
+        let w = size_warning(per_second * 60 * 7, 2).expect("over 4 GiB");
+        assert!(w.starts_with("the output holds 4.4 GiB"), "{w}");
+        assert!(size_warning(u64::MAX, 6).is_some());
+        // DSD256 stereo reaches it after 25.3 minutes
+        assert_eq!(size_warning(44_100 * 256 * 60 * 25, 2), None);
+        assert!(size_warning(44_100 * 256 * 60 * 26, 2).is_some());
     }
 
     /// Exit statuses of the failure kinds.

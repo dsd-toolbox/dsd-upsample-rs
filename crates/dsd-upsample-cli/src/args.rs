@@ -55,8 +55,14 @@ pub(crate) const CONVERT_VALUES: [&str; 10] = [
     "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
 ];
 /// Options of a conversion without a value.
-pub(crate) const CONVERT_FLAGS: [&str; 5] =
-    ["dither", "single-thread", "no-overwrite", "json", "salvage"];
+pub(crate) const CONVERT_FLAGS: [&str; 6] = [
+    "dither",
+    "single-thread",
+    "no-overwrite",
+    "json",
+    "salvage",
+    "salvage-note",
+];
 /// Options of `gen`, all with a value.
 pub(crate) const GEN_VALUES: [&str; 7] =
     ["rate", "fs", "freq", "level", "seconds", "channels", "bits"];
@@ -180,12 +186,14 @@ pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
         "64" => Output::Dsd { mult: 64 },
         "128" => Output::Dsd { mult: 128 },
         "256" => Output::Dsd { mult: 256 },
+        "512" => Output::Dsd { mult: 512 },
+        "1024" => Output::Dsd { mult: 1024 },
         "pcm88" => Output::Pcm(PcmRate::Hz88200),
         "pcm176" => Output::Pcm(PcmRate::Hz176400),
         "pcm352" => Output::Pcm(PcmRate::Hz352800),
         v => {
             return Err(usage(format!(
-                "rate {v}: 64, 128, 256, pcm88, pcm176 or pcm352"
+                "rate {v}: 64, 128, 256, 512, 1024, pcm88, pcm176 or pcm352"
             )))
         }
     };
@@ -196,6 +204,9 @@ pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
     o.salvage = a.flag("--salvage");
+    if a.flag("--salvage-note") && !o.salvage {
+        return Err(usage("--salvage-note needs --salvage"));
+    }
     if let Some(l) = a.get("limit") {
         o.input_limit = Some(l.parse().map_err(|_| usage(format!("bad --limit {l}")))?);
     }

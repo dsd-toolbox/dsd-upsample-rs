@@ -5,7 +5,7 @@
 # Documentation
 
 Everything about installing, using and maintaining dsd-upsample, the converter from DSF, DFF,
-WAV and FLAC to DSD128 or DSD256 (and from PCM to DSD64).
+WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 ## Install
 
@@ -32,6 +32,8 @@ WAV and FLAC to DSD128 or DSD256 (and from PCM to DSD64).
 - [Modulator design](modulator-design.md): the noise-transfer functions, their candidates and measurements
 - [Stability study harness](../tools/stability/README.md): the 60 s acceptance test behind the
   modulator defaults
+- [DSD512 and DSD1024 design note](dsd512-1024-design.md): proposal for the two new output rates and their validation plan
+- [DSD512 and DSD1024 research spike](research/dsd512-dsd1024-spike.md): implementations, papers and what they mean for the design note and its pass limits
 - [Resampler design](resampler-design.md): the 147/160 filter for 48 kHz-family input, its
   specification and measurements
 - [Measurements](measurements.md): noise floor, distortion, IMD, idle tones, overload, speed,
@@ -45,6 +47,7 @@ WAV and FLAC to DSD128 or DSD256 (and from PCM to DSD64).
 - [Security policy](../SECURITY.md): how to report a vulnerability
 - [Release process](release.md)
 - [Release test plan](release-test-plan.md): what a release candidate must pass
+- [ARM test plan](arm64-test-plan.md): the aarch64 Linux legs, what they prove and what is not covered
 - [Quality against the previous release](quality/README.md): the dsd-measure comparison of
   every release
 - [Contributing](../AGENTS.md)

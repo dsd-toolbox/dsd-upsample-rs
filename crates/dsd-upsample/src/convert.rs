@@ -41,9 +41,9 @@ const RESAMPLE_DOWN: u32 = 160;
 /// What to produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
-    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128 or 256.
+    /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128, 256, 512 or 1024.
     Dsd {
-        /// 64, 128 or 256.
+        /// 64, 128, 256, 512 or 1024.
         mult: u32,
     },
     /// 24-bit PCM at the given rate (DSD64 input only).
@@ -137,15 +137,17 @@ pub fn default_order(_output: Output) -> usize {
 }
 
 /// The modulator orders accepted for a noise-shaping band and a DSD output rate (`mult`:
-/// 64, 128 or 256); empty for any other rate. A combination is accepted only if, at the
+/// 64, 128, 256, 512 or 1024); empty for any other rate. A combination is accepted only if, at the
 /// default input limit, it clipped no modulator state and never reset on any legal signal
 /// of the 60 s stability study (docs/modulator-design.md); `tests/stability.rs` runs the
 /// same signals on every accepted combination. Anything else is refused with
 /// [`Error::InvalidArgument`]. Order 8 at DSD128 is not accepted: it clips its states on a
-/// full-scale square at a quarter of the sample rate from 384 kHz PCM.
+/// full-scale square at a quarter of the sample rate from 384 kHz PCM. DSD512 and DSD1024
+/// are accepted on the `tests/stability.rs` run; their 60 s study is part of the validation
+/// that precedes a release (docs/dsd512-1024-design.md).
 pub fn accepted_orders(band: Band, mult: u32) -> &'static [usize] {
     match (band, mult) {
-        (Band::Audio, 64 | 256) => &[5, 6, 7, 8],
+        (Band::Audio, 64 | 256 | 512 | 1024) => &[5, 6, 7, 8],
         (Band::Audio, 128) => &[5, 6, 7],
         _ => &[],
     }
@@ -262,6 +264,11 @@ pub struct FileOutput {
     /// the finished file is moved to the output's name only if that name is still free
     /// (see [`convert_file_to`]).
     pub no_overwrite: bool,
+    /// Salvage mode, DSF output: when the input had gaps, write a `salvage` note (a user text
+    /// frame: gap count, missing samples, first gap) into the tag. It is added to `tags`,
+    /// written alone when the input carries no tag, and left out when a tag is carried over
+    /// from a DSF input (that tag is kept as it is). Off by default.
+    pub salvage_note: bool,
 }
 
 /// [`convert_file_with`] with explicit [`FileOutput`] settings.
@@ -314,11 +321,6 @@ fn convert_file_impl(
             "tags are written to DSF output only".into(),
         ));
     }
-    let new_tag = if file.tags.is_empty() {
-        None
-    } else {
-        Some(crate::id3::tag(&file.tags)?)
-    };
     match (container, opts.output) {
         (Container::Wav, Output::Dsd { .. }) => {
             return Err(Error::InvalidArgument(
@@ -352,6 +354,26 @@ fn convert_file_impl(
         check_declared_length(input, &inp)?;
         (inp, Vec::new())
     };
+    // Salvage mode, DSF output, damage found: a `salvage` note in the tag (a user text frame).
+    // Added to the tags given with --tag; written alone when the input has no tag of its own;
+    // a tag carried over from a DSF input is kept as it is, without the note.
+    let note = (file.salvage_note && container == Container::Dsf && !gaps.is_empty())
+        .then(|| salvage_note(&gaps));
+    let mut tags = file.tags.clone();
+    let mut note_only = None;
+    if let Some(n) = note {
+        let n = ("salvage".to_string(), n);
+        if tags.is_empty() {
+            note_only = Some(crate::id3::tag(&[n])?);
+        } else {
+            tags.push(n);
+        }
+    }
+    let new_tag = if tags.is_empty() {
+        None
+    } else {
+        Some(crate::id3::tag(&tags)?)
+    };
     let conv = Options {
         salvage: false,
         ..*opts
@@ -367,12 +389,36 @@ fn convert_file_impl(
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
-    let mut report = write_output(input, inp, out, opts, container, new_tag, progress)?;
+    let mut report = write_output(
+        input,
+        inp,
+        out,
+        opts,
+        container,
+        (new_tag, note_only),
+        progress,
+    )?;
     report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
     temp.commit(output, file.no_overwrite)?;
     Ok(report)
+}
+
+/// The text of the `salvage` tag note: the number of gaps, the samples they miss per channel
+/// and the first gap (position, length and reason, in input samples).
+fn salvage_note(gaps: &[crate::salvage::Gap]) -> String {
+    let missing: u64 = gaps.iter().map(|g| g.length).sum();
+    let g = &gaps[0];
+    format!(
+        "damaged input converted in salvage mode: {} gap(s), {} samples per channel missing; \
+         first gap at sample {}, {} samples, {}",
+        gaps.len(),
+        missing,
+        g.position,
+        g.length,
+        g.reason.as_str()
+    )
 }
 
 /// Refuses a DSF file whose header declares no samples while its data chunk holds audio
@@ -566,9 +612,11 @@ fn write_output(
     out: BufWriter<File>,
     opts: &Options,
     container: Container,
-    new_tag: Option<Vec<u8>>,
+    // (tag built from the input's tags, tag holding only the salvage note)
+    tags: (Option<Vec<u8>>, Option<Vec<u8>>),
     mut progress: Option<Progress<'_>>,
 ) -> Result<Report> {
+    let (new_tag, note_only) = tags;
     match opts.output {
         Output::Pcm(rate) => {
             let Input::Dsd(r) = inp else {
@@ -615,12 +663,12 @@ fn write_output(
                 Input::Dsd(r) => (
                     r.info().channels,
                     r.channel_type(),
-                    new_tag.or_else(|| r.metadata().map(<[u8]>::to_vec)),
+                    new_tag.or_else(|| r.metadata().map(<[u8]>::to_vec).or(note_only)),
                 ),
                 Input::Pcm(r) => (
                     r.info().channels,
                     mask_type(input_path, r.info().channels),
-                    new_tag,
+                    new_tag.or(note_only),
                 ),
             };
             let rate = BASE * mult;
@@ -772,9 +820,9 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     let Output::Dsd { mult } = opts.output else {
         return Err(Error::InvalidArgument("not a DSD output".into()));
     };
-    if !matches!(mult, 64 | 128 | 256) {
+    if !matches!(mult, 64 | 128 | 256 | 512 | 1024) {
         return Err(Error::InvalidArgument(format!(
-            "DSD output rate DSD{mult}: 64 (from PCM), 128 or 256 are supported"
+            "DSD output rate DSD{mult}: 64 (from PCM), 128, 256, 512 or 1024 are supported"
         )));
     }
     let accepted = accepted_orders(opts.band, mult);
@@ -963,6 +1011,8 @@ fn interp_table(out_rate: u32) -> Option<&'static crate::filters::InterpTable> {
         2_822_400 => &tables::HB_2822400,
         5_644_800 => &tables::HB_5644800,
         11_289_600 => &tables::HB_11289600,
+        22_579_200 => &tables::HB_22579200,
+        45_158_400 => &tables::HB_45158400,
         _ => return None,
     })
 }
@@ -1123,7 +1173,7 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
             b: Vec::new(),
         });
         mods.push(ModStage {
-            modulator: Modulator::new(table, limit),
+            modulator: Modulator::new(table, limit).for_rate(mult),
             packer: Packer {
                 skip: delay,
                 left: u64::MAX,
@@ -1676,9 +1726,12 @@ mod gate {
 
     #[test]
     fn validate_accepts_exactly_the_accepted_orders() {
-        for mult in [32, 64, 128, 256, 512] {
+        for mult in [32, 64, 128, 256, 512, 1024, 2048] {
             let accepted = accepted_orders(Band::Audio, mult);
-            assert_eq!(accepted.is_empty(), !matches!(mult, 64 | 128 | 256));
+            assert_eq!(
+                accepted.is_empty(),
+                !matches!(mult, 64 | 128 | 256 | 512 | 1024)
+            );
             for order in 0..=12 {
                 let mut o = Options::new(Output::Dsd { mult });
                 o.order = order;
@@ -1798,6 +1851,65 @@ mod alignment {
         (a..z)
             .map(|m| (u[skip + m] - 0.25 * sin_turns(m as u64 * 1000, u64::from(fout))).abs())
             .fold(0.0, f64::max)
+    }
+
+    /// The half-band chain from 352.8 kHz to the DSD512 and DSD1024 rates (step 2 of the
+    /// design note; the modulator tables are a later step): a 1 kHz tone comes out at the
+    /// right level and place, and block size does not change a bit.
+    #[test]
+    fn interpolation_reaches_dsd512_and_dsd1024() {
+        let chain = |fout: u32| {
+            let mut v = Vec::new();
+            let mut r = PCM_RATE * 2;
+            while r <= fout {
+                v.push(interp_table(r).expect("table"));
+                r *= 2;
+            }
+            v
+        };
+        for mult in [512u32, 1024] {
+            let fout = BASE * mult;
+            let plan = chain(fout);
+            assert_eq!(plan.last().unwrap().out_rate, fout);
+            let delay: u64 = plan
+                .iter()
+                .map(|t| t.delay as u64 * u64::from(fout / t.out_rate))
+                .sum();
+            let n = PCM_RATE as usize / 100;
+            let x: Vec<f64> = (0..n as u64)
+                .map(|i| 0.5 * sin_turns(i * 1000, u64::from(PCM_RATE)))
+                .collect();
+            let run = |block: usize| {
+                let mut its: Vec<Interpolator> =
+                    plan.iter().map(|t| Interpolator::new(t)).collect();
+                let mut out = Vec::new();
+                for blk in x.chunks(block) {
+                    let mut a = blk.to_vec();
+                    for it in &mut its {
+                        let mut b = Vec::new();
+                        it.process(&a, &mut b);
+                        a = b;
+                    }
+                    out.extend_from_slice(&a);
+                }
+                out
+            };
+            let u = run(1024);
+            assert_eq!(u.len() as u64, n as u64 * u64::from(fout / PCM_RATE));
+            let (a, z) = (fout as usize / 500, fout as usize / 150);
+            let e = (a..z)
+                .map(|m| {
+                    (u[delay as usize + m] - 0.5 * sin_turns(m as u64 * 1000, u64::from(fout)))
+                        .abs()
+                })
+                .fold(0.0, f64::max);
+            assert!(e < 1e-6, "DSD{mult}: max error {e:e}");
+            let v = run(333);
+            assert!(
+                u.iter().zip(&v).all(|(p, q)| p.to_bits() == q.to_bits()),
+                "DSD{mult}: output depends on the block size"
+            );
+        }
     }
 
     #[test]

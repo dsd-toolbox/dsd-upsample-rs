@@ -72,7 +72,7 @@ as the release workflow makes them). On an older system, build from crates.io in
 
 ## Tested
 
-Linux x86_64 (since 0.1.0); aarch64 follows when our ARM test machine arrives.
+Linux x86_64 (since 0.1.0). Linux aarch64 is not published yet: build with `cargo install`; the [ARM test plan](../arm64-test-plan.md) says what is tested.
 
 ## See also
 

@@ -274,7 +274,7 @@ def emit(decims, hbs, steeps, mods, amods):
             o.append("    ],")
         o.append("};")
         o.append("")
-    o.append("/// Modulator table for a DSD rate multiple (64, 128, 256), an order (5..=8) and a")
+    o.append("/// Modulator table for a DSD rate multiple (64 to 1024), an order (5..=8) and a")
     o.append("/// noise-shaping band (`wide`: the zeros spread to 22, 50 or 80 kHz).")
     o.append("pub(crate) fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'static ModTable> {")
     o.append("    match (rate_mult, order, wide) {")
@@ -318,13 +318,14 @@ def main():
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     decims = [design_decimator(k) for k in (1, 2, 4)]
-    hbs = [design_halfband(r) for r in (176400, 352800, 705600, 1411200, 2822400, 5644800, 11289600)]
+    hbs = [design_halfband(r) for r in (176400, 352800, 705600, 1411200, 2822400, 5644800, 11289600,
+                                          22579200, 45158400)]
     steeps = [design_steep(f) for f in (44100, 88200, 176400)]
     mods = [design_modulator(r, n) for r in (64, 128, 256) for n in MOD_ORDERS]
     import json
     with open(STATE_SCALE) as fh:
         scale = json.load(fh)
-    amods = [design_audio_modulator(r, n, scale) for r in (64, 128, 256) for n in MOD_ORDERS]
+    amods = [design_audio_modulator(r, n, scale) for r in (64, 128, 256, 512, 1024) for n in MOD_ORDERS]
     for d in decims:
         print(f"{d['name']}: {len(d['taps'])} taps, centre {d['center']}", file=sys.stderr)
     for f in hbs + steeps:

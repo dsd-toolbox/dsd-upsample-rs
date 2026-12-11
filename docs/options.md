@@ -8,7 +8,7 @@ Every option of the `dsd-upsample` command. Worked examples are in the
 ## Synopsis
 
 ```sh
-dsd-upsample IN OUT --rate 64|128|256|pcm88|pcm176|pcm352 [options]
+dsd-upsample IN OUT --rate 64|128|256|512|1024|pcm88|pcm176|pcm352 [options]
 dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [--suffix TEXT] [--json]
 dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
 dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
@@ -42,9 +42,9 @@ conversion succeeds; a failure or Ctrl-C removes it.
 
 | Option | Meaning |
 |---|---|
-| `--rate 64\|128\|256` | DSD64 (PCM input only), DSD128 or DSD256 output |
+| `--rate 64\|128\|256\|512\|1024` | DSD64 (PCM input only), DSD128, DSD256, DSD512 or DSD1024 output. DSD512 and DSD1024 write 339 and 677 MB per stereo minute and few devices play them: see the [user guide](user-guide.md#dsd512-and-dsd1024). When the audio of an output is larger than 4 GiB, a warning says that some players and file systems cannot read the file |
 | `--rate pcm88\|pcm176\|pcm352` | 24-bit PCM WAV output at 88.2, 176.4 or 352.8 kHz, from DSD64 |
-| `--order 5..8` | Modulator order (default 6). DSD128 output accepts 5 to 7; DSD64 and DSD256 accept 5 to 8. An accepted order clipped no modulator state on legal input in the 60 s [stability study](modulator-design.md#stability-study); order 8 at DSD128 did, so it is refused (exit status 2). Orders 7 and 8 lower the in-band noise but can overload on input above full scale; see [modulator design](modulator-design.md#orders-7-and-8) |
+| `--order 5..8` | Modulator order (default 6). DSD128 output accepts 5 to 7; DSD64, DSD256, DSD512 and DSD1024 accept 5 to 8. An accepted order clipped no modulator state on legal input in the 60 s [stability study](modulator-design.md#stability-study) (DSD512 and DSD1024: in the 1.5 s runs of the test suite so far; their 60 s study is part of the validation before a release); order 8 at DSD128 did, so it is refused (exit status 2). Orders 7 and 8 lower the in-band noise but can overload on input above full scale; see [modulator design](modulator-design.md#orders-7-and-8) |
 | `--gain DB` | Gain before the modulator: default -6 for DSD output, 0 for PCM. At 0 dB, PCM full scale is 0 dB SACD (50 % modulation), the reference level of Super Audio CD; at the default it is 6 dB lower (25 % modulation), and DSD input comes out 6 dB lower than it went in. The default leaves 6 dB of headroom, so that legal input is not limited: PCM true peaks up to +6 dBTP, and DSD up to 100 % modulation after the input filter ([design, Decisions](design.md#decisions)). A higher gain is the louder setting: for example `--gain -3` raises the signal 3 dB against the modulator's noise, and samples above the input limit are then limited and counted in the report |
 | `--cutoff 30\|40\|wide` | DSD64 decimation filter: the 30, 40 or 80 kHz PCM filters (default for DSD output: a 140 dB Kaiser filter; for PCM output: 40). Against the default filter, they change the level of a 1 kHz tone by +0.0034 dB (30), -0.0026 dB (40) and -0.0009 dB (wide) |
 | `--dither` | TPDF dither before the modulator |
@@ -53,6 +53,7 @@ conversion succeeds; a failure or Ctrl-C removes it.
 | `--format dsf\|dff\|wav` | Container, regardless of OUT's name |
 | `--no-overwrite` | Fail instead of replacing an existing OUT, including one that appears during the conversion |
 | `--salvage` | Salvage mode: convert as much audio as can be read from a damaged input instead of refusing it ([user guide](user-guide.md#damaged-input-salvage-mode)). Exit status 3 means converted, with gaps |
+| `--salvage-note` | With `--salvage` and DSF output: a damaged file's tag also gets a `salvage` note (a user text frame) with the number of gaps, the samples missing per channel and the first gap, added to the `--tag` values or written alone ([user guide](user-guide.md#damaged-input-salvage-mode)). Without `--salvage` it is a usage error (exit status 2) |
 | `--single-thread` | One thread per file |
 
 ## Batch mode

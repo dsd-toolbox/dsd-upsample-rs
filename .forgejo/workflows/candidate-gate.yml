@@ -521,6 +521,7 @@ jobs:
         env:
           MIRIFLAGS: -Zmiri-strict-provenance
         run: |
+          rustup component add --toolchain $FUZZ_NIGHTLY miri rust-src
           mkdir -p gate-out
           cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib 2>&1 | tee gate-out/miri.log
       - uses: actions/upload-artifact@v3

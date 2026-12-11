@@ -2,6 +2,7 @@
 # for Linux x86-64, on every push and pull request. The macOS and Windows legs stay on GitHub.
 # Runs on label lab-gate (image .forgejo/gate.Containerfile: rustup with the pinned toolchains,
 # clang with the AddressSanitizer runtime, valgrind, Python with NumPy and SciPy).
+# Miri has its own file, miri.yml.
 name: CI
 on:
   push:
@@ -37,7 +38,8 @@ jobs:
       - run: rustup default "$RUST_STABLE"
       - run: CARGO_FLAGS=--locked tools/musl-check.sh
   doc:
-    runs-on: lab-gate
+    runs-on: lab-container   # short: not behind the long jobs of lab-gate; the same image
+    container: {image: "localhost/lab/ci-gate:1"}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +66,8 @@ jobs:
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
   fuzz-build:
-    runs-on: lab-gate
+    runs-on: lab-container   # short: not behind the long jobs of lab-gate; the same image
+    container: {image: "localhost/lab/ci-gate:1"}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -80,16 +83,3 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup default 1.83
       - run: cargo test --locked --workspace --release
-  # Miri over the C interface's unit tests: all of the workspace's unsafe code is in dsd-upsample-capi
-  # (the core crate is #![forbid(unsafe_code)]), so Miri runs there. Not run under Miri: the C tests
-  # (they call into C, which Miri cannot execute; tools/c-leak.sh covers them under AddressSanitizer)
-  # and the integration tests (golden-hash numerics, no unsafe). The test that streams every input/output
-  # pair runs two of its four cases under cfg(miri), see crates/dsd-upsample-capi/src/lib.rs.
-  miri:
-    runs-on: lab-gate
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib
-        env:
-          MIRIFLAGS: -Zmiri-strict-provenance

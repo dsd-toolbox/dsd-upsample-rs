@@ -279,7 +279,7 @@ The audio-band states are scaled by powers of two measured with `tools/modulator
 (the largest state value over the stress signals at ±0.51, 60 s each, rounded up so that
 the states stay within ±0.75). Powers of two make the scaled recurrence produce exactly the
 bits of the unscaled one, which `gen_tables.py` checks. The state clip stays at 1.5 and the
-reset at 64 consecutive clipped samples: with these tables they are a last resort that no
+reset at 64 consecutive clipped samples (a time rule: 128 at DSD512 and 256 at DSD1024): with these tables they are a last resort that no
 test reached at the defaults.
 
 ## The earlier tables

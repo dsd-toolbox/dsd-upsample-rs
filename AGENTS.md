@@ -2,7 +2,7 @@
 
 - **Before every push run `make check`** (format, clippy with `-D warnings`, the debug tests and the
   Python unit tests; quiet when green). CI runs heavier checks on top: release tests, heap-flat, the C
-  smoke test and leak loop, musl, docs, fuzz build, MSRV and Miri (`tools/local-ci.sh` runs most on one machine).
+  smoke test and leak loop, musl, docs, fuzz build and MSRV; Miri when the C interface changes (`tools/local-ci.sh` runs most on one machine).
 - **Licence boundary.** No GPL or LGPL code, tables or coefficients are copied into this
   repository's crates. Designs come from published literature and permissively licensed
   tools; record the source of every borrowed idea, design method or table in
@@ -23,4 +23,3 @@
 - Internal main of this repository is public main plus the merged, not yet released work. GitHub receives it by the mirror; nothing is merged on GitHub. Issues are worked on the internal twin here, never on GitHub.
 - The old `-dev` and `-work` repositories of this product are reference only. Do not push to them.
 - Never delete history (branch, tag, commit): decide, then move the branch under `archive/`.
-- The first job of a Developer here is the issue "Reconcile the local repositories with the public one" (it carries `RECONCILE-SURVEY.md`).

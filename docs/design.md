@@ -13,7 +13,7 @@ flowchart LR
   B["DSD128, DSD256"] -- "byte-LUT Kaiser FIR (30/70 kHz)" --> P
   C["PCM 44.1 to 176.4 kHz"] -- "steep ×2 + half-bands" --> P
   R["PCM 48, 96, 192, 384 kHz"] -- "×147/160 polyphase, then as 44.1 to 352.8 kHz" --> C
-  P["PCM 352.8 kHz"] --> G["gain"] --> H["×2 half-bands"] --> D["TPDF dither (optional)"] --> L["limit"] --> M["CRFB modulator"] --> O["DSD64 (from PCM), DSD128, DSD256"]
+  P["PCM 352.8 kHz"] --> G["gain"] --> H["×2 half-bands"] --> D["TPDF dither (optional)"] --> L["limit"] --> M["CRFB modulator"] --> O["DSD64 (from PCM), DSD128 to DSD1024"]
 ```
 
 - **Containers and DSD64 decimation** come from the `dsd2pcm` crate (a crates.io
@@ -41,7 +41,7 @@ flowchart LR
   H_inf 1.30 to 1.38 (`tools/modulator/design.py`). See
   [modulator design](modulator-design.md). Overload: input hard limit (default 0.51, that
   is 0.17 dB above 0 dB SACD), states clipped at 1.5, reset after 64 consecutive clipped
-  samples; all counted.
+  samples (the same time, 5.67 µs, at DSD512 and DSD1024: 128 and 256 samples); all counted.
 - **Dither**: optional TPDF, ±1 LSB at 24 bits, SplitMix64 seeded per channel.
 - **Threads**: two per channel, front end (decimator, interpolators, dither) and modulator,
   joined by bounded queues; the stages after the decimator run in blocks of 1024 samples so
