@@ -1,0 +1,35 @@
+# Miri over the C interface's unit tests: all of the workspace's unsafe code is in dsd-upsample-capi
+# (the core crate is #![forbid(unsafe_code)]), so Miri runs there. Not run under Miri: the C tests
+# (they call into C, which Miri cannot execute; tools/c-leak.sh covers them under AddressSanitizer)
+# and the integration tests (golden-hash numerics, no unsafe). The test that streams every input/output
+# pair runs two of its four cases under cfg(miri), see crates/dsd-upsample-capi/src/lib.rs.
+#
+# One run takes 1.3 to 1.8 hours on one core and holds a lab-gate slot that long. So it runs for a pull
+# request that changes the unsafe code, the dependencies or this file, once a night on main, and by hand.
+# The candidate gate runs it for every release. Not a required check.
+name: Miri
+on:
+  pull_request:
+    paths:
+      - 'crates/dsd-upsample-capi/**'
+      - 'Cargo.lock'
+      - '.forgejo/workflows/miri.yml'
+  schedule:
+    - cron: '13 3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FUZZ_NIGHTLY: nightly-2026-11-01
+jobs:
+  miri:
+    runs-on: lab-gate
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      # The runner image's nightly can lack the miri component (run 11122): add it, a no-op when present.
+      - run: rustup component add --toolchain "$FUZZ_NIGHTLY" miri rust-src
+      - run: cargo +$FUZZ_NIGHTLY miri test --locked -p dsd-upsample-capi --lib
+        env:
+          MIRIFLAGS: -Zmiri-strict-provenance
