@@ -15,7 +15,7 @@ their own kernels (5.14 to 7.3, one at a time, 2 GiB each) are run by the lab's 
 ## The legs
 
 Runner labels: `lab-arm64` (native, no mount) and `lab-arm64-fuse` (a mount is needed; no leg of
-this product needs it today). Neither label has a runner yet. In the workflow `.forgejo/workflows/arm64.yml`
+this product needs it today). judy serves both since 10 Dec 2026. In the workflow `.forgejo/workflows/arm64.yml`
 a `probe` job decides whether the legs run; if not, the legs are **skipped** and the `probe` job's log
 says why. They do not fail and do not wait in the queue.
 
@@ -37,7 +37,7 @@ token, which could never have said yes.
 |---|---|---|---|---|
 | `test-arm64` | `cargo test --release --workspace` (golden hashes), CLI and C library build, glibc 2.34 floor, C smoke test | pull requests touching code; nightly | not yet: a required check only after ten green runs | runner label `lab-arm64` |
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | pull requests touching code; nightly | not yet | runner label `lab-arm64` |
-| `userlands-arm64` | the test binaries run in UBI 9, Debian 12, Ubuntu 24.04 and Alpine 3.22 containers | nightly, by hand | no | `lab-arm64` and rootless containers for the runner account (image fix pending) |
+| `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | nightly, by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | nightly, by hand | no | `lab-arm64` |
 | candidate gate on ARM | `test-arm64` and `product-arm64` at the candidate tag | candidate gate, by hand until wired | yes, once the legs have a track record | `lab-arm64` and a change to `candidate-gate.yml` |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
