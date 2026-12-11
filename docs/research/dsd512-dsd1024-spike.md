@@ -339,6 +339,32 @@ low-order loops and some orders on silence; the existing data show order 5 doing
 the floors drop, so the limit becomes *stricter* and may be below the decoder's own floor.
 **Proposal:** limit = higher of (DSD256 floor + 6 dB, decoder floor + 6 dB); report both and the decoder floor. Keep all DC offsets in the idle set (they are the usual trigger of limit cycles, #7).
 
+**Measured (idle-tone survey F4, 11 Dec 2026).** `tools/modulator/idle.py` ran its full set: DSD256, DSD512 and DSD1024, orders 5 to 8, 19 inputs each (silence, DC at +-1 LSB of 24 and 16 bit, +-1e-4, +-1e-3, +-1e-2, +-0.1, +-0.25, a full-rate alternating +-1 LSB pattern, a 1 kHz square wave at +-1 LSB), 228 runs in all. Each run settles 0.3 s, then decodes to 352.8 kHz and analyses 2^18 points in 20 Hz to 20 kHz.
+
+- **No overload, no limit cycle.** In all 228 runs: 0 blow-ups, 0 clipped states, 0 resets, and no period of 65536 bits or shorter in the last second of any DC input.
+- **Silence and the alternating +-1 LSB input show no tone.** The strongest 21-bin peak stays below the rest of the band noise in all 12 configurations (the tool flags a tone at +6 dB above it). It comes closest, within about 6 dB of the noise, for order 6 at all three rates, for order 5 and 7 at one rate each (alternating input: DSD256 order 5, DSD1024 order 7) and on DSD1024 order 6 (alternating, -1.3 dB); none crosses the limit.
+- **The "tone" flag of the tool is true for every non-zero DC and every square-wave input, by construction**: the input itself is the peak (at the 20 Hz edge of the band for DC). It must not be read as a finding; only silence and the alternating inputs test for idle tones. The DC rows show instead that the decoded DC level is reproduced (for example `dc+lsb24` stands 19 to 81 dB above the in-band noise, rising with rate and order).
+- **The in-band noise floor on silence** (20 Hz to 20 kHz, decoder included) falls with rate and order from -196 dBFS (DSD256, order 5) to -274 dBFS (DSD1024, orders 6 and 7); the lowest values are below any decoder floor of a real DAC, so the "decoder floor + 6 dB" branch of the proposal above decides the limit at DSD512 and DSD1024.
+
+Spur minus in-band noise (the part outside the peak's 21 bins), silence and the worst of the two alternating inputs:
+
+| DSD | order | silence | worst alternating | in-band noise on silence |
+|---|---|---|---|---|
+| 256 | 5 | -17.1 dB | -3.8 dB | -196 dBFS |
+| 256 | 6 | -2.9 dB | -5.2 dB | -214 dBFS |
+| 256 | 7 | -17.4 dB | -14.2 dB | -238 dBFS |
+| 256 | 8 | -15.5 dB | -14.5 dB | -250 dBFS |
+| 512 | 5 | -15.1 dB | -15.8 dB | -229 dBFS |
+| 512 | 6 | -3.5 dB | -5.7 dB | -254 dBFS |
+| 512 | 7 | -22.7 dB | -18.2 dB | -269 dBFS |
+| 512 | 8 | -19.6 dB | -19.1 dB | -255 dBFS |
+| 1024 | 5 | -8.3 dB | -12.6 dB | -263 dBFS |
+| 1024 | 6 | -23.5 dB | -1.3 dB | -274 dBFS |
+| 1024 | 7 | -23.9 dB | -4.0 dB | -274 dBFS |
+| 1024 | 8 | -21.2 dB | -19.3 dB | -270 dBFS |
+
+Limits of this result: one seed, one settle time, one decoder; the margin is from a single 2^18-point spectrum per run and not averaged. Reproduce with `python3 tools/modulator/idle.py OUT.jsonl --jobs 4` (numpy and scipy).
+
 ### 4.3 Out-of-band noise "within 3 dB of the NTF prediction"
 
 The linear model is approximate for 1 bit (#13). **Proposal:** first compare prediction to measurement at DSD64 to 256 (F2). If it holds to 3 dB there,
