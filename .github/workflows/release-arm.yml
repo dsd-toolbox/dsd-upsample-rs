@@ -1,0 +1,167 @@
+# Linux aarch64 release files, built apart from release.yml so that a red ARM job never holds
+# up the other platforms. For a v* tag (the same tagged commit as release.yml) it builds and
+# tests natively on GitHub's ARM runner (the full suite in release, golden hashes included),
+# packages the archive with its SHA-256, attests it, and adds both to the same GitHub release:
+# the draft that release.yml made, or the published release. Then it removes the line "the ARM
+# files follow" from the release notes.
+#
+# Releases may be immutable once published (no files can be added). The upload then fails;
+# the files go to a release of their own, tagged arm-vX.Y.Z on the same commit, and the notes
+# of the main release link to it. Either way the files and the tests are the same.
+#
+# Run again, no new version: Actions > Release (Linux aarch64) > Run workflow, with the tag
+# (for example v1.2.3) in "tag". If the ARM part fails on a tag, the workflow opens one issue
+# (with the pipeline's work label) and closes it when the files are out.
+#
+# Dry run: a manual run with "tag" empty builds and tests from the chosen ref and keeps the
+# archive as a workflow artifact only. "simulate_failure" makes the ARM job fail on purpose,
+# to show that release.yml's dry run does not depend on it.
+name: Release (Linux aarch64)
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to add the aarch64 files to (empty: dry run)"
+        required: false
+        default: ""
+      simulate_failure:
+        description: "Dry run only: fail the ARM job on purpose"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  RUST_STABLE: 1.100.0
+  # The tag of a tag push or of a re-run; empty on a dry run.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux-aarch64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: The tag, if any, looks like a release tag
+        run: |
+          case "$TAG" in ""|v[0-9]*) ;; *) echo "::error::'$TAG' is not a v* release tag"; exit 1 ;; esac
+          if [ -n "$TAG" ] && [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" >/dev/null \
+              || { echo "::error::no tag $TAG"; exit 1; }
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || '' }}
+          persist-credentials: false
+      - name: Simulated failure (dry run only)
+        if: inputs.simulate_failure && env.TAG == ''
+        run: echo "::error::simulated failure of the aarch64 job"; exit 1
+      - name: Tag matches the version
+        if: env.TAG != ''
+        run: |
+          want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          [ "${TAG#v}" = "$want" ] || { echo "::error::tag $TAG is not v$want"; exit 1; }
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      # The same tests as the other platforms, natively on aarch64.
+      - name: Tests (release, golden hashes)
+        run: cargo test --locked --workspace --release
+      - run: cargo build --locked --release -p dsd-upsample-cli -p dsd-upsample-capi
+      - name: glibc floor (2.34)
+        run: sh tools/glibc-floor.sh 2.34 target/release/dsd-upsample target/release/libdsd_upsample.so
+      - name: Package
+        run: |
+          t=${TAG:-${GITHUB_REF_NAME//\//-}}
+          sh .github/scripts/package-linux.sh aarch64-unknown-linux-gnu "$t"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: linux-aarch64-unknown-linux-gnu
+          path: dsd-upsample-*.tar.gz*
+          if-no-files-found: error
+  publish-arm:
+    needs: linux-aarch64
+    if: github.event_name == 'push' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+          path: src
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: linux-aarch64-unknown-linux-gnu
+          path: dist
+      # Exactly these two files, or nothing is added.
+      - name: Check the file list and the sums
+        run: sh src/.github/scripts/check-release-files.sh arm "$TAG" dist
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/dsd-upsample-*.tar.gz
+      # The main release comes from release.yml, which may still be running (or waiting for
+      # the signing approval): wait for it, up to five hours. A tag with no release by then
+      # fails this job; run it again later with the tag.
+      - name: Wait for the release
+        run: |
+          for _ in $(seq 1 300); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
+            sleep 60
+          done
+          echo "::error::no release $TAG after five hours"; exit 1
+      - name: Add the files to the release
+        run: |
+          if gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber; then
+            echo "added to $TAG"
+            echo "notes=main" >> "$GITHUB_ENV"
+          else
+            # Published and immutable: a release of its own on the same commit.
+            echo "::warning::could not add files to $TAG (immutable?); making the release arm-$TAG"
+            sha=$(git -C src rev-parse "refs/tags/$TAG^{commit}")
+            if ! gh release view "arm-$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release create "arm-$TAG" --repo "$GITHUB_REPOSITORY" --target "$sha" \
+                --title "$TAG, Linux aarch64" --notes "The Linux aarch64 files of $TAG, built from the same commit with the same tests, sums and attestations." 
+            fi
+            gh release upload "arm-$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            echo "notes=own" >> "$GITHUB_ENV"
+          fi
+      # The notes never name files that are not there: drop the "follow" line (marker comment
+      # and sentence); with a release of its own, point to it.
+      - name: Update the release notes
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          awk '/<!-- arm-follows -->/ { skip = 2 } skip > 0 { skip--; next } { print }' notes.md > notes.new
+          if [ "$notes" = own ]; then
+            printf '\nThe Linux aarch64 files are in [arm-%s](%s/%s/releases/tag/arm-%s).\n' \
+              "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> notes.new
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.new
+  # One open issue while the files are missing, closed when they are out.
+  arm-issue:
+    needs: [linux-aarch64, publish-arm]
+    if: always() && (github.event_name == 'push' || inputs.tag != '')
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Open or close the issue
+        run: |
+          title="Release $TAG: Linux aarch64 files are not out yet"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ "${{ needs.publish-arm.result }}" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --repo "$GITHUB_REPOSITORY" \
+              --comment "The Linux aarch64 files for $TAG are out."
+          elif [ -z "$open" ]; then
+            label="agent:"" go"
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --color 0e8a16 2>/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "$label" --body "The Linux aarch64 part of the release $TAG did not finish ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). The other platforms are not affected. Run the workflow Release (Linux aarch64) again with tag $TAG; no new version is needed. The release notes say the ARM files follow until they are added."
+          fi

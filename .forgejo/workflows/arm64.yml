@@ -7,19 +7,10 @@
 #   2. the repository or organisation variable LAB_ARM64: `true` runs the legs, `false` skips them;
 #   3. the server's runner list. The job's own token may NOT read that list (HTTP 403, seen on every run so far),
 #      so this only works when the secret RUNNERS_READ_TOKEN holds a token that may; without it the legs are skipped.
-# Not a required check. Triggers: pull requests that touch ARM-relevant paths (the small set), a nightly run (the
-# wide set), and by hand.
+# ARM follows the other platforms (owner, 11 Dec 2026): no pull request, merge or release waits for these legs.
+# They run nightly and by hand (also on a branch, to prove a change to this file).
 name: arm64
 on:
-  pull_request:
-    paths:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'tools/glibc-floor.sh'
-      - '.forgejo/workflows/arm64.yml'
-      - '.forgejo/scripts/arm-setup.sh'
-      - 'docs/arm64-test-plan.md'
   schedule:
     - cron: '37 3 * * *'
   workflow_dispatch:
@@ -52,7 +43,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           LAB_ARM64: ${{ vars.LAB_ARM64 }}
         run: |
-          # Nightly and manual runs take the wide matrix; a pull request takes the small set.
+          # Nightly and manual runs take the wide matrix.
           case "$EVENT" in schedule|workflow_dispatch) echo "wide=true" >> "$GITHUB_OUTPUT";; *) echo "wide=false" >> "$GITHUB_OUTPUT";; esac
           run_legs() { echo "$1"; echo "arm64=true" >> "$GITHUB_OUTPUT"; exit 0; }
           skip_legs() { echo "NOTICE: $1: the ARM legs are skipped, not failed (docs/arm64-test-plan.md)"; echo "arm64=false" >> "$GITHUB_OUTPUT"; exit 0; }
@@ -80,7 +71,7 @@ jobs:
             *) if [ "$HAS_READ_TOKEN" = true ]; then why="with the secret RUNNERS_READ_TOKEN"; else why="with the job's own token, which may not read the runner list; set the variable LAB_ARM64 or the secret RUNNERS_READ_TOKEN"; fi
                skip_legs "could not list the runners ($out, $why), so it is NOT known whether a runner is online";;
           esac
-  # Small set, every pull request that touches code: native build and the full test suite with the golden hashes.
+  # Small set: native build and the full test suite with the golden hashes.
   test-arm64:
     needs: probe
     if: needs.probe.outputs.arm64 == 'true'

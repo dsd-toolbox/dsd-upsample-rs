@@ -1,9 +1,11 @@
-# Release builds on a v* tag: the CLI and the C library for Linux x86_64 and aarch64 (glibc), macOS
+# Release builds on a v* tag: the CLI and the C library for Linux x86_64 (glibc), macOS
 # (universal, signed and notarized) and Windows x86_64 (signed unless WINDOWS_SIGNING is off),
 # with SHA-256 sums and build provenance attestations, into a draft GitHub release that the
 # maintainer publishes. Each build job first runs the full test suite in release, golden
-# hashes included, on its runner (the macOS job on arm64). Linux aarch64 is built and
-# tested natively on GitHub's ARM runner; Windows on ARM ships only once tested on ARM64 Windows.
+# hashes included, on its runner (the macOS job on arm64). Linux aarch64 is NOT part of this
+# workflow: release-arm.yml builds and tests it natively on GitHub's ARM runner for the same
+# tag and adds it to the same release, so a red ARM job never holds this release up. The notes
+# say "the ARM files follow" until then. Windows on ARM ships only once tested on ARM64 Windows.
 #
 # Building and signing are separate jobs. The build jobs (linux, macos, windows) have no
 # environment and read no secret. Signing runs in macos-sign and windows-sign, which take the
@@ -52,9 +54,8 @@ jobs:
     strategy:
       matrix:
         include:
+          # Linux aarch64 is in release-arm.yml.
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          # Native on GitHub's hosted ARM runner: the tests (golden hashes) run on aarch64.
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -82,23 +83,7 @@ jobs:
       - name: glibc floor (2.34)
         run: sh tools/glibc-floor.sh 2.34 target/release/dsd-upsample target/release/libdsd_upsample.so
       - name: Package
-        run: |
-          ref=${GITHUB_REF_NAME//\//-}
-          d=dsd-upsample-${ref}-${{ matrix.target }}
-          mkdir -p "$d/lib" "$d/include"
-          cp target/release/dsd-upsample "$d/"
-          cp target/release/libdsd_upsample.so "$d/lib/libdsd_upsample.so.1"
-          ln -s libdsd_upsample.so.1 "$d/lib/libdsd_upsample.so"
-          cp target/release/libdsd_upsample.a "$d/lib/"
-          mkdir -p "$d/lib/pkgconfig"
-          # ${pcfiledir} is pkg-config's own variable, written into the .pc file as is.
-          # shellcheck disable=SC2016
-          sed -e 's|^prefix=@PREFIX@$|prefix=${pcfiledir}/../..|' -e "s|@VERSION@|${GITHUB_REF_NAME#v}|" \
-            crates/dsd-upsample-capi/dsd_upsample.pc.in > "$d/lib/pkgconfig/dsd_upsample.pc"
-          cp crates/dsd-upsample-capi/include/dsd_upsample.h "$d/include/"
-          cp README.md LICENSE-MIT LICENSE-APACHE NOTICE "$d/"
-          tar -czf "$d.tar.gz" "$d"
-          sha256sum "$d.tar.gz" > "$d.tar.gz.sha256"
+        run: sh .github/scripts/package-linux.sh "${{ matrix.target }}" "${GITHUB_REF_NAME//\//-}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: linux-${{ matrix.target }}
@@ -408,33 +393,18 @@ jobs:
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: linux-aarch64-unknown-linux-gnu
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
           name: macos-universal
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: windows-x86_64-pc-windows-msvc
           path: dist
-      # Exactly these eight files, or no release: the Windows name says "unsigned" when
-      # WINDOWS_SIGNING is off.
+      # Exactly these six files, or no release (the ARM files have their own list in
+      # release-arm.yml): the Windows name says "unsigned" when WINDOWS_SIGNING is off.
       - name: Check the file list and the sums
         env:
           SIGN_MODE: ${{ vars.WINDOWS_SIGNING || 'required' }}
-        run: |
-          t=$GITHUB_REF_NAME
-          w=dsd-upsample-$t-x86_64-pc-windows-msvc.zip
-          [ "$SIGN_MODE" = off ] && w=dsd-upsample-$t-unsigned-x86_64-pc-windows-msvc.zip
-          want=$(printf '%s\n' "dsd-upsample-$t-x86_64-unknown-linux-gnu.tar.gz" \
-            "dsd-upsample-$t-aarch64-unknown-linux-gnu.tar.gz" \
-            "dsd-upsample-$t-macos-universal.zip" "$w" | sed 'p;s/$/.sha256/' | sort)
-          have=$(find dist -mindepth 1 -printf '%P\n' | sort)
-          if [ "$have" != "$want" ]; then
-            printf 'want:\n%s\nhave:\n%s\n' "$want" "$have"; exit 1
-          fi
-          cd dist && for f in *.sha256; do sha256sum -c "$f"; done
+        run: sh src/.github/scripts/check-release-files.sh main "$GITHUB_REF_NAME" dist "$SIGN_MODE"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: |
@@ -446,6 +416,8 @@ jobs:
           sh src/.github/scripts/release-notes.sh \
             --link-base "https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME" \
             "${GITHUB_REF_NAME#v}" src/CHANGELOG.md > release-notes.md
+          # Removed by release-arm.yml when the Linux aarch64 files are added.
+          printf '\n<!-- arm-follows -->\nThe Linux aarch64 files follow for this version and are added to this release.\n' >> release-notes.md
       - name: GitHub release (draft; the maintainer publishes it)
         env:
           GH_TOKEN: ${{ github.token }}
