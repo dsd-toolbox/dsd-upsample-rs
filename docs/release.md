@@ -12,9 +12,9 @@ process shared by all DSD Toolbox projects is in
 2. Bump the workspace version, update `CHANGELOG.md` (the release notes come from it: the
    `## X.Y.Z - YYYY-MM-DD` section, dated, not `LAUNCH-DATE`), tag `vX.Y.Z` and push the
    tag. `.github/workflows/release.yml` then:
-   - on `ubuntu-24.04` (x86_64), checks that `CHANGELOG.md` has that section
+   - on `ubuntu-24.04` (x86_64) and `ubuntu-24.04-arm` (aarch64), checks that `CHANGELOG.md` has that section
      (`.github/scripts/release-notes.sh`), runs the full test suite
-     in release natively, golden hashes included, then builds the CLI and the C library,
+     in release natively on each, golden hashes included, then builds the CLI and the C library,
      checks the glibc floor (2.34) and packages a `.tar.gz` with its `.sha256`;
    - on `macos-15`, runs the full test suite in release (arm64) and builds a universal (arm64
      and x86_64) CLI and library; this job has no environment and no secrets, and it hands
@@ -50,7 +50,7 @@ environment secret; the names are at the top of `release.yml`.
 
 ## Distribution
 
-- **Linux:** the release archive for x86_64 (glibc 2.34 or later) and
+- **Linux:** the release archives for x86_64 and aarch64 (glibc 2.34 or later) and
   `cargo install dsd-upsample-cli`.
 - **macOS:** the universal release archive, signed and notarised, and `cargo install`. Never
   an unsigned macOS binary: Gatekeeper holds a quarantined unsigned binary behind a dialog.

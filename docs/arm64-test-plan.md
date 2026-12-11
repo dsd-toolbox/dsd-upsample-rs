@@ -59,12 +59,12 @@ slot). Wide matrix: everything else, nightly or at the candidate.
 | Artifact | Built by | Proved by | Status |
 |---|---|---|---|
 | macOS universal archive (arm64 and x86_64 slices) | release workflow on GitHub's macOS arm64 runner | the same tests on that runner (release, golden hashes) | tested on GitHub's runner only; no lab leg |
-| Linux aarch64 archive | **not published** | `test-arm64`, once a runner exists | `cargo install` builds from source; the install guide says aarch64 follows when the ARM test machine arrives |
+| Linux aarch64 archive | release workflow on GitHub's `ubuntu-24.04-arm` runner | the same tests on that runner (release, golden hashes), glibc 2.34 floor; `test-arm64` on the board | in the release workflow from the first release after 0.1.1 |
 | Windows on ARM | **not published** | none | not a release target |
 | crates.io source | n/a | builds and tests with `test-arm64` | none |
 
-A Linux aarch64 archive is added to the release workflow only after `test-arm64` is green on the
-board for the release candidate.
+The candidate gate must show `test-arm64` green on the board for the release candidate before
+the tag.
 
 ## Product specifics
 
