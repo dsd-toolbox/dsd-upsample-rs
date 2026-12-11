@@ -45,7 +45,9 @@ jobs:
     steps:
       - name: The tag, if any, looks like a release tag
         run: |
-          case "$TAG" in ""|v[0-9]*) ;; *) echo "::error::'$TAG' is not a v* release tag"; exit 1 ;; esac
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::the tag is not a vX.Y.Z release tag"; exit 1
+          fi
           if [ -n "$TAG" ] && [ "${{ github.event_name }}" = workflow_dispatch ]; then
             git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" >/dev/null \
               || { echo "::error::no tag $TAG"; exit 1; }
@@ -156,7 +158,7 @@ jobs:
         run: |
           title="Release $TAG: Linux aarch64 files are not out yet"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
-            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
           if [ "${{ needs.publish-arm.result }}" = success ]; then
             [ -z "$open" ] || gh issue close "$open" --repo "$GITHUB_REPOSITORY" \
               --comment "The Linux aarch64 files for $TAG are out."
