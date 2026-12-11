@@ -134,6 +134,12 @@ full profile (about 24 GB of memory per parallel job).
   settings, and each build's defaults), or a change that is explained and accepted in the design
   decisions and recorded in the suite, which marks it "explained by decision".
 
+Salvage mode needs no measurement of its own. The undamaged parts of a salvaged output are
+byte-identical to the normal conversion of a file holding the same samples, with each gap
+replaced by silence of the same length; `crates/dsd-upsample/tests/salvage.rs` compares the
+bytes for DSF, DSDIFF and FLAC input (truncated, damaged mid-stream, unpatched sizes). Equal bytes
+measure equal, so the suite above covers them.
+
 ### 8. Headroom and modulator stability of every accepted combination
 
 When a candidate changes a modulator table, the default gain, the default input limit, an
