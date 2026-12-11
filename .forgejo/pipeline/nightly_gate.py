@@ -20,7 +20,7 @@ DONE = ("success", "failure", "cancelled", "skipped")
 ARM_WORKFLOW = "nightly-arm.yml"
 ARM_TITLE = "Nightly ARM run red"
 ARM_PRODUCTS = ("sacdfs", "dsd-upsample-rs", "dsd2pcm-rs", "dsd-measure")
-ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, 30 min apart (more than the 25 min job timeout): one watch holds a pipeline-small seat at a time; after the ARM runs (02:17, 02:47, 03:37, 03:37 UTC) and judy's one slot per label; waits up to ARM_WAIT (15 min) for a run still going; the job runs on pipeline-small, so it never holds a pipeline-wait seat
+ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, after the ARM runs (02:17 to 03:37); 30 minutes apart, more than the 25-minute job timeout, so at most one watch holds a pipeline-small seat; each waits up to ARM_WAIT (20 min) for a run still going
 ARM_AGE = 20 * 3600            # a run older than this is not last night's: the ARM run did not happen
 
 
@@ -33,7 +33,7 @@ def nightly_cron(name):
 
 
 def arm_watch_cron(name):
-    """Own start time per ARM product, 30 minutes apart, so the watches never hold the short-job seats together. Pure."""
+    """Cron of a product's ARM watch (own start time, 30 minutes apart from the others). Pure."""
     h, m = ARM_WATCH_START.get(name, (8, 17))
     return "%d %d * * *" % (m, h)
 
@@ -184,7 +184,7 @@ def arm_runs(api, repo, token, now, max_pages=40):
     return out
 
 
-def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "900")), poll=120, now=time.time):
+def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "1200")), poll=120, now=time.time):
     """Judge last night's ARM run: red or missing -> one open issue ARM_TITLE (not filed twice); green -> close it. Returns 0, or 1 when the run list cannot be read."""
     deadline = time.time() + wait
     while True:
