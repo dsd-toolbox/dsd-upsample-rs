@@ -20,7 +20,7 @@ DONE = ("success", "failure", "cancelled", "skipped")
 ARM_WORKFLOW = "nightly-arm.yml"
 ARM_TITLE = "Nightly ARM run red"
 ARM_PRODUCTS = ("sacdfs", "dsd-upsample-rs", "dsd2pcm-rs", "dsd-measure")
-ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, after the ARM runs (02:17 to 03:37); 30 minutes apart, more than the 25-minute job timeout, so at most one watch holds a pipeline-small seat; each waits up to ARM_WAIT (20 min) for a run still going
+ARM_WATCH_START = {"sacdfs": (6, 17), "dsd-upsample-rs": (6, 47), "dsd2pcm-rs": (7, 17), "dsd-measure": (7, 47)}   # UTC, after the ARM runs (02:17 to 03:37); 30 minutes apart, more than the 25-minute job timeout, so at most one watch holds a pipeline-small seat; each waits up to ARM_WAIT (15 min) for a run still going
 ARM_AGE = 20 * 3600            # a run older than this is not last night's: the ARM run did not happen
 
 
@@ -184,7 +184,7 @@ def arm_runs(api, repo, token, now, max_pages=40):
     return out
 
 
-def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "1200")), poll=120, now=time.time):
+def run_arm(api, repo, token, wait=int(os.environ.get("ARM_WAIT", "900")), poll=120, now=time.time):
     """Judge last night's ARM run: red or missing -> one open issue ARM_TITLE (not filed twice); green -> close it. Returns 0, or 1 when the run list cannot be read."""
     deadline = time.time() + wait
     while True:
