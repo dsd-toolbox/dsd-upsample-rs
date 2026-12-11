@@ -471,7 +471,7 @@ jobs:
   perf:
     runs-on: lab-perf
     timeout-minutes: 180
-    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, miri]
+    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, miri, tsan]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -530,15 +530,42 @@ jobs:
           name: miri
           path: gate-out
           if-no-files-found: warn
+  tsan:
+    runs-on: lab-gate
+    needs: [resolve]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+      # The gate scripts come from the workflow's own ref, not the tested commit, so tags older than the gate can be gated.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gate-src
+          sparse-checkout: tools/gate
+      - run: rm -rf tools/gate && mkdir -p tools && cp -r .gate-src/tools/gate tools/gate && rm -rf .gate-src
+      - run: mkdir -p gate-out && echo "GATE_OUT=$PWD/gate-out" >> "$GITHUB_ENV"
+      - name: 2. ThreadSanitizer over the CLI batch workers and the cancel path, with its positive control
+        run: |
+          rustup component add --toolchain $FUZZ_NIGHTLY rust-src
+          tools/gate/tsan.sh
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: tsan
+          path: gate-out
+          if-no-files-found: warn
   verdict:
     runs-on: lab-container
     if: always()
-    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, perf, miri]
+    needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, perf, miri, tsan]
     steps:
       - name: Verdict
         env:
-          RESULTS: ${{ needs.fuzz-a.result }} ${{ needs.fuzz-b.result }} ${{ needs.heap-flat.result }} ${{ needs.soak.result }} ${{ needs.c-leak.result }} ${{ needs.bytes-at-exit.result }} ${{ needs.valgrind.result }} ${{ needs.hour-run.result }} ${{ needs.stability.result }} ${{ needs.quality.result }} ${{ needs.perf.result }} ${{ needs.miri.result }}
-          NAMES: fuzz-a fuzz-b heap-flat soak c-leak bytes-at-exit valgrind hour-run stability quality perf miri
+          RESULTS: ${{ needs.fuzz-a.result }} ${{ needs.fuzz-b.result }} ${{ needs.heap-flat.result }} ${{ needs.soak.result }} ${{ needs.c-leak.result }} ${{ needs.bytes-at-exit.result }} ${{ needs.valgrind.result }} ${{ needs.hour-run.result }} ${{ needs.stability.result }} ${{ needs.quality.result }} ${{ needs.perf.result }} ${{ needs.miri.result }} ${{ needs.tsan.result }}
+          NAMES: fuzz-a fuzz-b heap-flat soak c-leak bytes-at-exit valgrind hour-run stability quality perf miri tsan
           SHA: ${{ needs.resolve.outputs.sha }}
           TOKEN: ${{ secrets.VERDICT_TOKEN }}   # the token of the account `gate-verdict`; the job's own token is not accepted as a verdict
           API: ${{ github.server_url }}/api/v1

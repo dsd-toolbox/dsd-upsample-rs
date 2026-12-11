@@ -59,6 +59,8 @@ must fail it.
 - Bytes at exit: the release CLI under a preloaded counting allocator, batch mode with 1, 10
   and 130 conversions, plus valgrind memcheck on the 130 run; the bytes still allocated at
   exit do not depend on the number of conversions, and every remaining block is named.
+- ThreadSanitizer (`tools/gate/tsan.sh`): the CLI built with `-Zsanitizer=thread -Zbuild-std`, a multi-file batch and
+  batches cancelled by SIGINT; any reported race is red, and a deliberately racing C program must be caught.
 - The soak test with 1,200 conversions (`SOAK_N=1200`): threads back to their baseline after every
   conversion; resident memory recorded as an observation.
 - The C leak loop (`tools/c-leak.sh 1000`) under AddressSanitizer with leak detection.
