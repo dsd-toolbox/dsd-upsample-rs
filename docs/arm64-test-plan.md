@@ -2,8 +2,9 @@
 
 # ARM (aarch64 Linux) test plan
 
-Status: plan and workflow written; **no ARM leg has run yet** because no runner carries the labels
-below. This page says per leg what it needs.
+Status: the ARM legs run on the board since 11 Dec 2026 (`LAB_ARM64` is `true`; the `arm64.yml`
+run on pull request #55 passed). The speed figures await a repeat with the method of
+[measurements](measurements.md) before they are published. This page says per leg what it needs.
 
 ## What the test machine is
 
@@ -48,7 +49,6 @@ slot). Wide matrix: everything else. Both run nightly or by hand.
 
 ## Not covered
 
-- **No ARM test has run in the lab yet.** Until the first run, nothing on this page is evidence.
 - FreeBSD and other non-Linux guests on ARM; Windows on ARM (not a release target, never run).
 - 32-bit ARM, and aarch64 CPUs other than the one in this board (other cores can differ in speed, not in output).
 - Kernels in virtual machines are by hand, not part of the pull request workflow.
