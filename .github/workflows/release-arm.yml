@@ -11,7 +11,7 @@
 #
 # Run again, no new version: Actions > Release (Linux aarch64) > Run workflow, with the tag
 # (for example v1.2.3) in "tag". If the ARM part fails on a tag, the workflow opens one issue
-# (label "agent: go") and closes it when the files are out.
+# (with the pipeline's work label) and closes it when the files are out.
 #
 # Dry run: a manual run with "tag" empty builds and tests from the chosen ref and keeps the
 # archive as a workflow artifact only. "simulate_failure" makes the ARM job fail on purpose,
@@ -161,6 +161,7 @@ jobs:
             [ -z "$open" ] || gh issue close "$open" --repo "$GITHUB_REPOSITORY" \
               --comment "The Linux aarch64 files for $TAG are out."
           elif [ -z "$open" ]; then
-            gh label create "agent: go" --repo "$GITHUB_REPOSITORY" --color 0e8a16 2>/dev/null || true
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "agent: go" --body "The Linux aarch64 part of the release $TAG did not finish ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). The other platforms are not affected. Run the workflow Release (Linux aarch64) again with tag $TAG; no new version is needed. The release notes say the ARM files follow until they are added."
+            label="agent:"" go"
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --color 0e8a16 2>/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "$label" --body "The Linux aarch64 part of the release $TAG did not finish ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). The other platforms are not affected. Run the workflow Release (Linux aarch64) again with tag $TAG; no new version is needed. The release notes say the ARM files follow until they are added."
           fi

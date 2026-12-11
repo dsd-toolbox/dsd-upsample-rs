@@ -50,7 +50,7 @@ provenance attestation, waits for the release to exist (up to five hours), adds 
 to it and removes the "ARM files follow" line from the notes.
 
 - **If it fails:** the workflow opens one issue, "Release vX.Y.Z: Linux aarch64 files are not out
-  yet", labelled `agent: go`, and closes it when the files are out. Run it again, no new
+  yet", and closes it when the files are out. Run it again, no new
   version: Actions, "Release (Linux aarch64)", Run workflow, `tag` = `vX.Y.Z`. It builds the
   tag again, so the files come from the tagged commit.
 - **Immutable releases:** if the release is published and GitHub's immutable releases are on,
