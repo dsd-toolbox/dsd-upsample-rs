@@ -302,3 +302,167 @@ mod tests {
         }
     }
 }
+
+/// Study of look-ahead (trellis) modulation at DSD512 (F8 of docs/research/dsd512-dsd1024-spike.md).
+/// Not part of the library: `cargo test --release --lib trellis_study -- --ignored --nocapture`.
+#[cfg(test)]
+mod trellis_study {
+    use super::*;
+    use std::time::Instant;
+
+    /// Look-ahead of depth `d` (`d == 0`: the plain loop). All 2^d bit paths are stepped with
+    /// the input held; the path whose quantiser inputs `y` over the horizon have the least
+    /// energy wins and its first bit is emitted.
+    fn run_look<const N: usize>(m: &mut Modulator, u: &[f64], d: usize) -> Vec<bool> {
+        let (a, g, b, c) = (m.a, m.g, m.b, m.c);
+        let mut x = m.x;
+        let mut out = Vec::with_capacity(u.len());
+        for &u0 in u {
+            let u = u0.clamp(-m.limit, m.limit);
+            let bit = if d == 0 {
+                c[N - 1] * x[N - 1] + b[N] * u >= 0.0
+            } else {
+                let mut best = (f64::INFINITY, false);
+                for path in 0..(1u32 << d) {
+                    let mut s = x;
+                    let mut cost = 0.0;
+                    let mut first = false;
+                    for k in 0..d {
+                        let bk = (path >> k) & 1 == 1;
+                        if k == 0 {
+                            first = bk;
+                        }
+                        s = step::<N>(&s, u, if bk { 1.0 } else { -1.0 }, &a, &g, &b, &c);
+                        for v in s.iter_mut().take(N) {
+                            *v = v.clamp(-STATE_CLIP, STATE_CLIP);
+                        }
+                        let y = c[N - 1] * s[N - 1] + b[N] * u;
+                        cost += y * y;
+                    }
+                    if cost < best.0 {
+                        best = (cost, first);
+                    }
+                }
+                best.1
+            };
+            x = step::<N>(&x, u, if bit { 1.0 } else { -1.0 }, &a, &g, &b, &c);
+            let mut clipped = false;
+            for v in x.iter_mut().take(N) {
+                if v.abs() > STATE_CLIP {
+                    *v = STATE_CLIP.copysign(*v);
+                    clipped = true;
+                }
+            }
+            if clipped {
+                m.counters.clipped += 1;
+                m.run += 1;
+                if m.run >= RESET_RUN {
+                    x = [0.0; 8];
+                    m.run = 0;
+                    m.counters.resets += 1;
+                }
+            } else {
+                m.run = 0;
+            }
+            out.push(bit);
+        }
+        m.x = x;
+        out
+    }
+
+    /// In-band proxy: sinc^4 decimation by 128 of the +-1 stream, then the residual after a
+    /// least-squares fit of the test tone (dB re the tone's amplitude), over bins up to ~22 kHz
+    /// is approximated by the whole decimated band (176.4 kHz rate; wide, so a pessimistic proxy).
+    fn residual_db(bits: &[bool], f_hz: f64, rate: f64, amp: f64) -> f64 {
+        let r = 128usize;
+        let v: Vec<f64> = bits.iter().map(|&b| if b { 1.0 } else { -1.0 }).collect();
+        let mut s = v;
+        for _ in 0..4 {
+            let mut acc = vec![0.0; s.len() + 1];
+            for i in 0..s.len() {
+                acc[i + 1] = acc[i] + s[i];
+            }
+            s = (0..s.len())
+                .map(|i| acc[i + 1] - acc[i.saturating_sub(r - 1)])
+                .collect();
+        }
+        let norm = (r as f64).powi(4);
+        let y: Vec<f64> = s.iter().skip(4 * r).step_by(r).map(|v| v / norm).collect();
+        let fs = rate / r as f64;
+        let (mut sc, mut ss, mut sy2) = (0.0, 0.0, 0.0);
+        let n = y.len() as f64;
+        for (i, &yy) in y.iter().enumerate() {
+            let w = 2.0 * std::f64::consts::PI * f_hz * (i as f64 + 4.0) / fs;
+            sc += yy * w.cos();
+            ss += yy * w.sin();
+            sy2 += yy * yy;
+        }
+        let (ac, as_) = (2.0 * sc / n, 2.0 * ss / n);
+        let fit = (ac * ac + as_ * as_) / 2.0;
+        let mean_sq = sy2 / n;
+        10.0 * ((mean_sq - fit).max(1e-30) / (amp * amp / 2.0)).log10()
+    }
+
+    #[test]
+    #[ignore]
+    fn study() {
+        let rate = 22_579_200.0;
+        let secs = 0.1;
+        let n = (rate * secs) as usize;
+        for order in [5usize, 6, 7, 8] {
+            let t = crate::tables::modulator(512, order, false).unwrap();
+            println!("== DSD512 order {order}");
+            let mut plain_time = 0.0;
+            for d in [0usize, 1, 2, 3, 4] {
+                let go = |u: &[f64]| {
+                    let mut m = Modulator::new(t, 0.55);
+                    let bits = match order {
+                        5 => run_look::<5>(&mut m, u, d),
+                        6 => run_look::<6>(&mut m, u, d),
+                        7 => run_look::<7>(&mut m, u, d),
+                        _ => run_look::<8>(&mut m, u, d),
+                    };
+                    (bits, m.counters)
+                };
+                let f = 1000.0;
+                let tone: Vec<f64> = (0..n)
+                    .map(|i| 0.5 * (2.0 * std::f64::consts::PI * f * i as f64 / rate).sin())
+                    .collect();
+                let t0 = Instant::now();
+                let (bits, c1) = go(&tone);
+                let el = t0.elapsed().as_secs_f64();
+                if d == 0 {
+                    plain_time = el;
+                }
+                let res = residual_db(&bits, f, rate, 0.5);
+                // hot: square wave at the limit, 100 Hz, and rail-to-rail steps beyond it
+                let hot: Vec<f64> = (0..n / 4)
+                    .map(|i| if (i / 20_000) % 2 == 0 { 0.55 } else { -0.55 })
+                    .collect();
+                let (_, c2) = go(&hot);
+                let over: Vec<f64> = (0..n / 4)
+                    .map(|i| if (i / 5000) % 2 == 0 { 2.0 } else { -2.0 })
+                    .collect();
+                let (_, c3) = go(&over);
+                // idle: silence and a tiny DC offset; count the ones ratio and the longest run
+                let idle = |dc: f64| {
+                    let (b, _) = go(&vec![dc; n / 4]);
+                    let (mut run, mut longest) = (0usize, 0usize);
+                    for w in b.windows(2) {
+                        run = if w[0] == w[1] { run + 1 } else { 0 };
+                        longest = longest.max(run);
+                    }
+                    let ones = b.iter().filter(|&&v| v).count() as f64 / b.len() as f64;
+                    (ones, longest)
+                };
+                let (o0, l0) = idle(0.0);
+                let (o1, l1) = idle(1.0 / 4096.0);
+                println!(
+                    "depth {d}: cost x{:.2}  tone1k resid {res:.1} dB  hot clip/reset {}/{}  over lim/clip/reset {}/{}/{}  idle0 ones {o0:.4} run {l0}  idleDC ones {o1:.4} run {l1}  (tone cnt {}/{})",
+                    el / plain_time, c2.clipped, c2.resets, c3.limited, c3.clipped, c3.resets,
+                    c1.clipped, c1.resets
+                );
+            }
+        }
+    }
+}
