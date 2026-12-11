@@ -2,7 +2,7 @@
 
 # Linux
 
-Install the `dsd-upsample` command on Linux x86_64, from crates.io or from a
+Install the `dsd-upsample` command on Linux x86_64 and aarch64, from crates.io or from a
 release archive.
 
 ## From crates.io
@@ -72,7 +72,7 @@ as the release workflow makes them). On an older system, build from crates.io in
 
 ## Tested
 
-Linux x86_64 (since 0.1.0). Linux aarch64 is not published yet: build with `cargo install`; the [ARM test plan](../arm64-test-plan.md) says what is tested.
+Linux x86_64 (since 0.1.0). Linux aarch64 archives (`aarch64-unknown-linux-gnu`, same layout and checks) come with the first release after 0.1.1; until then build with `cargo install`. The [ARM test plan](../arm64-test-plan.md) says what is tested.
 
 ## See also
 
