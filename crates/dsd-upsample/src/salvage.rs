@@ -267,8 +267,9 @@ fn repair_dsf<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
     })
 }
 
-/// A DSDIFF file whose audio chunk runs past the end of the file: patches that cut it at the
-/// end of the file.
+/// A DSDIFF file whose audio chunk runs past the end of the file, or whose sizes were never
+/// patched (a writer interrupted before it finished): patches that cut it at the end of the
+/// file.
 fn repair_dff<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
     let h = read_at(r, 0, 16)?;
     if &h[..4] != b"FRM8" || &h[12..16] != b"DSD " {
@@ -281,7 +282,11 @@ fn repair_dff<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
         let body = pos.checked_add(12)?;
         if &ck[..4] == b"DSD " {
             // never past the declared size: a chunk after the audio is not audio
-            let avail = len.checked_sub(body)?.min(size);
+            // a size of 0 is the placeholder a writer leaves when it was interrupted before it
+            // patched the sizes: the audio runs to the end of the file
+            let rest = len.checked_sub(body)?;
+            let size = if size == 0 { rest } else { size };
+            let avail = rest.min(size);
             return Some(Repair {
                 patches: vec![
                     (4, len.saturating_sub(12).to_be_bytes().to_vec()),

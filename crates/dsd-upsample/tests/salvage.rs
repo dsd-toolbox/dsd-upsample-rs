@@ -143,6 +143,34 @@ fn dff_truncated_is_converted_up_to_the_end_of_the_file() {
 }
 
 #[test]
+fn dff_with_unpatched_sizes_is_converted_to_the_end_of_the_file() {
+    // a writer interrupted before it patched the sizes leaves them at 0
+    let d = scratch("dff-placeholder");
+    let whole = d.join("whole.dff");
+    testsignal::write_dsd(&whole, 64, &sine(0.25)).unwrap();
+    let mut bytes = std::fs::read(&whole).unwrap();
+    let (_, declared) = dsd_data(&whole);
+    let audio = (declared / 8 * 2) as usize;
+    let at = bytes.len() - audio - 12;
+    assert_eq!(&bytes[at..at + 4], b"DSD ");
+    bytes[4..12].fill(0);
+    bytes[at + 4..at + 12].fill(0);
+    let inp = d.join("in.dff");
+    std::fs::write(&inp, &bytes).unwrap();
+
+    assert!(convert_file(&inp, &d.join("refused.dsf"), &opts(false)).is_err());
+
+    let out = d.join("salvaged.dff");
+    convert_file(&inp, &out, &opts(true)).unwrap();
+    let ref_out = d.join("ref.dff");
+    convert_file(&whole, &ref_out, &opts(false)).unwrap();
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        std::fs::read(&ref_out).unwrap()
+    );
+}
+
+#[test]
 fn wav_truncated_reports_the_missing_frames() {
     let d = scratch("wav");
     let full =
