@@ -53,6 +53,7 @@ conversion succeeds; a failure or Ctrl-C removes it.
 | `--format dsf\|dff\|wav` | Container, regardless of OUT's name |
 | `--no-overwrite` | Fail instead of replacing an existing OUT, including one that appears during the conversion |
 | `--salvage` | Salvage mode: convert as much audio as can be read from a damaged input instead of refusing it ([user guide](user-guide.md#damaged-input-salvage-mode)). Exit status 3 means converted, with gaps |
+| `--salvage-note` | With `--salvage` and DSF output: a damaged file's tag also gets a `salvage` note (a user text frame) with the number of gaps, the samples missing per channel and the first gap, added to the `--tag` values or written alone ([user guide](user-guide.md#damaged-input-salvage-mode)). Without `--salvage` it is a usage error (exit status 2) |
 | `--single-thread` | One thread per file |
 
 ## Batch mode
