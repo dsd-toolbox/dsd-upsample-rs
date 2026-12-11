@@ -35,11 +35,11 @@ token, which could never have said yes.
 
 | Leg | What it runs | When | Release-blocking | Needs |
 |---|---|---|---|---|
-| `test-arm64` | `cargo test --release --workspace` (golden hashes), CLI and C library build, glibc 2.34 floor, C smoke test | nightly, by hand | no: it blocks the ARM files only | runner label `lab-arm64` |
+| `test-arm64` | `cargo test --release --workspace` (golden hashes), CLI and C library build, glibc 2.34 floor, C smoke test | nightly, by hand | no: blocks nothing | runner label `lab-arm64` |
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | nightly, by hand | no | runner label `lab-arm64` |
 | `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | nightly, by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | nightly, by hand | no | `lab-arm64` |
-| candidate gate on ARM | `test-arm64` and `product-arm64` at the candidate tag | candidate gate, by hand until wired | no: it blocks the ARM files only | `lab-arm64` and a change to `candidate-gate.yml` |
+| candidate gate on ARM | `test-arm64` and `product-arm64` at the candidate tag | candidate gate, by hand until wired | no: blocks nothing | `lab-arm64` and a change to `candidate-gate.yml` |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
@@ -63,8 +63,10 @@ slot). Wide matrix: everything else. Both run nightly or by hand.
 | Windows on ARM | **not published** | none | not a release target |
 | crates.io source | n/a | builds and tests with `test-arm64` | none |
 
-The release does not wait for the board. Its Linux aarch64 files come out once `test-arm64` is green
-on the released commit, which may be later than the other files.
+The release does not wait for the board, and no workflow reads the ARM legs: the release workflow
+builds and tests the Linux aarch64 files natively on GitHub's ARM runner, together with the other
+files. `test-arm64` is an extra check that runs nightly and by hand; the Developer of this repository
+reads its latest nightly result before a release and notes a red leg in the release item.
 
 ## Product specifics
 
@@ -89,4 +91,4 @@ on the released commit, which may be later than the other files.
 1. A runner with the labels (a lab change, outside this repository), and the variable `LAB_ARM64`
    set to `true` or the secret `RUNNERS_READ_TOKEN` (settings, also outside this repository).
 2. The first `arm64` workflow run on the board (a forced run by hand is enough for it); link it from the issue and fix this page with what it showed.
-3. ARM follows the other platforms (owner, 11 Dec 2026): no pull request, merge or release waits for these legs. `test-arm64` does not become a required check; the ARM files of a release come out once it is green on the released commit.
+3. ARM follows the other platforms (owner, 11 Dec 2026): no pull request, merge or release waits for these legs. `test-arm64` does not become a required check; the release workflow does not read it.
