@@ -15,6 +15,10 @@ in [options](options.md).
   PCM WAV at 88.2, 176.4 or 352.8 kHz from DSD64. See [DSD512 and DSD1024](#dsd512-and-dsd1024)
   before you choose the two highest rates.
 - The output format follows OUT's extension (`.dsf`, `.dff`, `.wav`), or `--format`.
+- **Channel layouts:** the channel count is kept. A WAV or FLAC input with a channel mask, or a
+  DSF input with a channel type, passes its layout on to DSF output. A 4-channel 3.1 layout
+  (front left, front right, centre, LFE) is written as DSF channel type 5 and, in DFF output,
+  with the channel IDs MLFT, MRGT, C and LFE; other layouts are written by channel count.
 
 ## Convert a file
 
