@@ -238,6 +238,32 @@ mod tests {
         assert_eq!(t(1024), t(256));
     }
 
+    /// `for_rate` puts the time rule into the modulator: under sustained overload each reset
+    /// follows at least `reset_run(mult)` clipped samples, and the default stays 64.
+    #[test]
+    fn for_rate_sets_the_reset_run_used_by_the_loop() {
+        let t = crate::tables::modulator(256, 6, false).unwrap();
+        assert_eq!(Modulator::new(t, 0.6).reset_run, RESET_RUN);
+        for mult in [256u32, 512, 1024] {
+            let t = crate::tables::modulator(mult, 6, false).unwrap();
+            let mut m = Modulator::new(t, 0.6).for_rate(mult);
+            assert_eq!(m.reset_run, reset_run(mult));
+            let u: Vec<f64> = (0..400_000)
+                .map(|i| if (i / 20_000) % 2 == 0 { 2.0 } else { -2.0 })
+                .collect();
+            m.run(&u, &mut |_| {});
+            let c = m.counters;
+            if c.resets > 0 {
+                assert!(
+                    c.clipped >= c.resets * u64::from(reset_run(mult)),
+                    "DSD{mult}: {} clipped, {} resets",
+                    c.clipped,
+                    c.resets
+                );
+            }
+        }
+    }
+
     /// The audio-band tables (tools/modulator/design.py, states scaled by powers of two)
     /// match the generator's reference too.
     #[test]
