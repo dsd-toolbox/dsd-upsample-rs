@@ -34,7 +34,11 @@ at `include/` and the linker at `lib/` yourself.
   For 48 kHz-family PCM (48,001 frames at 48 kHz, for example) that count need not be a
   multiple of 8: the last byte then carries the remaining samples in its high bits and
   idle-pattern bits below them. 44.1 kHz-family PCM always gives whole bytes.
+  `dsdup_stream_finish_exact` does the same for an input of exactly the given number of
+  samples per channel, for DSD whose last byte is partly padding; `dsdup_stream_free` frees a
+  stream (NULL is ignored).
 - Status codes, with a message from `dsdup_last_error()`.
+- `dsdup_version()` returns the library's version string (static; never free it).
 
 ## Ownership and threading
 
@@ -57,6 +61,8 @@ function that fills a struct takes the caller's size:
   `dsdup_settings_init_sized(s, sizeof(dsdup_settings), output)`;
 - `dsdup_convert_file(..., report)` is a macro for
   `dsdup_convert_file_sized(..., report, sizeof(dsdup_report))`.
+- `dsdup_convert_file_salvage(...)` is a macro for `dsdup_convert_file_salvage_sized(...)`,
+  which takes `sizeof(dsdup_report)` after `report` in the same way.
 
 The library writes exactly the caller's size: it zeros all of it, then writes the fields it
 knows, so fields of a newer header that it does not know read 0 (the default of every field
