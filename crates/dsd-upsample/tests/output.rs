@@ -294,7 +294,7 @@ fn dsf_31_sets_dff_channel_ids() {
         w.finish(8 * 35_280).unwrap();
         drop(w);
         let out = d.join("out.dff");
-        let o = Options::new(Output::Dsd { mult: 64 });
+        let o = Options::new(Output::Dsd { mult: 128 });
         convert_file_to(&inp, &out, &o, &FileOutput::default(), None).unwrap();
         let b = std::fs::read(&out).unwrap();
         let at = b.windows(4).position(|w| w == b"CHNL").unwrap();
