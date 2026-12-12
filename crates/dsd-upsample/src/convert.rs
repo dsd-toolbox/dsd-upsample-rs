@@ -1984,6 +1984,62 @@ mod channel_mask {
         assert_eq!(t(2, 0x3), None);
     }
 
+    #[test]
+    fn dff_ids_only_for_31() {
+        let ids = super::dff_ids_for_type(Some(5), 4).expect("3.1");
+        assert_eq!(ids, [*b"MLFT", *b"MRGT", *b"C   ", *b"LFE "]);
+        assert_eq!(super::dff_ids_for_type(Some(5), 2), None);
+        assert_eq!(super::dff_ids_for_type(Some(5), 6), None);
+        assert_eq!(super::dff_ids_for_type(Some(3), 4), None);
+        assert_eq!(super::dff_ids_for_type(None, 4), None);
+    }
+
+    /// `patch_dff_ids` rewrites the IDs only when the `CHNL` chunk is found and its channel count
+    /// matches; any other header is left as written.
+    #[test]
+    fn patch_dff_ids_leaves_other_headers_alone() {
+        use std::io::{BufWriter, Write};
+        fn header(count: u16, with_chnl: bool) -> Vec<u8> {
+            let mut v = vec![b'x'; 8];
+            v.extend_from_slice(if with_chnl { b"CHNL" } else { b"CHXX" });
+            v.extend_from_slice(&18u64.to_be_bytes());
+            v.extend_from_slice(&count.to_be_bytes());
+            for id in [b"SLFT", b"SRGT", b"MLFT", b"MRGT"] {
+                v.extend_from_slice(id);
+            }
+            v.extend_from_slice(&[0u8; 64]);
+            v
+        }
+        let dir = std::env::temp_dir().join(format!("dsdup-patch-ids-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = |name: &str, bytes: &[u8], ctype: Option<u32>| -> Vec<u8> {
+            let path = dir.join(name);
+            let mut f = std::fs::File::create(&path).unwrap();
+            f.write_all(bytes).unwrap();
+            drop(f);
+            let f = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&path)
+                .unwrap();
+            super::patch_dff_ids(BufWriter::new(f), ctype, 4).unwrap();
+            std::fs::read(&path).unwrap()
+        };
+        let good = header(4, true);
+        let patched = run("good", &good, Some(5));
+        assert_eq!(&patched[22..38], b"MLFTMRGTC   LFE ");
+        assert_eq!(patched[..22], good[..22]);
+        assert_eq!(patched[38..], good[38..]);
+        for (name, bytes, ctype) in [
+            ("count", header(2, true), Some(5)),
+            ("nochnl", header(4, false), Some(5)),
+            ("type", header(4, true), Some(3)),
+        ] {
+            assert_eq!(run(name, &bytes, ctype), bytes, "{name}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     fn comment_block(comments: &[&str]) -> Vec<u8> {
         let mut v = Vec::new();
         v.extend_from_slice(&3u32.to_le_bytes());
