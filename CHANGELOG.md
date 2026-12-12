@@ -14,6 +14,8 @@ All notable changes to this project are listed here. The format follows
   they are out.
 
 ### Fixed
+- DFF output from a 3.1 input (DSF type 5, or a 3.1 WAV or FLAC mask) names the channels
+  MLFT, MRGT, C, LFE in the `CHNL` chunk instead of the four-channel IDs.
 - DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel
   3.1 WAV (FL, FR, C, LFE) is now written as DSF channel type 5 (3.1), not type 4 (quad).
   Masks for 3, 4, 5 and 5.1 channels map to types 3 to 7; any other mask keeps the type

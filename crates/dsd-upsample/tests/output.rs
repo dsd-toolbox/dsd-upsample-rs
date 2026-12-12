@@ -278,3 +278,29 @@ fn dsf_31_sets_wav_mask() {
     }
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// A type-5 (3.1) DSF written as DFF carries the 3.1 channel IDs; quad keeps its own.
+#[test]
+fn dsf_31_sets_dff_channel_ids() {
+    use dsd_upsample::dsd2pcm::io::DsdWrite;
+    let d = scratch("dffids");
+    for (ctype, want) in [(5u32, *b"MLFTMRGTC   LFE "), (4, *b"C000C001C002C003")] {
+        let inp = d.join("in.dsf");
+        let f = std::io::BufWriter::new(std::fs::File::create(&inp).unwrap());
+        let mut w = DsfWriter::new(f, 4, 2_822_400, Some(ctype)).unwrap();
+        let ch = vec![0x69u8; 35_280];
+        w.write_bytes(&[ch.clone(), ch.clone(), ch.clone(), ch])
+            .unwrap();
+        w.finish(8 * 35_280).unwrap();
+        drop(w);
+        let out = d.join("out.dff");
+        let o = Options::new(Output::Dsd { mult: 128 });
+        convert_file_to(&inp, &out, &o, &FileOutput::default(), None).unwrap();
+        let b = std::fs::read(&out).unwrap();
+        let at = b.windows(4).position(|w| w == b"CHNL").unwrap();
+        assert_eq!(&b[at + 12..at + 14], &[0, 4]);
+        assert_eq!(&b[at + 14..at + 30], &want);
+        std::fs::remove_file(&out).unwrap();
+    }
+    std::fs::remove_dir_all(&d).unwrap();
+}
