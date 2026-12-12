@@ -221,7 +221,7 @@ forge tool has no "create issue" command, so they are listed here for filing.
 | F2 | Check the out-of-band prediction of `design.py` against measurement at DSD64, 128 and 256 before using it as a pass limit at 512 and 1024. | S | sonnet |
 | F3 | Add 64-bit float synthetic sources and a decoder precision check to the measurement set, so the in-band lines are not source-limited (companion in dsd-measure-work#49). | M | sonnet |
 | F4 | Idle-tone survey (silence, DC offsets, ±1 LSB) at the new rates for orders 5 to 8, using #7 for the expected tone positions. | M | sonnet |
-| F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. | M | sonnet |
+| F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. **Done in 3.8: default kept, H_inf 1.25 is the candidate.** | M | sonnet |
 | F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. **Design done in 3.7; the loop measurement is still to run (`tools/modulator/wide_zeros.sh`).** | M | sonnet |
 | F7 | Black-box run of SoX-DSD `sdm` at 22.5792 MHz and 45.1584 MHz through the same meter (no source read). | S | sonnet |
 | F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. | L | sonnet |
@@ -313,6 +313,55 @@ Reading:
   figure that the new rates exist for. Undo: the tool and the script stay in the tree; a table for a band is one
   `design.py` call and a new row in `tools/gen_tables.py`, nothing in the library changes meanwhile.
   What would change the decision: a DAC that is shown to be limited by noise at 22 to 96 kHz.
+
+### 3.8 H_inf and input limit at DSD512 and DSD1024 (F5)
+
+Simulated loop, order 6, zeros to 20 kHz (`python tools/modulator/sweep_hinf.py OUT.jsonl --rates 512,1024 --orders 6`,
+run on a runner, 11 Dec 2026). "Stable to" is the amplitude (fraction of full scale) at which the slowest of four ramps first
+blows up. Hot input is a 1 kHz sine and a 64-step random walk at 0.9 of full scale, 3 s each; the counts are
+resets plus blow-ups, sine / random walk, per input limit. Noise in dBFS (modulator alone); SINAD in dB.
+
+| Rate | H_inf | Stable to | SINAD -3 dB | SINAD 0 dB | In-band | 22-96 kHz | 100-192 kHz | Hot 0.51 | Hot 0.55 | Hot 0.6 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| 512 | 1.45 | 0.542 | 242.7 | 244.8 | -248.7 | -142.7 | -103.3 | 0 / 2 | 0 / 306 | 939 / 14398 |
+| 512 | 1.40 | 0.578 | 238.3 | 240.9 | -241.9 | -138.6 | -99.4 | 0 / 0 | 0 / 0 | 0 / 928 |
+| 512 | 1.36 | 0.601 | 234.0 | 236.7 | -236.4 | -134.9 | -95.8 | 0 / 0 | 0 / 0 | 0 / 17 |
+| 512 | 1.30 | 0.655 | 226.3 | 228.2 | -227.2 | -128.4 | -89.5 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 512 | 1.25 | 0.702 | 218.1 | 219.1 | -218.5 | -121.5 | -82.7 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 512 | 1.20 | 0.726 | 207.5 | 207.9 | -208.3 | -112.8 | -73.4 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 1024 | 1.45 | 0.535 | 265.2 | 267.9 | -274.5 | -182.0 | -142.8 | 0 / 3 | 3 / 655 | 1726 / 29871 |
+| 1024 | 1.40 | 0.566 | 265.0 | 267.7 | -273.0 | -177.8 | -138.9 | 0 / 0 | 0 / 0 | 0 / 1840 |
+| 1024 | 1.36 | 0.601 | 264.2 | 267.0 | -269.4 | -173.9 | -135.3 | 0 / 0 | 0 / 0 | 0 / 52 |
+| 1024 | 1.30 | 0.656 | 261.5 | 263.5 | -261.7 | -166.0 | -128.9 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 1024 | 1.25 | 0.701 | 254.7 | 255.3 | -252.8 | -157.5 | -122.2 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 1024 | 1.20 | 0.725 | 244.1 | 244.3 | -242.4 | -147.6 | -113.3 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+What it shows:
+
+- **Stability.** The default H_inf 1.36 is clean at the 0.51 and 0.55 limits at both rates; at 0.6 it has a few resets
+  on the random walk (17 at DSD512, 52 at DSD1024), which is the edge. From 1.30 down there are none at any limit
+  tested, and the stable amplitude is 0.655 or more. At 1.40 and above the loop already resets at 0.55 to 0.6, and
+  at 1.45 even at 0.51 (2 to 3 resets): the empirical line of about 1.5 (Schreier, 1) leaves no margin here.
+- **Price in band.** From 1.36 to 1.30 the in-band figure drops 9 dB at DSD512 and 8 dB at DSD1024; to 1.20 it
+  drops 28 dB and 27 dB. All values stay far above what a source
+  or a decoder can carry (192 dB for 32-bit integers, 4.1): at H_inf 1.25 the in-band figure is -218 dBFS (DSD512) and
+  -253 dBFS (DSD1024).
+- **Gain out of band.** Lowering H_inf from 1.36 to 1.25 lowers the noise at 100 to 192 kHz by 13 dB at DSD512 and
+  13 dB at DSD1024, and at 22 to 96 kHz by 13 and 16 dB. Absolute levels at the default are already -135 dBFS
+  (DSD512) and -174 dBFS (DSD1024) at 22 to 96 kHz, as in 3.7.
+- **Input limit.** With H_inf 1.25 the loop is clean at limit 0.6 (and the stable amplitude is 0.70), so a higher limit would
+  be possible there; at 1.36 the limit 0.55 keeps a safe margin. The limit costs nothing measured in the table (these
+  levels are far below the limits).
+
+**Decision: no change to the default tables.** H_inf 1.36 and the limit stay at DSD512 and DSD1024. Why: the default is
+clean at the limits in use, the in-band figure is not the limit of any real chain, and a change to H_inf is a change to
+the golden output (AGENTS.md: changes only on purpose, with the measured effect). Candidate if a reason appears: H_inf
+1.25 at both rates, with 13 dB less out-of-band noise, 0.10 more stable amplitude, no hot-input resets up to 0.6, and
+still 218 dB (DSD512) and 253 dB (DSD1024) in band; it is one `design.py` call and a row in `tools/gen_tables.py`.
+Undo: nothing in the library changes now. What would change the decision: a DAC shown to be limited by noise above
+22 kHz, or a hot-input overload seen on real material at the default.
+
+Not covered: orders other than 6 (the sweep takes `--orders`), and wall time of the sweep.
 
 ## 4. Pass limits
 
