@@ -508,6 +508,41 @@ fn wav_mask_for_dsf_type(ctype: u32, channels: u16) -> Option<u32> {
     (ctype == 5 && channels == 4).then_some(0x0F)
 }
 
+/// The DSDIFF channel IDs for a DSF channel type that `DffWriter` does not pick by count:
+/// 3.1 (type 5) is MLFT, MRGT, C, LFE.
+fn dff_ids_for_type(ctype: Option<u32>, channels: u16) -> Option<[[u8; 4]; 4]> {
+    (ctype == Some(5) && channels == 4).then_some([*b"MLFT", *b"MRGT", *b"C   ", *b"LFE "])
+}
+
+/// Replaces the channel IDs in the `CHNL` chunk of a finished DFF file (dsd2pcm 0.1.2's
+/// `DffWriter` takes the channel count only). The chunk is found by name, so a change of the
+/// header layout leaves the file as written.
+fn patch_dff_ids(mut out: BufWriter<File>, ctype: Option<u32>, channels: u16) -> Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let Some(ids) = dff_ids_for_type(ctype, channels) else {
+        return Ok(());
+    };
+    out.flush()?;
+    let f = out.get_mut();
+    let mut head = [0u8; 256];
+    f.seek(SeekFrom::Start(0))?;
+    let n = f.read(&mut head)?;
+    // chunk id (4), size (8), channel count (2), then the IDs
+    let Some(at) = head[..n].windows(4).position(|w| w == b"CHNL") else {
+        return Ok(());
+    };
+    let first = at + 14;
+    if first + 16 > n || head[at + 12..at + 14] != channels.to_be_bytes() {
+        return Ok(());
+    }
+    f.seek(SeekFrom::Start(first as u64))?;
+    for id in ids {
+        f.write_all(&id)?;
+    }
+    f.flush()?;
+    Ok(())
+}
+
 /// The channel mask of a WAV file's `WAVE_FORMAT_EXTENSIBLE` `fmt ` chunk, if it has one.
 fn wav_channel_mask(path: &Path) -> Option<u32> {
     use std::io::{Read, Seek, SeekFrom};
@@ -677,6 +712,12 @@ fn write_output(
                     let mut w = DsfWriter::new(out, channels, rate, ctype)?;
                     w.set_metadata(meta);
                     Box::new(w)
+                }
+                _ if dff_ids_for_type(ctype, channels).is_some() => {
+                    let mut w = DffWriter::new(out, channels, rate)?;
+                    let rep = convert_with(inp, &mut w, opts, progress)?;
+                    patch_dff_ids(w.into_inner(), ctype, channels)?;
+                    return Ok(rep);
                 }
                 _ => Box::new(DffWriter::new(out, channels, rate)?),
             };
