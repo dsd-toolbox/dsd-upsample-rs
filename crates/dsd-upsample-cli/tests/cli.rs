@@ -721,3 +721,61 @@ fn salvage_exit_status_and_report() {
     );
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// `--salvage-note`: refused (usage error, exit 2) without `--salvage`; with it, a damaged
+/// input's DSF output carries the note in its tag, a whole input's output does not.
+#[test]
+fn salvage_note_needs_salvage_and_reaches_the_tag() {
+    fn has(bytes: &[u8], needle: &[u8]) -> bool {
+        bytes.windows(needle.len()).any(|w| w == needle)
+    }
+    const NOTE: &[u8] = b"damaged input converted in salvage mode";
+    let d = scratch("salvage-note");
+    let whole = d.join("whole.dsf");
+    gen_tone(&whole, "-20", "0.3");
+    let bytes = std::fs::read(&whole).unwrap();
+    let cut = d.join("cut.dsf");
+    std::fs::write(&cut, &bytes[..92 + 10 * 8192 + 17]).unwrap();
+
+    let out = d.join("out.dsf");
+    let o = bin()
+        .arg(&cut)
+        .arg(&out)
+        .args(["--rate", "128", "--salvage-note"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert!(err.contains("--salvage-note needs --salvage"), "{err}");
+    assert!(!out.exists());
+
+    let o = bin()
+        .arg(&cut)
+        .arg(&out)
+        .args(["--rate", "128", "--salvage", "--salvage-note"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(has(&std::fs::read(&out).unwrap(), NOTE));
+
+    let ok = d.join("ok.dsf");
+    let o = bin()
+        .arg(&whole)
+        .arg(&ok)
+        .args(["--rate", "128", "--salvage", "--salvage-note"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(!has(&std::fs::read(&ok).unwrap(), NOTE));
+    std::fs::remove_dir_all(&d).unwrap();
+}
