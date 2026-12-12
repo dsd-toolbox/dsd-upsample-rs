@@ -304,3 +304,23 @@ fn dsf_31_sets_dff_channel_ids() {
     }
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// A 4-channel WAV with a 3.1 mask written as DFF carries the 3.1 channel IDs.
+#[test]
+fn wav_31_sets_dff_channel_ids() {
+    use dsd_upsample::dsd2pcm::wav::{WavFormat, WavWriter};
+    let d = scratch("wavdff");
+    let mut w = WavWriter::new(Cursor::new(Vec::new()), WavFormat::I24, 4, 44_100).unwrap();
+    w.write_raw(&vec![0u8; 4 * 3 * 4410]).unwrap();
+    w.finish().unwrap();
+    let mut b = w.into_inner().into_inner();
+    b[40..44].copy_from_slice(&0x0Fu32.to_le_bytes());
+    let inp = d.join("in.wav");
+    std::fs::write(&inp, b).unwrap();
+    let out = d.join("out.dff");
+    convert_file_to(&inp, &out, &opts(false), &FileOutput::default(), None).unwrap();
+    let b = std::fs::read(&out).unwrap();
+    let at = b.windows(4).position(|w| w == b"CHNL").unwrap();
+    assert_eq!(&b[at + 14..at + 30], b"MLFTMRGTC   LFE ");
+    std::fs::remove_dir_all(&d).unwrap();
+}
