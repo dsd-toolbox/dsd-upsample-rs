@@ -144,7 +144,8 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof sz.newer; i++) CHECK(sz.newer[i] == 0);
     for (size_t i = 0; i < sizeof sz.canary; i++) CHECK(sz.canary[i] == 0xab);
     memset(&sz, 0xab, sizeof sz);
-    CHECK(dsdup_settings_init_sized(&sz.s, sizeof sz.s - 8, DSDUP_OUT_DSD256) ==
+    /* 48 bytes is the first version's struct, the smallest accepted */
+    CHECK(dsdup_settings_init_sized(&sz.s, 48 - 4, DSDUP_OUT_DSD256) ==
           DSDUP_ERR_INVALID_ARGUMENT);
     CHECK(sz.s.struct_size == 0xabababab);
 
@@ -158,7 +159,7 @@ int main(int argc, char **argv) {
         CHECK(dsdup_settings_init(&a, DSDUP_OUT_DSD128) == DSDUP_OK);
         CHECK(dsdup_settings_init(&z, DSDUP_OUT_DSD128) == DSDUP_OK);
         CHECK(memcmp(&a, &z, sizeof a) == 0);
-        CHECK(a.band == DSDUP_BAND_AUDIO && a.struct_size == 48);
+        CHECK(a.band == DSDUP_BAND_AUDIO && a.struct_size == sizeof a && a.filter == DSDUP_FILTER_LINEAR);
         const unsigned char *p = (const unsigned char *)&a;
         size_t cd = 0;
         for (size_t i = 0; i < sizeof a; i++) cd += p[i] == 0xCD;

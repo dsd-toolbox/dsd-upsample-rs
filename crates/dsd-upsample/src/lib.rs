@@ -14,6 +14,9 @@ pub mod convert;
 mod filters;
 pub mod id3;
 pub mod modulator;
+pub mod preset;
+#[rustfmt::skip]
+mod preset_tables;
 pub mod salvage;
 #[rustfmt::skip]
 mod resample_table;
@@ -29,6 +32,7 @@ pub use convert::{
 };
 pub use dsd2pcm;
 pub use dsd2pcm::{Error, Result};
+pub use preset::FilterPreset;
 pub use salvage::{Gap, GapReason};
 pub use stream::Stream;
 

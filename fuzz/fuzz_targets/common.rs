@@ -39,6 +39,7 @@ pub fn options(b: &mut Bytes<'_>) -> Options {
         Some(dsd_upsample::dsd2pcm::Cutoff::Standard),
         Some(dsd_upsample::dsd2pcm::Cutoff::Wide),
     ][usize::from(b.u8() % 4)];
+    o.filter = dsd_upsample::FilterPreset::ALL[usize::from(b.u8() % 4)];
     o
 }
 

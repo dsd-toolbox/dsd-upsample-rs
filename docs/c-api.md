@@ -67,7 +67,7 @@ function that fills a struct takes the caller's size:
 The library writes exactly the caller's size: it zeros all of it, then writes the fields it
 knows, so fields of a newer header that it does not know read 0 (the default of every field
 added later). A struct
-smaller than ABI 1.0's is refused with `DSDUP_ERR_INVALID_ARGUMENT` before anything is
+smaller than ABI 1.0's (48 bytes for `dsdup_settings`) is refused with `DSDUP_ERR_INVALID_ARGUMENT` before anything is
 written or converted. When reading `dsdup_settings`, the library takes the size from
 `struct_size` (set by `dsdup_settings_init`) and uses the defaults for fields the caller's
 struct lacks. `dsdup_counters` never grows.
@@ -75,10 +75,11 @@ struct lacks. `dsdup_counters` never grows.
 The structs have no implicit padding on 64-bit or 32-bit targets: every byte belongs to a
 field, so every byte the library fills is defined, and a field added later always changes
 `sizeof` (a field placed in padding would not, and `struct_size` could not tell the versions
-apart). `dsdup_settings` (48 bytes) ends with `uint32_t band` (the modulator's noise-shaping band:
+apart). `dsdup_settings` (56 bytes; 48 bytes up to and including `band` in the first release, which the
+library still accepts: the fields after `band` read as their defaults) has `uint32_t band` (the modulator's noise-shaping band:
 0 = `DSDUP_BAND_AUDIO`, the default that `dsdup_settings_init` writes and the only band of
 this release; 1 is reserved for a later release; every value but 0 is refused with
-`DSDUP_ERR_INVALID_ARGUMENT`), and `dsdup_report`
+`DSDUP_ERR_INVALID_ARGUMENT`), then `uint32_t filter` (the audio-band filter, `DSDUP_FILTER_LINEAR` 0 by default, `DSDUP_FILTER_MINIMUM` 1, `DSDUP_FILTER_APODIZING` 2, `DSDUP_FILTER_LONG` 3: see the [user guide](user-guide.md#filter-presets); a preset needs DSD output and no cutoff) and `uint32_t reserved` (must be 0), and `dsdup_report`
 (224 bytes) has `uint32_t reserved` after `channels`. Code that fills `dsdup_settings` by
 hand must zero it (`memset`) first, which selects the defaults of fields it does not know. The library always writes 0 to the
 report's `reserved`. The Rust side checks the sizes and offsets at compile time, and the

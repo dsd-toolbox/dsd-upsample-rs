@@ -7,6 +7,17 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- Filter presets: `--filter linear|minimum|apodizing|long` (Rust `Options::filter` with
+  `FilterPreset`, C `dsdup_settings.filter`) chooses the audio-band filter. `linear`, the default,
+  is the filter of every earlier release, and the default output is byte-identical to it. The other
+  three are fixed tables from `tools/gen_filters.py`, with golden hashes (`tests/presets.rs`). They
+  act on the first x2 stage of 44.1-family PCM input and on the DSD decimator; see the user guide.
+- Saved settings: `--preset FILE|NAME` reads rate, filter, order, gain and limit from a small text
+  file or a built-in preset (`compact`, `reference`, `minimum-phase`, `apodizing`, `long-sinc`);
+  `--rate` is then optional, and command-line options override the file.
+- C API: `dsdup_settings` grows to 56 bytes (`filter` and a reserved field at the end). A caller
+  built against the 48-byte struct of the first release still works: the library reads and writes
+  only the size the caller gives, and the new fields read as their defaults.
 - Release archives for Linux aarch64 (glibc 2.34 or later): CLI and C library, built and tested
   natively (full suite, golden hashes) on an ARM runner, with `.sha256` and provenance attestation.
   They are built by their own workflow and added to the same release after the other platforms, so
