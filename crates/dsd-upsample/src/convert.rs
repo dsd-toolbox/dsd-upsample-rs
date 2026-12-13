@@ -2065,3 +2065,82 @@ mod channel_mask {
         assert_eq!(super::vorbis_mask(&[]), None);
     }
 }
+
+#[cfg(test)]
+mod stage_times {
+    //! Per-stage cost of one channel at DSD512 and DSD1024 (issue 185): decimator, each
+    //! interpolator and the modulator, timed one after the other on the same data.
+    //! Ignored by default (timing is meaningless on a shared debug build); run with
+    //! `cargo test --release -p dsd-upsample stage_times -- --ignored --nocapture`.
+    use super::*;
+    use crate::testsignal::{write_dsd_to, Sine};
+    use std::time::Instant;
+
+    struct Capture(Vec<u8>);
+    impl dsd2pcm::io::DsdWrite for Capture {
+        fn write_bytes(&mut self, data: &[Vec<u8>]) -> Result<()> {
+            self.0.extend_from_slice(&data[0]);
+            Ok(())
+        }
+        fn finish(&mut self, _: u64) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn run(mult: u32, seconds: f64) {
+        let mut cap = Capture(Vec::new());
+        let tone = Sine {
+            freq: 1000,
+            level_db: -6.0,
+            seconds,
+            channels: 1,
+        };
+        write_dsd_to(&mut cap, 64, &tone).unwrap();
+        let o = Options::new(Output::Dsd { mult });
+        let mut b = build(InputFormat::Dsd { rate: 64 * BASE }, 1, &o).unwrap();
+        let (f, m) = (&mut b.fronts[0], &mut b.mods[0]);
+        let t = Instant::now();
+        match &mut f.front {
+            Front::Own(d) => d.push(&cap.0, &mut f.front_out),
+            _ => panic!("expected the built-in DSD64 decimator"),
+        }
+        let mut rows = vec![("decimator".to_string(), t.elapsed(), f.front_out.len())];
+        let mut a: Vec<f64> = f.front_out.iter().map(|v| v * f.scale).collect();
+        for (i, it) in f.interps.iter_mut().enumerate() {
+            let mut out = Vec::new();
+            let t = Instant::now();
+            for blk in a.chunks(BLOCK << i) {
+                it.process(blk, &mut out);
+            }
+            rows.push((format!("interpolator {}", i + 1), t.elapsed(), out.len()));
+            a = out;
+        }
+        let t = Instant::now();
+        for blk in a.chunks(BLOCK * (b.fout / 352_800) as usize) {
+            m.process(blk);
+        }
+        rows.push(("modulator".to_string(), t.elapsed(), a.len()));
+        let total: f64 = rows.iter().map(|r| r.1.as_secs_f64()).sum();
+        println!("DSD{mult}, 1 channel, {seconds} s of audio, one thread:");
+        for (name, d, n) in &rows {
+            println!(
+                "  {name:<16} {:>8.1} ms  {:>7.2} ns/output sample  {:>5.1} %",
+                d.as_secs_f64() * 1e3,
+                d.as_secs_f64() * 1e9 / *n as f64,
+                100.0 * d.as_secs_f64() / total
+            );
+        }
+        println!(
+            "  total            {:>8.1} ms  {:.2} x real time",
+            total * 1e3,
+            seconds / total
+        );
+    }
+
+    #[test]
+    #[ignore = "timing; run by the perf-baseline workflow"]
+    fn per_stage_times() {
+        run(512, 10.0);
+        run(1024, 10.0);
+    }
+}
