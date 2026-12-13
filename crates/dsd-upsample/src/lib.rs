@@ -33,8 +33,8 @@ pub use convert::{
 };
 pub use dsd2pcm;
 pub use dsd2pcm::{Error, Result};
-pub use room::Room;
 pub use preset::FilterPreset;
+pub use room::Room;
 pub use salvage::{Gap, GapReason};
 pub use stream::Stream;
 
