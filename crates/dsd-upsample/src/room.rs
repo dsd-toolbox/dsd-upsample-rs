@@ -276,8 +276,8 @@ impl Fft {
     /// In-place transform; the inverse is scaled by `1/n`.
     fn run(&self, re: &mut [f64], im: &mut [f64], inverse: bool) {
         let n = self.n;
-        for i in 0..n {
-            let j = self.rev[i] as usize;
+        for (i, &j) in self.rev.iter().enumerate() {
+            let j = j as usize;
             if j > i {
                 re.swap(i, j);
                 im.swap(i, j);
