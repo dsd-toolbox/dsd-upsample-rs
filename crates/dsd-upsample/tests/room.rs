@@ -69,7 +69,11 @@ fn run(w: &[u8], o: &Options) -> (Vec<Vec<u8>>, dsd_upsample::Report) {
 /// hundred Hz; corner near 100 Hz at 44.1 kHz. Built from additions and multiplications
 /// only, so the taps are the same everywhere.
 fn shelf(len: usize) -> Vec<f64> {
-    let p = 0.985_858_f64;
+    shelf_with(len, 0.985_858)
+}
+
+/// A shelf with pole `p`; the channels of one filter must have the same length.
+fn shelf_with(len: usize, p: f64) -> Vec<f64> {
     let g = 1.0 - p;
     let mut h = vec![0.0; len];
     let mut pk = 1.0;
@@ -208,7 +212,7 @@ fn rates_and_channels_that_do_not_fit_are_refused() {
 #[test]
 fn threads_and_streams_give_the_same_bytes() {
     let w = wav(44_100, 1000, -20.0, 0.4, 2);
-    let room = Room::new(44_100, vec![shelf(3000), shelf(1500)]).unwrap();
+    let room = Room::new(44_100, vec![shelf(3000), shelf_with(3000, 0.98)]).unwrap();
     let mut o = opts(Some(room));
     let (a, _) = run(&w, &o);
     o.threads = false;
@@ -239,7 +243,7 @@ fn threads_and_streams_give_the_same_bytes() {
 /// 48 kHz family and the 44.1 kHz family), the same on x86-64 and AArch64.
 #[test]
 fn golden_hash_with_a_filter() {
-    let room = Room::new(88_200, vec![shelf(2500), shelf(1200)]).unwrap();
+    let room = Room::new(88_200, vec![shelf(2500), shelf_with(2500, 0.98)]).unwrap();
     let mut h = Sha256::new();
     for fs in [44_100u32, 48_000] {
         let w = wav(fs, 1000, -20.0, 0.1, 2);
