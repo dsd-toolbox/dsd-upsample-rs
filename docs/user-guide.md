@@ -85,6 +85,79 @@ adds no measurable noise or distortion, and with the default threads no measurab
 [measurements](measurements.md#48-khz-family-input) and
 [resampler design](resampler-design.md).
 
+## Filter presets
+
+`--filter NAME` chooses the filter that shapes the audio band. The default, `linear`, is the
+filter set every earlier release used, and the output with it is byte-identical to them. The
+other three are fixed tables designed offline (`tools/gen_filters.py`, Kaiser window method, minimum
+phase by the cepstral method, BSD-licensed tools only), so every platform and SIMD level
+gives the same bytes. A preset applies to DSD output only and cannot be combined with `--cutoff`.
+
+| Name | What it is | Use it when |
+|---|---|---|
+| `linear` | Linear phase, flat to 20 kHz, stop from 22.05 kHz (at 44.1 kHz input), 140 dB. The default | you want the filter that every earlier release gave |
+| `minimum` | The same magnitude response with minimum phase: no ringing before an edge, more after it, and a group delay that rises towards 20 kHz | you dislike pre-ringing and accept more ringing after it |
+| `apodizing` | Linear phase, flat to 0.4 x the source rate (17.6 kHz at 44.1 kHz), 6 dB down at 19.8 kHz, stop from 22.05 kHz | the source came through a steep filter of its own (most CD material) and you want its ringing damped, at the cost of the top octave |
+| `long` | Linear phase, 21.8 kHz to 22.05 kHz transition at 44.1 kHz: a much steeper edge, about eight times the taps | you want the flattest band and the sharpest edge, and accept a delay of about 18 ms and more ringing |
+
+Where a preset acts, and what it leaves alone:
+
+- **PCM input at 44.1, 88.2 or 176.4 kHz:** the first x2 stage, which is the input's own
+  reconstruction filter, with the edges in the table (at 88.2 and 176.4 kHz they scale with the
+  rate). PCM at 352.8 kHz has no such stage and comes out the same for every preset.
+- **PCM input at 48 kHz-family rates:** the 147/160 resampler stays linear phase, and the preset
+  acts on the x2 stage after it. A minimum-phase preset therefore removes the ringing of that
+  stage, not the resampler's own.
+- **DSD input:** the decimator to 352.8 kHz (at DSD64, DSD128 and DSD256). `minimum` and
+  `linear` have the same edges (flat to 30 kHz, stop from 70 kHz); `apodizing` is flat to 20 kHz
+  with the same stop edge; `long` has its stop edge at 40 kHz.
+- **Everything above** (the half-band stages, the modulator) is the same for every preset.
+- **Delay:** the output starts at the same instant as the input for every preset. The minimum-phase
+  stage's delay is removed to the nearest sample of the stage's rate (at most 5.7 us at 44.1 kHz
+  input), and its delay at higher audio frequencies is longer, as for any minimum-phase filter.
+
+The designs, measured on a dense FFT of each table (pass band, stop band, group delay, and the
+step response of each x2 stage), are in [Filter presets](quality/filter-presets.md).
+
+What they cost: the filters run before the modulator, which dominates the run time at DSD256 and
+above, so the cost of a preset shows mostly at DSD128 and below and in PCM input at higher
+rates. Speed of one stereo minute of DSD64 input to DSD128, one thread, in x real time:
+SPEEDS_TABLE
+
+From Rust, set `Options::filter` to a `FilterPreset`; from C, `dsdup_settings.filter` to
+`DSDUP_FILTER_LINEAR`, `DSDUP_FILTER_MINIMUM`, `DSDUP_FILTER_APODIZING` or `DSDUP_FILTER_LONG`
+([C API](c-api.md)).
+
+## Saved settings (presets)
+
+`--preset FILE` reads a small settings file, so that a setup can be kept and shared:
+
+```
+# my-minimum.preset
+rate = 256
+filter = minimum
+order = 6
+gain = -6
+limit = 0.51
+```
+
+Every key is optional: `rate` (as `--rate`), `filter`, `order`, `gain` and `limit`. Lines starting
+with `#` and empty lines are ignored; a key that appears twice, an unknown key or a bad value is
+a usage error (exit status 2) that names the line. The file is plain text of at most 4096 bytes
+and is never run. An option on the command line overrides the file, and without `--rate` the
+preset's rate is used.
+
+`--preset NAME` takes a built-in preset instead (a file called like a built-in one is reached as
+`./NAME`):
+
+| Name | Rate | Filter |
+|---|---|---|
+| `compact` | DSD128 | linear |
+| `reference` | DSD256 | linear |
+| `minimum-phase` | DSD256 | minimum |
+| `apodizing` | DSD256 | apodizing |
+| `long-sinc` | DSD256 | long |
+
 ## Report and speed
 
 Each conversion prints its speed as a multiple of real time and, per channel, how many input

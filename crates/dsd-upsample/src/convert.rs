@@ -20,6 +20,7 @@
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::modulator::{Counters, Modulator};
+use crate::preset::FilterPreset;
 use crate::resample_table;
 use crate::tables;
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
@@ -80,6 +81,10 @@ pub struct Options {
     /// SACD, see docs/measurements.md). PCM output always uses dsd2pcm's filter
     /// (`Standard` when `None`).
     pub cutoff: Option<Cutoff>,
+    /// The filter of the audio band ([`FilterPreset`]); the default is linear phase and
+    /// leaves the output byte-identical to releases before filter presets. A preset other
+    /// than linear needs DSD output and cannot be combined with `cutoff`.
+    pub filter: FilterPreset,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
     /// Modulator input limit, as a fraction of 100 % modulation; `None` = the default.
@@ -108,6 +113,7 @@ impl Options {
             band: Band::Audio,
             gain_db,
             cutoff: None,
+            filter: FilterPreset::Linear,
             dither: false,
             input_limit: None,
             threads: true,
@@ -121,7 +127,10 @@ impl Options {
     /// conversion.
     pub fn validate(&self) -> Result<()> {
         match self.output {
-            Output::Pcm(rate) => dsd2pcm::convert::check_options(&pcm_options(self, rate)),
+            Output::Pcm(rate) => {
+                check_filter(self)?;
+                dsd2pcm::convert::check_options(&pcm_options(self, rate))
+            }
             Output::Dsd { .. } => check_dsd(self).map(drop),
         }
     }
@@ -654,6 +663,7 @@ fn write_output(
     let (new_tag, note_only) = tags;
     match opts.output {
         Output::Pcm(rate) => {
+            check_filter(opts)?;
             let Input::Dsd(r) = inp else {
                 return Err(Error::Unsupported("PCM output needs DSD input".into()));
             };
@@ -852,7 +862,28 @@ fn check_common(opts: &Options) -> Result<f64> {
             opts.gain_db
         )));
     }
+    check_filter(opts)?;
     Ok(sbpcm::db_to_linear(opts.gain_db))
+}
+
+/// A filter preset other than linear phase needs DSD output and the crate's own decimator.
+fn check_filter(opts: &Options) -> Result<()> {
+    if opts.filter == FilterPreset::Linear {
+        return Ok(());
+    }
+    if matches!(opts.output, Output::Pcm(_)) {
+        return Err(Error::InvalidArgument(format!(
+            "filter {}: filter presets apply to DSD output",
+            opts.filter
+        )));
+    }
+    if opts.cutoff.is_some() {
+        return Err(Error::InvalidArgument(format!(
+            "filter {} cannot be combined with a decimator cutoff",
+            opts.filter
+        )));
+    }
+    Ok(())
 }
 
 /// Validates DSD-output options: returns the gain factor, modulator table and input limit.
@@ -1111,6 +1142,7 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
     let (mk_front, first_rates, front_delay): (FrontMaker, &[u32], (u64, u32)) = match fmt {
         InputFormat::Dsd { rate } => {
             let cut = opts.cutoff;
+            let filter = opts.filter;
             let mk: FrontMaker = match rate {
                 r if r == 64 * BASE => match cut {
                     Some(cut) => Box::new(move || {
@@ -1120,14 +1152,14 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
                         ))
                     }),
                     None => Box::new(move || {
-                        Ok((Front::Own(OwnDecimator::new(&tables::DECIM_DSD64)), gain))
+                        Ok((Front::Own(OwnDecimator::new(filter.decimator(64))), gain))
                     }),
                 },
                 r if r == 128 * BASE => Box::new(move || {
-                    Ok((Front::Own(OwnDecimator::new(&tables::DECIM_DSD128)), gain))
+                    Ok((Front::Own(OwnDecimator::new(filter.decimator(128))), gain))
                 }),
                 r if r == 256 * BASE => Box::new(move || {
-                    Ok((Front::Own(OwnDecimator::new(&tables::DECIM_DSD256)), gain))
+                    Ok((Front::Own(OwnDecimator::new(filter.decimator(256))), gain))
                 }),
                 _ => {
                     return Err(Error::Unsupported(format!(
@@ -1178,11 +1210,7 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
     let mut plan: Vec<&'static crate::filters::InterpTable> = Vec::new();
     for (k, &r) in first_rates.iter().enumerate() {
         plan.push(if k == 0 {
-            match r {
-                88_200 => &tables::STEEP_44100,
-                176_400 => &tables::STEEP_88200,
-                _ => &tables::STEEP_176400,
-            }
+            opts.filter.steep(r)
         } else {
             interp_table(r).ok_or_else(|| Error::InvalidArgument("rate plan".into()))?
         });

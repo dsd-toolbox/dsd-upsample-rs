@@ -75,6 +75,14 @@ extern "C" {
  * is reserved for a later release and refused, like every other value. */
 #define DSDUP_BAND_AUDIO 0 /* zeros over 0-20 kHz (default) */
 
+/* Audio-band filter (dsdup_settings.filter). Each is a fixed table, the same bytes on every
+ * platform. LINEAR is the default and leaves the output as in releases before presets. A
+ * preset needs DSD output and no cutoff. */
+#define DSDUP_FILTER_LINEAR 0    /* linear phase (default) */
+#define DSDUP_FILTER_MINIMUM 1   /* minimum phase: no pre-ringing */
+#define DSDUP_FILTER_APODIZING 2 /* gentle edge: removes the source filter's ringing */
+#define DSDUP_FILTER_LONG 3      /* very long sinc: steep edge, about 8x the taps */
+
 /* Stream input kinds. */
 #define DSDUP_IN_DSD 0
 #define DSDUP_IN_PCM 1
@@ -99,6 +107,9 @@ typedef struct dsdup_settings {
     uint32_t band;         /* DSDUP_BAND_AUDIO (0, the default and the only band of this
                               release); any other value is refused with
                               DSDUP_ERR_INVALID_ARGUMENT */
+    uint32_t filter;       /* DSDUP_FILTER_* (default DSDUP_FILTER_LINEAR). Added after ABI 1.0:
+                              a struct of the older, 48-byte layout reads as linear phase. */
+    uint32_t reserved;     /* must be 0 */
 } dsdup_settings;
 
 /* Overload counters of one channel. Fixed: this struct never grows. */
@@ -142,10 +153,11 @@ typedef struct dsdup_gap {
 #define DSDUP_STATIC_ASSERT_(cond, msg) _Static_assert(cond, msg)
 #endif
 #ifdef DSDUP_STATIC_ASSERT_
-DSDUP_STATIC_ASSERT_(sizeof(dsdup_settings) == 48, "dsdup_settings layout");
+DSDUP_STATIC_ASSERT_(sizeof(dsdup_settings) == 56, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, gain_db) == 16, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, dither) == 32, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, band) == 44, "dsdup_settings layout");
+DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, filter) == 48, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(sizeof(dsdup_counters) == 24, "dsdup_counters layout");
 DSDUP_STATIC_ASSERT_(sizeof(dsdup_report) == 224, "dsdup_report layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, seconds) == 8, "dsdup_report layout");
