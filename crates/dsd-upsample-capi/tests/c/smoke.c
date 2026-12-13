@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
         CHECK(dsdup_settings_init(&a, DSDUP_OUT_DSD128) == DSDUP_OK);
         CHECK(dsdup_settings_init(&z, DSDUP_OUT_DSD128) == DSDUP_OK);
         CHECK(memcmp(&a, &z, sizeof a) == 0);
-        CHECK(a.band == DSDUP_BAND_AUDIO && a.struct_size == 48);
+        CHECK(a.band == DSDUP_BAND_AUDIO && a.struct_size == sizeof a && a.filter == DSDUP_FILTER_LINEAR);
         const unsigned char *p = (const unsigned char *)&a;
         size_t cd = 0;
         for (size_t i = 0; i < sizeof a; i++) cd += p[i] == 0xCD;

@@ -17,8 +17,8 @@
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
-    convert_file_to, is_cancelled, Band, Error, FileOutput, Gap, GapReason, InputFormat, Options,
-    Output, Stream,
+    convert_file_to, is_cancelled, Band, Error, FileOutput, FilterPreset, Gap, GapReason,
+    InputFormat, Options, Output, Stream,
 };
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -54,7 +54,16 @@ pub const DSDUP_OUT_PCM352: u32 = 3;
 pub const DSDUP_IN_DSD: u32 = 0;
 pub const DSDUP_IN_PCM: u32 = 1;
 
+pub const DSDUP_FILTER_LINEAR: u32 = 0;
+pub const DSDUP_FILTER_MINIMUM: u32 = 1;
+pub const DSDUP_FILTER_APODIZING: u32 = 2;
+pub const DSDUP_FILTER_LONG: u32 = 3;
+
 pub const DSDUP_MAX_CHANNELS: usize = 6;
+
+/// Size of `dsdup_settings` in ABI 1.0 (up to and including `band`): the smallest struct a
+/// caller may pass. Fields after it read as 0 (their defaults) from a struct that ends there.
+const SETTINGS_V1_SIZE: usize = 48;
 
 /// `dsdup_settings`.
 #[repr(C)]
@@ -72,6 +81,10 @@ pub struct DsdupSettings {
     /// `DSDUP_BAND_AUDIO` (0), the only band of this release; 1 is reserved. The field also
     /// fills the struct's tail, so there is no implicit padding (see the layout assertions).
     pub band: u32,
+    /// `DSDUP_FILTER_*`: the audio-band filter; 0 (linear phase) is the default.
+    pub filter: u32,
+    /// Must be 0 (fills the struct's tail, so there is no implicit padding).
+    pub reserved: u32,
 }
 
 /// `dsdup_counters`.
@@ -120,8 +133,9 @@ pub struct DsdupGap {
 // header's `_Static_assert`s.
 const _: () = {
     use std::mem::{offset_of, size_of};
-    assert!(size_of::<DsdupSettings>() == 48);
-    assert!(size_of::<DsdupSettings>() == 4 * 4 + 2 * 8 + 4 * 4);
+    assert!(size_of::<DsdupSettings>() == 56);
+    assert!(size_of::<DsdupSettings>() == 4 * 4 + 2 * 8 + 6 * 4 + 4);
+    assert!(SETTINGS_V1_SIZE == 48);
     assert!(offset_of!(DsdupSettings, struct_size) == 0);
     assert!(offset_of!(DsdupSettings, output) == 4);
     assert!(offset_of!(DsdupSettings, order) == 8);
@@ -132,6 +146,8 @@ const _: () = {
     assert!(offset_of!(DsdupSettings, threads) == 36);
     assert!(offset_of!(DsdupSettings, no_overwrite) == 40);
     assert!(offset_of!(DsdupSettings, band) == 44);
+    assert!(offset_of!(DsdupSettings, filter) == 48);
+    assert!(offset_of!(DsdupSettings, reserved) == 52);
     assert!(size_of::<DsdupCounters>() == 24);
     assert!(size_of::<DsdupReport>() == 224);
     assert!(size_of::<DsdupReport>() == 4 + 4 + 8 + 8 + 4 + 4 + DSDUP_MAX_CHANNELS * (24 + 8));
@@ -230,6 +246,8 @@ fn defaults(output: u32) -> Result<DsdupSettings, Fail> {
         threads: 1,
         no_overwrite: 0,
         band: DSDUP_BAND_AUDIO,
+        filter: DSDUP_FILTER_LINEAR,
+        reserved: 0,
     })
 }
 
@@ -267,13 +285,20 @@ unsafe fn settings(s: *const DsdupSettings) -> Result<DsdupSettings, Fail> {
     // SAFETY: non-NULL; the caller promises `struct_size` readable bytes, and the first
     // field is read alone before trusting the rest.
     let size = unsafe { std::ptr::addr_of!((*s).struct_size).read_unaligned() } as usize;
-    if size < std::mem::size_of::<DsdupSettings>() {
+    if size < SETTINGS_V1_SIZE {
         return Err(invalid(
             "settings.struct_size is too small; use dsdup_settings_init",
         ));
     }
-    // SAFETY: at least size_of::<DsdupSettings>() readable bytes (checked above).
-    Ok(unsafe { s.read_unaligned() })
+    // A caller built against an older header has a shorter struct: read what it has, and
+    // the fields after it are 0, their defaults.
+    let n = size.min(std::mem::size_of::<DsdupSettings>());
+    let mut buf = [0u8; std::mem::size_of::<DsdupSettings>()];
+    // SAFETY: `n` readable bytes at `s` (the caller's `struct_size`, at most our own size).
+    unsafe { std::ptr::copy_nonoverlapping(s.cast::<u8>(), buf.as_mut_ptr(), n) };
+    // SAFETY: `buf` holds size_of::<DsdupSettings>() initialised bytes, and every bit
+    // pattern is a valid value of this struct of integers and floats.
+    Ok(unsafe { buf.as_ptr().cast::<DsdupSettings>().read_unaligned() })
 }
 
 fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
@@ -294,6 +319,16 @@ fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
         80 => Some(Cutoff::Wide),
         v => return Err(invalid(format!("cutoff {v}: 0, 30, 40 or 80"))),
     };
+    o.filter = match s.filter {
+        DSDUP_FILTER_LINEAR => FilterPreset::Linear,
+        DSDUP_FILTER_MINIMUM => FilterPreset::Minimum,
+        DSDUP_FILTER_APODIZING => FilterPreset::Apodizing,
+        DSDUP_FILTER_LONG => FilterPreset::Long,
+        v => return Err(invalid(format!("filter {v}: not a DSDUP_FILTER_* value"))),
+    };
+    if s.reserved != 0 {
+        return Err(invalid("settings.reserved must be 0"));
+    }
     o.gain_db = s.gain_db;
     o.input_limit = (s.input_limit != 0.0).then_some(s.input_limit);
     o.dither = s.dither != 0;
@@ -354,19 +389,21 @@ unsafe fn write_sized<T: Copy>(
     size: usize,
     value: &T,
     what: &str,
+    min: usize,
 ) -> Result<(), Fail> {
     let ours = std::mem::size_of::<T>();
-    if size < ours {
+    if size < min {
         return Err(invalid(format!(
-            "{what}: size {size} is smaller than this library's {ours}"
+            "{what}: size {size} is smaller than the smallest accepted, {min}"
         )));
     }
+    let n = size.min(ours);
     let dst = dst.cast::<u8>();
-    // SAFETY: `dst` is writable for `size >= ours` bytes (caller contract), `value` is
-    // `ours` readable bytes, and the two cannot overlap (`value` is the library's own copy).
+    // SAFETY: `dst` is writable for `size >= n` bytes (caller contract), `value` is
+    // `ours >= n` readable bytes, and the two cannot overlap (`value` is the library's own copy).
     unsafe {
         std::ptr::write_bytes(dst, 0, size);
-        std::ptr::copy_nonoverlapping((value as *const T).cast::<u8>(), dst, ours);
+        std::ptr::copy_nonoverlapping((value as *const T).cast::<u8>(), dst, n);
     }
     Ok(())
 }
@@ -385,9 +422,11 @@ pub unsafe extern "C" fn dsdup_settings_init_sized(
         if settings.is_null() {
             return Err(null("settings"));
         }
-        let d = defaults(output)?;
+        let mut d = defaults(output)?;
+        // the caller's own size: a struct of an older header reads back as it wrote it
+        d.struct_size = size.min(std::mem::size_of::<DsdupSettings>()) as u32;
         // SAFETY: non-NULL and writable for `size` bytes (caller contract).
-        unsafe { write_sized(settings, size, &d, "settings") }
+        unsafe { write_sized(settings, size, &d, "settings", SETTINGS_V1_SIZE) }
     })
 }
 
@@ -550,7 +589,15 @@ unsafe fn convert_file_impl(
             *d = *c;
         }
         // SAFETY: non-NULL and writable for `report_size` bytes (caller contract).
-        unsafe { write_sized(report, report_size, &r, "report")? };
+        unsafe {
+            write_sized(
+                report,
+                report_size,
+                &r,
+                "report",
+                std::mem::size_of::<DsdupReport>(),
+            )?
+        };
     }
     Ok(rep.gaps)
 }
@@ -1164,12 +1211,34 @@ mod tests {
         assert!(buf[OURS..OURS + 16].iter().all(|&b| b == 0));
         assert!(buf[OURS + 16..].iter().all(|&b| b == 0xab));
         let mut small = [0xabu8; OURS + 32];
-        // SAFETY: writable for OURS - 4 bytes.
+        // SAFETY: writable for SETTINGS_V1_SIZE - 4 bytes.
         let r = unsafe {
-            dsdup_settings_init_sized(small.as_mut_ptr().cast(), OURS - 4, DSDUP_OUT_DSD128)
+            dsdup_settings_init_sized(
+                small.as_mut_ptr().cast(),
+                SETTINGS_V1_SIZE - 4,
+                DSDUP_OUT_DSD128,
+            )
         };
         assert_eq!(r, DSDUP_ERR_INVALID_ARGUMENT);
         assert!(small.iter().all(|&b| b == 0xab));
+        // a struct of ABI 1.0's size is filled up to its end and read with the defaults
+        // for what follows
+        // SAFETY: writable for SETTINGS_V1_SIZE bytes.
+        let r = unsafe {
+            dsdup_settings_init_sized(
+                small.as_mut_ptr().cast(),
+                SETTINGS_V1_SIZE,
+                DSDUP_OUT_DSD128,
+            )
+        };
+        assert_eq!(r, DSDUP_OK);
+        assert!(small[SETTINGS_V1_SIZE..].iter().all(|&b| b == 0xab));
+        assert_eq!(&small[..4], &(SETTINGS_V1_SIZE as u32).to_ne_bytes());
+        small[48..52].copy_from_slice(&[0xee; 4]); // beyond the old struct: not read
+                                                   // SAFETY: SETTINGS_V1_SIZE bytes are readable, as struct_size says.
+        let read = unsafe { super::settings(small.as_ptr().cast()) }.unwrap();
+        assert_eq!((read.filter, read.reserved), (0, 0));
+        assert_eq!(read.output, DSDUP_OUT_DSD128);
         // every byte of the struct is written: garbage and zeros before give the same bytes
         let (mut a, mut z) = ([0xcdu8; OURS], [0u8; OURS]);
         for b in [&mut a, &mut z] {
@@ -1178,7 +1247,29 @@ mod tests {
             assert_eq!(r, DSDUP_OK);
         }
         assert_eq!(a, z);
-        assert_eq!(&a[44..48], &[0; 4]);
+        assert_eq!(&a[44..56], &[0; 12]);
+    }
+
+    /// `filter`: the four names map to the library's presets; other values and a nonzero
+    /// `reserved` are refused.
+    #[test]
+    fn filter_values() {
+        let mut s = settings(DSDUP_OUT_DSD128);
+        assert_eq!(s.filter, DSDUP_FILTER_LINEAR);
+        for (v, f) in [
+            (DSDUP_FILTER_LINEAR, FilterPreset::Linear),
+            (DSDUP_FILTER_MINIMUM, FilterPreset::Minimum),
+            (DSDUP_FILTER_APODIZING, FilterPreset::Apodizing),
+            (DSDUP_FILTER_LONG, FilterPreset::Long),
+        ] {
+            s.filter = v;
+            assert!(options_of(&s).is_ok_and(|o| o.filter == f));
+        }
+        s.filter = 4;
+        assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
+        s.filter = 0;
+        s.reserved = 1;
+        assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
     }
 
     /// `band`: 0 (the default) is accepted; 1 (reserved) and anything else are refused.

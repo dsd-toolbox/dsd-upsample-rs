@@ -65,6 +65,8 @@ const TOKENS: &[&str] = &[
 ];
 
 fuzz_target!(|data: &[u8]| {
+    // A preset file's text: errors are fine, panics are not.
+    let _ = args::parse_preset(&String::from_utf8_lossy(data));
     // Arguments are separated by 0x00, which a real argument cannot contain.
     let argv: Vec<OsString> = data
         .split(|&b| b == 0)
@@ -107,7 +109,7 @@ fuzz_target!(|data: &[u8]| {
             let _ = a.num("rate", 64u32);
             let _ = a.get("bits");
         } else {
-            if let Err(f) = args::options(&a) {
+            if let Err(f) = args::options_with(&a, None) {
                 assert_eq!(f.code(), 2, "{f:?}");
             }
             let _ = a.get("format");
