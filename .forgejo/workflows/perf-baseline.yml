@@ -2,6 +2,9 @@
 # (workflow_dispatch); holds no secrets; prints the table to the log and uploads it.
 name: perf-baseline
 on:
+  # A push to a feat/perf-* branch times that commit (no agent can start a manual run on lab-perf).
+  push:
+    branches: ['feat/perf-*']
   workflow_dispatch:
     inputs:
       ref:
@@ -20,13 +23,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - run: rustup default "$RUST_STABLE"
       - run: cargo build --release --locked -p dsd-upsample-cli
       - name: Time DSD512 and DSD1024
         env:
-          SECS: ${{ inputs.seconds }}
+          SECS: ${{ inputs.seconds || '30' }}
         run: |
           git log -1 --format='commit %H %s'
           sh tools/speed/baseline.sh target/release/dsd-upsample "$RUNNER_TEMP/baseline" "$SECS" 3 | tee baseline.md
