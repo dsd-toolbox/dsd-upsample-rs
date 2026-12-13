@@ -18,12 +18,13 @@ use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
     convert_file_to, is_cancelled, Band, Error, FileOutput, Gap, GapReason, InputFormat, Options,
-    Output, Stream,
+    Output, Room, Stream,
 };
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 pub const DSDUP_OK: i32 = 0;
 pub const DSDUP_ERR_INVALID_ARGUMENT: i32 = 1;
@@ -419,6 +420,7 @@ pub unsafe extern "C" fn dsdup_convert_file_sized(
                 report,
                 report_size,
                 false,
+                None,
             )
         };
         r.map(|_| ())
@@ -465,6 +467,7 @@ pub unsafe extern "C" fn dsdup_convert_file_salvage_sized(
                 report,
                 report_size,
                 true,
+                None,
             )
         }?;
         if !n_gaps.is_null() {
@@ -506,6 +509,7 @@ unsafe fn convert_file_impl(
     report: *mut DsdupReport,
     report_size: usize,
     salvage: bool,
+    room: Option<Arc<Room>>,
 ) -> Result<Vec<Gap>, Fail> {
     // SAFETY: caller contract for each pointer.
     let (inp, out, st) = unsafe {
@@ -517,6 +521,7 @@ unsafe fn convert_file_impl(
     };
     let mut o = options_of(&st)?;
     o.salvage = salvage;
+    o.room = room;
     // A report too small is refused before any work.
     if !report.is_null() && report_size < std::mem::size_of::<DsdupReport>() {
         return Err(invalid(format!(
@@ -553,6 +558,179 @@ unsafe fn convert_file_impl(
         unsafe { write_sized(report, report_size, &r, "report")? };
     }
     Ok(rep.gaps)
+}
+
+/// A room-correction filter handle (`dsdup_room`): immutable once made, so it may be used
+/// by several conversions at once.
+pub struct DsdupRoom {
+    room: Arc<Room>,
+}
+
+/// The filter of a handle that may be NULL.
+///
+/// # Safety
+/// `r` is NULL or a live handle.
+unsafe fn room_of(r: *const DsdupRoom) -> Option<Arc<Room>> {
+    // SAFETY: non-NULL and live (caller contract); only read.
+    unsafe { r.as_ref() }.map(|h| Arc::clone(&h.room))
+}
+
+/// Loads a room-correction filter from impulse-response files (WAV or FLAC): one file
+/// (mono, or one channel per channel of the music) or, with `n_paths` > 1, one mono file
+/// per channel in channel order.
+///
+/// # Safety
+/// `paths` is NULL or points to `n_paths` NUL-terminated strings; `room` is NULL or
+/// writable.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_room_load(
+    paths: *const *const c_char,
+    n_paths: usize,
+    room: *mut *mut DsdupRoom,
+) -> i32 {
+    guard(|| {
+        if room.is_null() {
+            return Err(null("room"));
+        }
+        // SAFETY: non-NULL and writable (caller contract); cleared first.
+        unsafe { room.write_unaligned(std::ptr::null_mut()) };
+        if paths.is_null() {
+            return Err(null("paths"));
+        }
+        if n_paths == 0 || n_paths > DSDUP_MAX_CHANNELS {
+            return Err(invalid(format!(
+                "{n_paths} room filter files (1 to {DSDUP_MAX_CHANNELS})"
+            )));
+        }
+        let mut files = Vec::with_capacity(n_paths);
+        for i in 0..n_paths {
+            // SAFETY: `paths` holds `n_paths` entries (caller contract).
+            let p = unsafe { paths.add(i).read_unaligned() };
+            // SAFETY: NULL or NUL-terminated (caller contract).
+            files.push(unsafe { path(p, "paths[i]")? });
+        }
+        let r = if let [one] = &files[..] {
+            Room::from_file(one)?
+        } else {
+            let refs: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
+            Room::from_files(&refs)?
+        };
+        let b = Box::new(DsdupRoom { room: Arc::new(r) });
+        // SAFETY: as above.
+        unsafe { room.write_unaligned(Box::into_raw(b)) };
+        Ok(())
+    })
+}
+
+/// Makes a room-correction filter from impulse responses in memory: `channels` responses of
+/// `frames` taps each, one after the other (`taps[c * frames + k]`), made for `rate` Hz.
+///
+/// # Safety
+/// `taps` is NULL or readable for `channels * frames` doubles; `room` is NULL or writable.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_room_from_taps(
+    rate: u32,
+    channels: u32,
+    frames: usize,
+    taps: *const f64,
+    room: *mut *mut DsdupRoom,
+) -> i32 {
+    guard(|| {
+        if room.is_null() {
+            return Err(null("room"));
+        }
+        // SAFETY: non-NULL and writable (caller contract); cleared first.
+        unsafe { room.write_unaligned(std::ptr::null_mut()) };
+        if taps.is_null() {
+            return Err(null("taps"));
+        }
+        if channels == 0 || channels as usize > DSDUP_MAX_CHANNELS {
+            return Err(invalid(format!(
+                "{channels} channels (1 to {DSDUP_MAX_CHANNELS})"
+            )));
+        }
+        if frames == 0 || frames > dsd_upsample::room::MAX_TAPS {
+            return Err(invalid(format!(
+                "{frames} taps (1 to {})",
+                dsd_upsample::room::MAX_TAPS
+            )));
+        }
+        // SAFETY: `channels * frames` readable doubles (caller contract; the product is
+        // small: at most 6 x 131072).
+        let all = unsafe { std::slice::from_raw_parts(taps, channels as usize * frames) };
+        let rows: Vec<Vec<f64>> = all.chunks(frames).map(<[f64]>::to_vec).collect();
+        let r = Room::new(rate, rows)?;
+        let b = Box::new(DsdupRoom { room: Arc::new(r) });
+        // SAFETY: as above.
+        unsafe { room.write_unaligned(Box::into_raw(b)) };
+        Ok(())
+    })
+}
+
+/// The filter's peak gain in dB (see `Room::peak_gain_db`).
+///
+/// # Safety
+/// `room` is NULL or live; `gain_db` is NULL or writable.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_room_peak_gain_db(room: *const DsdupRoom, gain_db: *mut f64) -> i32 {
+    guard(|| {
+        // SAFETY: NULL or live (caller contract).
+        let r = unsafe { room.as_ref() }.ok_or_else(|| null("room"))?;
+        if gain_db.is_null() {
+            return Err(null("gain_db"));
+        }
+        // SAFETY: non-NULL and writable (caller contract).
+        unsafe { gain_db.write_unaligned(r.room.peak_gain_db()) };
+        Ok(())
+    })
+}
+
+/// Frees a filter handle (NULL is ignored). Conversions and streams made with it keep
+/// their own reference and are not affected.
+///
+/// # Safety
+/// `room` is NULL or from `dsdup_room_load` or `dsdup_room_from_taps`, not freed before.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_room_free(room: *mut DsdupRoom) {
+    if !room.is_null() {
+        // SAFETY: from Box::into_raw, freed once (caller contract).
+        drop(unsafe { Box::from_raw(room) });
+    }
+}
+
+/// `dsdup_convert_file` with a room-correction filter (`room` may be NULL: none); the
+/// header's macro `dsdup_convert_file_room` passes `sizeof(dsdup_report)` as `report_size`.
+///
+/// # Safety
+/// Pointers as documented in the header; `room` is NULL or a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_convert_file_room_sized(
+    in_path: *const c_char,
+    out_path: *const c_char,
+    settings: *const DsdupSettings,
+    room: *const DsdupRoom,
+    progress: DsdupProgressFn,
+    user: *mut c_void,
+    report: *mut DsdupReport,
+    report_size: usize,
+) -> i32 {
+    guard(|| {
+        // SAFETY: caller contract for each pointer.
+        let r = unsafe {
+            convert_file_impl(
+                in_path,
+                out_path,
+                settings,
+                progress,
+                user,
+                report,
+                report_size,
+                false,
+                room_of(room),
+            )
+        };
+        r.map(|_| ())
+    })
 }
 
 /// A stream handle. Entry points take it by shared reference only: `busy` marks a call in
@@ -621,6 +799,59 @@ pub unsafe extern "C" fn dsdup_stream_new(
     user: *mut c_void,
     stream: *mut *mut DsdupStream,
 ) -> i32 {
+    // SAFETY: caller contract.
+    unsafe {
+        stream_new_impl(
+            settings,
+            std::ptr::null(),
+            input_kind,
+            input_rate,
+            channels,
+            output,
+            user,
+            stream,
+        )
+    }
+}
+
+/// `dsdup_stream_new` with a room-correction filter (`room` may be NULL: none). The
+/// stream keeps its own reference to the filter; `room` may be freed after the call.
+///
+/// # Safety
+/// Pointers as documented in the header; `room` is NULL or from `dsdup_room_load` or
+/// `dsdup_room_from_taps`, not freed.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_stream_new_room(
+    settings: *const DsdupSettings,
+    room: *const DsdupRoom,
+    input_kind: u32,
+    input_rate: u32,
+    channels: u32,
+    output: DsdupOutputFn,
+    user: *mut c_void,
+    stream: *mut *mut DsdupStream,
+) -> i32 {
+    // SAFETY: caller contract.
+    unsafe {
+        stream_new_impl(
+            settings, room, input_kind, input_rate, channels, output, user, stream,
+        )
+    }
+}
+
+/// # Safety
+/// Pointers as documented in the header.
+#[allow(clippy::too_many_arguments)]
+unsafe fn stream_new_impl(
+    settings: *const DsdupSettings,
+    room: *const DsdupRoom,
+    input_kind: u32,
+    input_rate: u32,
+    channels: u32,
+    output: DsdupOutputFn,
+    user: *mut c_void,
+    stream: *mut *mut DsdupStream,
+) -> i32 {
     guard(|| {
         if stream.is_null() {
             return Err(null("stream"));
@@ -630,7 +861,9 @@ pub unsafe extern "C" fn dsdup_stream_new(
         unsafe { stream.write_unaligned(std::ptr::null_mut()) };
         let output = output.ok_or_else(|| null("output"))?;
         // SAFETY: caller contract.
-        let o = unsafe { options(settings)? };
+        let mut o = unsafe { options(settings)? };
+        // SAFETY: NULL or a live room handle (caller contract).
+        o.room = unsafe { room_of(room) };
         if !matches!(o.output, Output::Dsd { .. }) {
             return Err(Fail(
                 DSDUP_ERR_UNSUPPORTED,

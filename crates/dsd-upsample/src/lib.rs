@@ -17,6 +17,7 @@ pub mod modulator;
 pub mod salvage;
 #[rustfmt::skip]
 mod resample_table;
+pub mod room;
 pub mod stream;
 #[rustfmt::skip]
 mod tables;
@@ -29,6 +30,7 @@ pub use convert::{
 };
 pub use dsd2pcm;
 pub use dsd2pcm::{Error, Result};
+pub use room::Room;
 pub use salvage::{Gap, GapReason};
 pub use stream::Stream;
 

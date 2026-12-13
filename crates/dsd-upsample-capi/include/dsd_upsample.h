@@ -204,6 +204,45 @@ int32_t dsdup_convert_file_sized(const char *in_path, const char *out_path,
     dsdup_convert_file_sized((in_path), (out_path), (settings), (progress), (user), \
                              (report), sizeof(dsdup_report))
 
+/* Room correction: a filter applied to the PCM signal before the modulator (DSD output).
+ * A dsdup_room holds the impulse response of a filter, made for a rate of 44100, 88200,
+ * 176400 or 352800 Hz, up to 131072 taps, one per channel or one for all. It is applied
+ * where the conversion has the PCM signal at that rate (the rate must be at or above the
+ * input's, after the 48 kHz family's resampling to the 44.1 kHz family; a rate that fits
+ * nowhere is refused with DSDUP_ERR_INVALID_ARGUMENT); its delay (the position of the
+ * largest value; of several channels, the smallest) is removed, so the output stays in
+ * time with the input. A filter that adds gain is limited like any other input and shows
+ * in the report's counters; dsdup_room_peak_gain_db tells how much it adds. The output of a
+ * conversion without a filter is unchanged. A dsdup_room is not modified after it is made:
+ * several conversions may use it at once, and it may be freed while they run. */
+typedef struct dsdup_room dsdup_room;
+
+/* Loads a filter from impulse-response files (WAV or FLAC, as REW, Acourate and rePhase
+ * export): one file (mono, or one channel per channel of the music), or `n_paths` (2 to 6)
+ * mono files, one per channel in channel order. */
+int32_t dsdup_room_load(const char *const *paths, size_t n_paths, dsdup_room **room);
+
+/* Makes a filter from `channels` (1 to 6) responses of `frames` taps each, one after the
+ * other (taps[c * frames + k]), made for `rate` Hz. */
+int32_t dsdup_room_from_taps(uint32_t rate, uint32_t channels, size_t frames,
+                             const double *taps, dsdup_room **room);
+
+/* The largest gain of the filter in dB (the peak of its magnitude response). */
+int32_t dsdup_room_peak_gain_db(const dsdup_room *room, double *gain_db);
+
+/* Frees a filter (NULL is ignored). */
+void dsdup_room_free(dsdup_room *room);
+
+/* dsdup_convert_file with a filter (`room` may be NULL: none). The macro
+ * dsdup_convert_file_room passes sizeof(dsdup_report). */
+int32_t dsdup_convert_file_room_sized(const char *in_path, const char *out_path,
+                                      const dsdup_settings *settings, const dsdup_room *room,
+                                      dsdup_progress_fn progress, void *user,
+                                      dsdup_report *report, size_t report_size);
+#define dsdup_convert_file_room(in_path, out_path, settings, room, progress, user, report) \
+    dsdup_convert_file_room_sized((in_path), (out_path), (settings), (room), (progress), \
+                                  (user), (report), sizeof(dsdup_report))
+
 /* Salvage mode: like dsdup_convert_file_sized, but an input that ends before the length it
  * declares (DSF, DFF, WAV, FLAC) is converted up to its last good data instead of being
  * refused (the default of dsdup_convert_file is unchanged). The gaps are written to `gaps`
@@ -231,6 +270,15 @@ int32_t dsdup_convert_file_salvage_sized(const char *in_path, const char *out_pa
 int32_t dsdup_stream_new(const dsdup_settings *settings, uint32_t input_kind,
                          uint32_t input_rate, uint32_t channels, dsdup_output_fn output,
                          void *user, dsdup_stream **stream);
+
+/* dsdup_stream_new with a filter (`room` may be NULL: none); the stream keeps its own
+ * reference, so `room` may be freed after the call. dsdup_stream_delay includes the
+ * delay the filter removes (held back like the other filters' delays); the filter also
+ * holds back up to 1023 samples at its rate until the next samples arrive, which
+ * dsdup_stream_finish releases.  */
+int32_t dsdup_stream_new_room(const dsdup_settings *settings, const dsdup_room *room,
+                              uint32_t input_kind, uint32_t input_rate, uint32_t channels,
+                              dsdup_output_fn output, void *user, dsdup_stream **stream);
 
 /* Pushes `bytes` DSD bytes per channel (`channels` holds one pointer per channel). */
 int32_t dsdup_stream_push_dsd(dsdup_stream *stream, const uint8_t *const *channels,

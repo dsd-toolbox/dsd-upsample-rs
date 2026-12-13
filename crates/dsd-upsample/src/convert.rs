@@ -21,6 +21,7 @@
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::modulator::{Counters, Modulator};
 use crate::resample_table;
+use crate::room::{Convolver, Room};
 use crate::tables;
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
 use dsd2pcm::dff::DffWriter;
@@ -31,6 +32,7 @@ use dsd2pcm::{open_input, Error, Input, PcmOptions, Result};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const BASE: u32 = 44_100;
 const PCM_RATE: u32 = 8 * BASE;
@@ -61,7 +63,7 @@ pub enum Band {
 }
 
 /// Conversion settings.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Options {
     /// Output kind and rate.
     pub output: Output,
@@ -91,6 +93,12 @@ pub struct Options {
     /// of being refused, and [`Report::gaps`] lists what is missing. See [`crate::salvage`].
     /// [`convert`], [`convert_with`] and [`Stream`](crate::Stream) refuse it.
     pub salvage: bool,
+    /// Room-correction filter, applied to the PCM signal before the modulator (DSD output
+    /// only; `None` = none, and then the output is the same bytes as without this field).
+    /// It is applied at its own rate, which must be one at which the conversion has the PCM
+    /// signal (see [`crate::room::ROOM_RATES`]); its delay is removed. The gain it adds is
+    /// limited like any other ([`crate::modulator::Counters`]).
+    pub room: Option<Arc<Room>>,
 }
 
 impl Options {
@@ -112,6 +120,7 @@ impl Options {
             input_limit: None,
             threads: true,
             salvage: false,
+            room: None,
         }
     }
 
@@ -121,7 +130,14 @@ impl Options {
     /// conversion.
     pub fn validate(&self) -> Result<()> {
         match self.output {
-            Output::Pcm(rate) => dsd2pcm::convert::check_options(&pcm_options(self, rate)),
+            Output::Pcm(rate) => {
+                if self.room.is_some() {
+                    return Err(Error::InvalidArgument(
+                        "a room filter applies to DSD output only".into(),
+                    ));
+                }
+                dsd2pcm::convert::check_options(&pcm_options(self, rate))
+            }
             Output::Dsd { .. } => check_dsd(self).map(drop),
         }
     }
@@ -376,7 +392,7 @@ fn convert_file_impl(
     };
     let conv = Options {
         salvage: false,
-        ..*opts
+        ..opts.clone()
     };
     let opts = &conv;
     if file.no_overwrite && output.symlink_metadata().is_ok() {
@@ -654,6 +670,7 @@ fn write_output(
     let (new_tag, note_only) = tags;
     match opts.output {
         Output::Pcm(rate) => {
+            opts.validate()?;
             let Input::Dsd(r) = inp else {
                 return Err(Error::Unsupported("PCM output needs DSD input".into()));
             };
@@ -971,6 +988,8 @@ pub(crate) struct FrontStage {
     scale: f64,
     interps: Vec<Interpolator>,
     dither: Option<SplitMix>,
+    /// Room filter: applied before the interpolator with this index.
+    room: Option<(usize, Convolver)>,
     front_out: Vec<f64>,
     a: Vec<f64>,
     b: Vec<f64>,
@@ -1006,10 +1025,20 @@ impl FrontStage {
         for blk in self.front_out.chunks(BLOCK) {
             self.a.clear();
             self.a.extend(blk.iter().map(|v| v * s));
-            for it in &mut self.interps {
+            for (i, it) in self.interps.iter_mut().enumerate() {
+                if let Some((at, conv)) = self.room.as_mut() {
+                    if *at == i {
+                        self.b.clear();
+                        conv.process(&self.a, &mut self.b);
+                        std::mem::swap(&mut self.a, &mut self.b);
+                    }
+                }
                 self.b.clear();
                 it.process(&self.a, &mut self.b);
                 std::mem::swap(&mut self.a, &mut self.b);
+            }
+            if self.a.is_empty() {
+                continue;
             }
             if let Some(rng) = &mut self.dither {
                 for v in &mut self.a {
@@ -1192,11 +1221,40 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
         plan.push(interp_table(r).ok_or_else(|| Error::InvalidArgument("rate plan".into()))?);
         r *= 2;
     }
+    // room filter: where in the chain it works, and the plan of its transforms
+    let room = match &opts.room {
+        None => None,
+        Some(r) => {
+            let mut rates = vec![front_delay.1];
+            rates.extend_from_slice(first_rates);
+            let at = rates.iter().position(|&x| x == r.rate()).ok_or_else(|| {
+                let list: Vec<String> = rates.iter().map(|x| x.to_string()).collect();
+                Error::InvalidArgument(format!(
+                    "room filter at {} Hz does not fit this conversion, which has the PCM \
+                     signal at {} Hz (make the filter for one of these rates)",
+                    r.rate(),
+                    list.join(", ")
+                ))
+            })?;
+            if r.channels() != 1 && r.channels() != usize::from(channels) {
+                return Err(Error::InvalidArgument(format!(
+                    "room filter with {} channels for {channels} channels of audio (it needs 1 \
+                     or {channels})",
+                    r.channels()
+                )));
+            }
+            Some((at, r.rate(), crate::room::RoomPlan::new(), Arc::clone(r)))
+        }
+    };
+    let room_delay = room.as_ref().map_or(0, |(_, rate, _, r)| {
+        r.delay() as u64 * u64::from(fout / rate)
+    });
     let delay: u64 = plan
         .iter()
         .map(|t| t.delay as u64 * u64::from(fout / t.out_rate))
         .sum::<u64>()
-        + front_delay.0 * u64::from(fout / front_delay.1);
+        + front_delay.0 * u64::from(fout / front_delay.1)
+        + room_delay;
     let ch = usize::from(channels);
     let mut fronts = Vec::with_capacity(ch);
     let mut mods = Vec::with_capacity(ch);
@@ -1209,6 +1267,9 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
             dither: opts
                 .dither
                 .then_some(SplitMix(0x5EED_0000_0000_0000 ^ c as u64)),
+            room: room
+                .as_ref()
+                .map(|(at, _, rp, r)| (*at, rp.convolver(r.taps(c)))),
             front_out: Vec::new(),
             a: Vec::new(),
             b: Vec::new(),
