@@ -256,4 +256,4 @@ fn golden_hash_with_a_filter() {
     assert_eq!(got, GOLDEN, "golden hash with a room filter");
 }
 
-const GOLDEN: &str = "unset";
+const GOLDEN: &str = "804acaa889518ebf32851a8568a06ab674c39edd9cd67df00ef5b0acef0ac33b";
