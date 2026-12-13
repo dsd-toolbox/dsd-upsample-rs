@@ -224,7 +224,7 @@ forge tool has no "create issue" command, so they are listed here for filing.
 | F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. **Done in 3.8: default kept, H_inf 1.25 is the candidate.** | M | sonnet |
 | F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. **Design done in 3.7; the loop measurement is still to run (`tools/modulator/wide_zeros.sh`).** | M | sonnet |
 | F7 | Black-box run of SoX-DSD `sdm` at 22.5792 MHz and 45.1584 MHz through the same meter (no source read). | S | sonnet |
-| F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. | L | sonnet |
+| F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. **Tool written (`tools/modulator/lookahead.py`, exhaustive look-ahead of depth 1 and 2 in `dsm.c`); the measurement is still to run.** Depth d costs 2^(d+2)-2 state updates per sample: 3x (d=1) and 7x (d=2) the library loop, so only d=1 can pass the 4x rule. | L | sonnet |
 | F9 | Estimate the f64 rounding floor of the modulator state at the new rates, and decide if a compensated sum is needed. **Done in 3.6: 330 dB or more, no compensated sum.** | S | sonnet |
 | F10 | Find and read the Reefman and Janssen tutorial (#4) and the AES17 definitions of idle-channel noise and dynamic range; amend the validation plan. | S | sonnet |
 
