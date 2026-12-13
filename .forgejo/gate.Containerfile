@@ -1,7 +1,9 @@
 # Image for the lab-gate and lab-perf runner labels (see docs/lab-ci.md). The stock lab-container-rust image
 # has Rust and clang but no rustup, no AddressSanitizer runtime, no valgrind and no Python.
-# Build on the runner host:  podman build -t localhost/lab/ci-gate:1 -f .forgejo/gate.Containerfile .forgejo
-FROM quay.io/fedora/fedora:44
+# Two stages. Build each on the runner host, naming the target (the last stage is not the gate image):
+#   podman build --target ci-gate -t localhost/lab/ci-gate:1 -f .forgejo/gate.Containerfile .forgejo
+#   podman build --target ci-gpu  -t localhost/lab/ci-gpu:1  -f .forgejo/gate.Containerfile .forgejo
+FROM quay.io/fedora/fedora:44 AS ci-gate
 RUN dnf -y install --setopt=install_weak_deps=False \
       rustup clang compiler-rt gcc gcc-c++ make cmake pkgconf-pkg-config openssl-devel \
       valgrind musl-gcc binutils diffutils git nodejs python3 python3-pip python3-numpy python3-scipy pipx \
@@ -22,3 +24,13 @@ RUN rustup-init -y --no-modify-path --profile minimal --default-toolchain none \
 RUN useradd -u 1001 -g 0 -m -d /home/default default
 USER 1001
 WORKDIR /home/default
+
+# ci-gpu: the gate image plus the Vulkan loader, the Mesa drivers (RADV for AMD, ANV for Intel, lavapipe as the
+# software fallback) and vulkaninfo, for the GPU lanes of issue 185. NVIDIA's Vulkan driver comes from the host
+# through the container toolkit, not from this image. Runs the same Rust toolchains as ci-gate.
+FROM ci-gate AS ci-gpu
+USER 0
+RUN dnf -y install --setopt=install_weak_deps=False \
+      mesa-vulkan-drivers vulkan-loader vulkan-tools \
+ && dnf clean all && rm -rf /var/cache/dnf
+USER 1001
