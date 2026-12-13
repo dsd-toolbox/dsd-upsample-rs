@@ -11,7 +11,8 @@ decoder, and writes the tables and SVG plots for docs/measurements-dsd.md.
     python tools/measure_dsdup.py report --work DIR [--assets docs/assets/measurements]
 
 Groups: main (all signals x all configs), sweep (IMD sweeps), stability (60 s holds),
-ceiling (short tones near full scale), final (the defaults under hot input).
+ceiling (short tones near full scale), final (the defaults under hot input), sox512 (SoX-DSD sdm-8 and
+sdm-4 at DSD512 and DSD1024, black box, results only; run it with --only sox512).
 Results are JSON files under DIR/results; a step whose
 result exists is skipped, so a run can be resumed. DSD outputs are deleted once
 analysed (except with --keep).
@@ -57,6 +58,12 @@ GAIN = "6.0206"  # 20 log10(2)
 SOX_SHIFT = 20 * np.log10(2.0)
 RATES = (64, 128, 256)
 ORDERS = (5, 6, 7, 8)
+# Black-box reference runs of SoX-DSD above DSD256 (group sox512, issue #113 / F7 of the DSD512 spike):
+# 22.5792 MHz (DSD512) and 45.1584 MHz (DSD1024) through the same meter. Not part of RATES, so the
+# main matrix and the report are unchanged.
+SOX_HIGH_RATES = (512, 1024)
+SOX_HIGH_MODS = ("sdm-8", "sdm-4")
+SOX_HIGH_SIGNALS = ("tone0", "tone-20", "dr", "silence", "mt0", "ccif")
 
 
 def orders(rate):
@@ -599,6 +606,11 @@ def cmd_run(a):
                 tasks.append((task_hold, (work, bins, cfg, fr, 0.0, None)))
                 for lv in (3.1, 4.8, 7.0):
                     tasks.append((task_hotpcm, (work, bins, cfg, lv, fr)))
+    if "sox512" in groups:
+        for sid in SOX_HIGH_SIGNALS:
+            for r in SOX_HIGH_RATES:
+                for m in SOX_HIGH_MODS:
+                    tasks.append((task_main, (work, bins, f"sox-{m}-{r}", sid, MAIN[sid][1], a.keep, set())))
     if "soxhold" in groups:
         for r in RATES:
             for m in ("sdm-8", "clans-8", "sdm-4", "clans-4"):
