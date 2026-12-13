@@ -6,30 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
-### Added
-- Release archives for Linux aarch64 (glibc 2.34 or later): CLI and C library, built and tested
-  natively (full suite, golden hashes) on an ARM runner, with `.sha256` and provenance attestation.
-  They are built by their own workflow and added to the same release after the other platforms, so
-  a failed ARM job never holds the release up; the release notes say the ARM files follow until
-  they are out.
+## 0.2.0 - 2026-12-13
 
-### Fixed
-- DFF output from a 3.1 input (DSF type 5, or a 3.1 WAV or FLAC mask) names the channels
-  MLFT, MRGT, C, LFE in the `CHNL` chunk instead of the four-channel IDs.
-- DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel
-  3.1 WAV (FL, FR, C, LFE) is now written as DSF channel type 5 (3.1), not type 4 (quad).
-  Masks for 3, 4, 5 and 5.1 channels map to types 3 to 7; any other mask keeps the type
-  chosen from the channel count. The audio is unchanged. FLAC input is read the same way from its
-  `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` Vorbis comment. DFF channel IDs are not covered yet
-  (the DFF writer takes no channel IDs).
-- WAV output from a type-5 (3.1) DSF input carries the 3.1 channel mask, not the quad mask
-  of four channels.
-- `tests/heap_flat.rs`: the peak rule no longer fails on thread timing. With 10 rounds it
-  compared 2 rounds with 2 rounds, and a kind whose peak sits near one of two levels (queues
-  nearly empty or full) failed it without any growth (seen once in CI: 10.7 MB in the first two
-  rounds, 18.4 MB in the last two). The windows are now at least 5 rounds (unchanged at 100
-  rounds), and a new exact rule covers what timing hides: without threads the peak of each whole
-  conversion must be the same number in every run, to the byte. The rules have their own controls.
+DSD512 and DSD1024 output, salvage mode for damaged input, Linux aarch64 archives and several
+channel-layout fixes. Output at DSD64, DSD128 and DSD256 is unchanged.
+
+**DSD512 and DSD1024 are not yet quality-checked: the dsd-measure validation (#71) follows in 0.2.1.**
+The rates work and have golden hashes and a stability gate, but no measured figures are published for them.
 
 ### Added
 - DSD512 and DSD1024: the clipped-state reset is a time rule (#107). The run that triggers a reset
@@ -69,6 +52,29 @@ All notable changes to this project are listed here. The format follows
 - C ABI: `dsdup_convert_file_salvage` (salvage mode; fills an array of `dsdup_gap` and returns
   `DSDUP_DAMAGED`, 10, when the output has gaps). It is a new function and a new struct; the
   layouts of `dsdup_settings` and `dsdup_report` do not change.
+- Release archives for Linux aarch64 (glibc 2.34 or later): CLI and C library, built and tested
+  natively (full suite, golden hashes) on an ARM runner, with `.sha256` and provenance attestation.
+  They are built by their own workflow and added to the same release after the other platforms, so
+  a failed ARM job never holds the release up; the release notes say the ARM files follow until
+  they are out.
+
+### Fixed
+- DFF output from a 3.1 input (DSF type 5, or a 3.1 WAV or FLAC mask) names the channels
+  MLFT, MRGT, C, LFE in the `CHNL` chunk instead of the four-channel IDs.
+- DSF output from a WAV input reads the `WAVE_FORMAT_EXTENSIBLE` channel mask: a 4-channel
+  3.1 WAV (FL, FR, C, LFE) is now written as DSF channel type 5 (3.1), not type 4 (quad).
+  Masks for 3, 4, 5 and 5.1 channels map to types 3 to 7; any other mask keeps the type
+  chosen from the channel count. The audio is unchanged. FLAC input is read the same way from its
+  `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` Vorbis comment. DFF channel IDs are not covered yet
+  (the DFF writer takes no channel IDs).
+- WAV output from a type-5 (3.1) DSF input carries the 3.1 channel mask, not the quad mask
+  of four channels.
+- `tests/heap_flat.rs`: the peak rule no longer fails on thread timing. With 10 rounds it
+  compared 2 rounds with 2 rounds, and a kind whose peak sits near one of two levels (queues
+  nearly empty or full) failed it without any growth (seen once in CI: 10.7 MB in the first two
+  rounds, 18.4 MB in the last two). The windows are now at least 5 rounds (unchanged at 100
+  rounds), and a new exact rule covers what timing hides: without threads the peak of each whole
+  conversion must be the same number in every run, to the byte. The rules have their own controls.
 
 ## 0.1.1 - 2026-11-26
 
