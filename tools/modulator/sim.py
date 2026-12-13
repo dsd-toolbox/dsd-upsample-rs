@@ -32,7 +32,8 @@ class Dsm(ctypes.Structure):
                 ("resets", ctypes.c_int64), ("blowups", ctypes.c_int64),
                 ("limited", ctypes.c_int64), ("run", ctypes.c_int),
                 ("reset_run", ctypes.c_int), ("limit", ctypes.c_double),
-                ("rng", ctypes.c_uint64), ("phase", ctypes.c_double)]
+                ("rng", ctypes.c_uint64), ("phase", ctypes.c_double),
+                ("depth", ctypes.c_int), ("flips", ctypes.c_int64)]
 
 
 def lib():
@@ -52,7 +53,7 @@ def lib():
 LIB = None
 
 
-def new(d, clip=None, blow=None, limit=INF, reset_run=64, seed=1):
+def new(d, clip=None, blow=None, limit=INF, reset_run=64, seed=1, depth=0):
     """State for a design dict (a, g, b, c). Unscaled designs: blow defaults to 1e3."""
     s = Dsm()
     n = len(d["a"])
@@ -73,7 +74,17 @@ def new(d, clip=None, blow=None, limit=INF, reset_run=64, seed=1):
     s.limit = limit
     s.reset_run = reset_run
     s.rng = seed
+    s.depth = depth
     return s
+
+
+def balanced(rate, order):
+    """The audio-band design with its states scaled as in the library (state_scale.json), so
+    that a look-ahead cost summed over the states weighs them evenly (F8)."""
+    import json
+    with open(os.path.join(HERE, "state_scale.json")) as fh:
+        exp = json.load(fh)[f"{rate}:{order}"]["exp"]
+    return D.scaled(D.audio_design(rate, order), exp)
 
 
 def run(s, u, want_bits=True):
