@@ -1,0 +1,38 @@
+# Baseline timings at DSD512 and DSD1024 on the lab-perf lane (issue 185, step 1). Started by hand
+# (workflow_dispatch); holds no secrets; prints the table to the log and uploads it.
+name: perf-baseline
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit to time
+        required: true
+      seconds:
+        description: Seconds of audio per input
+        default: "30"
+env:
+  RUST_STABLE: 1.100.0
+  CARGO_TERM_COLOR: never
+jobs:
+  baseline:
+    runs-on: lab-perf
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - run: rustup default "$RUST_STABLE"
+      - run: cargo build --release --locked -p dsd-upsample-cli
+      - name: Time DSD512 and DSD1024
+        env:
+          SECS: ${{ inputs.seconds }}
+        run: |
+          git log -1 --format='commit %H %s'
+          sh tools/speed/baseline.sh target/release/dsd-upsample "$RUNNER_TEMP/baseline" "$SECS" 3 | tee baseline.md
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: baseline
+          path: baseline.md
+          if-no-files-found: warn
