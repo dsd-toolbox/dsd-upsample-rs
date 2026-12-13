@@ -8,7 +8,8 @@ item 7). Each release gets a page here, `VERSION.md`, with one table by build an
 conclusion.
 
 Releases: [0.1.0](0.1.0.md) (against its previous candidate), [0.1.1](0.1.1.md) (byte
-identity with 0.1.0).
+identity with 0.1.0). [Filter presets](filter-presets.md): the measured figures of the
+minimum-phase, apodizing and long filters.
 
 ## What is measured
 

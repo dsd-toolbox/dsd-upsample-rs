@@ -55,6 +55,7 @@ PRESETS = ("minimum", "apodizing", "long")
 
 # Steep x2 stage: band edges as fractions of the stage's INPUT rate fs_in (output 2 fs_in).
 STEEP_EDGES = {
+    "linear": (20000.0 / 44100.0, 0.5),  # the default (gen_tables.py), for the report only
     "minimum": (20000.0 / 44100.0, 0.5),
     "apodizing": (0.4, 0.5),
     "long": (21800.0 / 44100.0, 0.5),
@@ -161,7 +162,7 @@ def design_steep(preset):
     h = 2.0 * h / h.sum()
     ripple, stop = check_response(f"STEEP_{preset}", h, 1.0, fp, fs, 2.0)
     return dict(preset=preset, delay=delay, phases=polyphase2(h), taps=len(h),
-                ripple=ripple, stop=stop, fp=pf, fs=sf)
+                ripple=ripple, stop=stop, fp=pf, fs=sf, h=h)
 
 
 def design_decimator(preset, k):
@@ -267,6 +268,43 @@ def report(steeps, decims):
               f"{d['fs']:.0f} Hz | {d['ripple']:.5f} | {d['stop']:.1f} |")
 
 
+def stage_figures(s):
+    """Figures of a x2 stage at 44.1 kHz input (88.2 kHz output): -3 dB and -6 dB points (kHz),
+    group delay at 1 and 20 kHz (microseconds, absolute: the stage's whole delay, which
+    the library removes at the output; the minimum-phase stage shows its dispersion),
+    and the step response: undershoot before the rise and overshoot after it."""
+    h = s["h"] / 2.0
+    rate = 88200.0
+    n_fft = 1 << 21
+    H = np.fft.rfft(h, n_fft)
+    f = np.arange(len(H)) * rate / n_fft
+    db = 20 * np.log10(np.abs(H))
+    pts = {}
+    for level in (-3.0, -6.0):
+        pts[level] = float(f[np.argmax(db < level)] / 1000.0)
+    nh = np.arange(len(h))
+    gd = np.real(np.fft.rfft(nh * h, n_fft) / H)  # samples
+    def at(hz):
+        return float(gd[int(round(hz * n_fft / rate))] / rate * 1e6)
+    gd1, gd20 = at(1000.0), at(20000.0)
+    step = np.cumsum(h) / h.sum()
+    rise = int(np.argmax(step >= 0.5))
+    under = float(-step[:rise].min()) * 100.0
+    over = float(step.max() - 1.0) * 100.0
+    return dict(f3=pts[-3.0], f6=pts[-6.0], gd1=gd1, gd20=gd20, under=under, over=over)
+
+
+def report_stages():
+    print("| Filter (x2 stage, 44.1 kHz input) | Taps | -3 dB (kHz) | -6 dB (kHz) | Delay at 1 kHz (us) | "
+          "Delay at 20 kHz (us) | Step: before the rise (%) | Step: overshoot (%) |")
+    print("|---|---|---|---|---|---|---|---|")
+    for p in ("linear",) + PRESETS:
+        s = design_steep(p)
+        g = stage_figures(s)
+        print(f"| {p} | {s['taps']} | {g['f3']:.2f} | {g['f6']:.2f} | {g['gd1']:.1f} | {g['gd20']:.1f} | "
+              f"{g['under']:.3f} | {g['over']:.3f} |")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -276,6 +314,8 @@ def main():
     decims = [design_decimator(p, k) for p in PRESETS for k in (1, 2, 4)]
     if args.report:
         report(steeps, decims)
+        print()
+        report_stages()
         return
     for s in steeps:
         print(f"steep {s['preset']}: {s['taps']} taps, delay {s['delay']}, ripple {s['ripple']:.5f} dB, "
