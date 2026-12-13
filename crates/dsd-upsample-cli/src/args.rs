@@ -4,7 +4,7 @@
 //! it arbitrary argument vectors.
 
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
-use dsd_upsample::{Options, Output};
+use dsd_upsample::{FilterPreset, Options, Output};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -48,12 +48,12 @@ pub(crate) struct Args {
 }
 
 /// Options whose value is kept as an [`OsString`].
-pub(crate) const OS_OPTIONS: [&str; 3] = ["out-dir", "suffix", "room"];
+pub(crate) const OS_OPTIONS: [&str; 4] = ["out-dir", "suffix", "preset", "room"];
 
 /// Options of a conversion that take a value (`--tag` among them).
-pub(crate) const CONVERT_VALUES: [&str; 11] = [
+pub(crate) const CONVERT_VALUES: [&str; 13] = [
     "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
-    "room",
+    "filter", "preset", "room",
 ];
 /// Options of a conversion without a value.
 pub(crate) const CONVERT_FLAGS: [&str; 6] = [
@@ -189,9 +189,123 @@ pub(crate) fn cutoff(a: &Args) -> Result<Option<Cutoff>, Fail> {
     })
 }
 
-/// The conversion settings, checked as the library would check them.
-pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
-    let output = match a.get("rate").ok_or_else(|| usage("--rate is required"))? {
+/// Settings read from a preset (a built-in one or a file): every key is optional, and an
+/// option on the command line wins over it.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Preset {
+    pub(crate) rate: Option<String>,
+    pub(crate) filter: Option<FilterPreset>,
+    pub(crate) order: Option<usize>,
+    pub(crate) gain: Option<f64>,
+    pub(crate) limit: Option<f64>,
+}
+
+/// Largest preset file read, in bytes.
+pub(crate) const PRESET_MAX_BYTES: u64 = 4096;
+
+/// The built-in presets: name, one-line description, text (the preset file format).
+pub(crate) const BUILTIN_PRESETS: [(&str, &str, &str); 5] = [
+    (
+        "compact",
+        "DSD128, linear phase",
+        "rate = 128\nfilter = linear\n",
+    ),
+    (
+        "reference",
+        "DSD256, linear phase",
+        "rate = 256\nfilter = linear\n",
+    ),
+    (
+        "minimum-phase",
+        "DSD256, minimum phase",
+        "rate = 256\nfilter = minimum\n",
+    ),
+    (
+        "apodizing",
+        "DSD256, apodizing filter",
+        "rate = 256\nfilter = apodizing\n",
+    ),
+    (
+        "long-sinc",
+        "DSD256, very long sinc",
+        "rate = 256\nfilter = long\n",
+    ),
+];
+
+/// The built-in preset with this name.
+pub(crate) fn builtin_preset(name: &str) -> Option<Preset> {
+    BUILTIN_PRESETS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, _, text)| parse_preset(text).expect("built-in preset"))
+}
+
+/// Parses a preset file: lines `key = value` with the keys `rate`, `filter`, `order`, `gain`
+/// and `limit` (each at most once); empty lines and lines starting with `#` are ignored.
+pub(crate) fn parse_preset(text: &str) -> Result<Preset, String> {
+    let mut p = Preset::default();
+    for (i, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let at = |m: String| format!("line {}: {m}", i + 1);
+        let (k, v) = line
+            .split_once('=')
+            .ok_or_else(|| at("expected key = value".into()))?;
+        let (k, v) = (k.trim(), v.trim());
+        let dup = |seen: bool| {
+            if seen {
+                Err(at(format!("{k} is set twice")))
+            } else {
+                Ok(())
+            }
+        };
+        match k {
+            "rate" => {
+                dup(p.rate.is_some())?;
+                output_of(v).map_err(|_| at(format!("rate {v}: {RATES}")))?;
+                p.rate = Some(v.to_string());
+            }
+            "filter" => {
+                dup(p.filter.is_some())?;
+                p.filter =
+                    Some(v.parse().map_err(|_| {
+                        at(format!("filter {v}: linear, minimum, apodizing or long"))
+                    })?);
+            }
+            "order" => {
+                dup(p.order.is_some())?;
+                p.order = Some(v.parse().map_err(|_| at(format!("bad order {v}")))?);
+            }
+            "gain" => {
+                dup(p.gain.is_some())?;
+                p.gain = Some(
+                    v.parse::<f64>()
+                        .ok()
+                        .filter(|g| g.is_finite())
+                        .ok_or_else(|| at(format!("bad gain {v}")))?,
+                );
+            }
+            "limit" => {
+                dup(p.limit.is_some())?;
+                p.limit = Some(
+                    v.parse::<f64>()
+                        .ok()
+                        .filter(|g| g.is_finite())
+                        .ok_or_else(|| at(format!("bad limit {v}")))?,
+                );
+            }
+            other => return Err(at(format!("unknown key {other}"))),
+        }
+    }
+    Ok(p)
+}
+
+const RATES: &str = "64, 128, 256, 512, 1024, pcm88, pcm176 or pcm352";
+
+fn output_of(v: &str) -> Result<Output, Fail> {
+    Ok(match v {
         "64" => Output::Dsd { mult: 64 },
         "128" => Output::Dsd { mult: 128 },
         "256" => Output::Dsd { mult: 256 },
@@ -200,16 +314,27 @@ pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
         "pcm88" => Output::Pcm(PcmRate::Hz88200),
         "pcm176" => Output::Pcm(PcmRate::Hz176400),
         "pcm352" => Output::Pcm(PcmRate::Hz352800),
-        v => {
-            return Err(usage(format!(
-                "rate {v}: 64, 128, 256, 512, 1024, pcm88, pcm176 or pcm352"
-            )))
-        }
-    };
-    let mut o = Options::new(output);
-    o.order = a.num("order", o.order)?;
-    o.gain_db = a.num("gain", o.gain_db)?;
+        v => return Err(usage(format!("rate {v}: {RATES}"))),
+    })
+}
+
+/// The conversion settings from the command line over a preset's, checked as the library
+/// would check them.
+pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options, Fail> {
+    let rate = a
+        .get("rate")
+        .or_else(|| preset.and_then(|p| p.rate.as_deref()))
+        .ok_or_else(|| usage("--rate is required (or a preset that sets it)"))?;
+    let mut o = Options::new(output_of(rate)?);
+    o.order = a.num("order", preset.and_then(|p| p.order).unwrap_or(o.order))?;
+    o.gain_db = a.num("gain", preset.and_then(|p| p.gain).unwrap_or(o.gain_db))?;
     o.cutoff = cutoff(a)?;
+    o.filter = match a.get("filter") {
+        Some(f) => f
+            .parse()
+            .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?,
+        None => preset.and_then(|p| p.filter).unwrap_or_default(),
+    };
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
     o.salvage = a.flag("--salvage");
@@ -218,6 +343,8 @@ pub(crate) fn options(a: &Args) -> Result<Options, Fail> {
     }
     if let Some(l) = a.get("limit") {
         o.input_limit = Some(l.parse().map_err(|_| usage(format!("bad --limit {l}")))?);
+    } else {
+        o.input_limit = preset.and_then(|p| p.limit);
     }
     if !a.rooms().is_empty() && matches!(output, Output::Pcm(_)) {
         return Err(usage("--room applies to DSD output only"));

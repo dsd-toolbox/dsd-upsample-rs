@@ -5,7 +5,10 @@
 
 mod args;
 
-use args::{before_end, options, shown, split, usage, Args, Fail};
+use args::{
+    before_end, builtin_preset, options_with, parse_preset, shown, split, usage, Args, Fail,
+    Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
+};
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert_file_to, Container, FileOutput, Options, Output, Room};
@@ -17,6 +20,7 @@ use std::time::Instant;
 
 const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256|512|1024 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
+                      [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
                       [--salvage-note] [--room FILE]...
@@ -30,6 +34,7 @@ resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
+--filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
 DSD64 input is decimated with a 140 dB Kaiser filter; --cutoff selects dsd2pcm's
 filters instead (the PCM-output filters; PCM output default 40). gen levels are dB re 0 dB SACD for DSD (at most +3.1, the Super Audio CD peak level; above 0 a second-order modulator makes the tone, with more noise in the audio band) and
 dBFS for WAV. With --out-dir, every IN is converted to DIR/<name>.<format> (default dsf,
@@ -300,8 +305,43 @@ fn load_room(a: &Args, o: &mut Options) -> Result<(), Fail> {
     Ok(())
 }
 
+/// The preset named by `--preset`: a built-in name, else a file (at most
+/// [`PRESET_MAX_BYTES`], a regular file).
+fn load_preset(a: &Args) -> Result<Option<Preset>, Fail> {
+    use std::io::Read;
+    let Some(v) = a.get_os("preset") else {
+        return Ok(None);
+    };
+    if let Some(p) = v.to_str().and_then(builtin_preset) {
+        return Ok(Some(p));
+    }
+    let path = Path::new(v);
+    let shown_path = shown(path);
+    let bad = |m: String| usage(format!("--preset {shown_path}: {m}"));
+    let file = std::fs::File::open(path).map_err(|e| {
+        let names: Vec<&str> = BUILTIN_PRESETS.iter().map(|b| b.0).collect();
+        bad(format!(
+            "{e} (not a file; built-in presets: {})",
+            names.join(", ")
+        ))
+    })?;
+    let meta = file.metadata().map_err(|e| bad(e.to_string()))?;
+    if !meta.is_file() {
+        return Err(bad("not a regular file".into()));
+    }
+    let mut text = String::new();
+    file.take(PRESET_MAX_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| bad(e.to_string()))?;
+    if text.len() as u64 > PRESET_MAX_BYTES {
+        return Err(bad(format!("larger than {PRESET_MAX_BYTES} bytes")));
+    }
+    parse_preset(&text).map(Some).map_err(bad)
+}
+
 fn run_convert(a: &Args) -> Result<(), Fail> {
-    let mut o = options(a)?;
+    let preset = load_preset(a)?;
+    let mut o = options_with(a, preset.as_ref())?;
     load_room(a, &mut o)?;
     let format = match a.get("format") {
         None => None,
