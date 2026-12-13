@@ -25,4 +25,5 @@ step clippy cargo clippy --locked --workspace --all-targets -- -D warnings
 step test cargo test --locked --workspace
 step quality-compare-tests python3 -I tools/quality/test_compare.py
 step gate-tests python3 -I tools/gate/test_check_candidate_gate.py
+step speed-tests python3 -I tools/speed/test_timeit.py
 echo "check: all steps passed"
