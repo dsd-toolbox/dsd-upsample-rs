@@ -218,7 +218,7 @@ forge tool has no "create issue" command, so they are listed here for filing.
 | # | Follow-up (one line) | Size | Model |
 |--:|---|:-:|---|
 | F1 | Make the 64-sample clipped-state reset a time rule (or measure it per rate) and rerun the stability study at DSD512 and DSD1024. | M | sonnet |
-| F2 | Check the out-of-band prediction of `design.py` against measurement at DSD64, 128 and 256 before using it as a pass limit at 512 and 1024. | S | sonnet |
+| F2 | Check the out-of-band prediction of `design.py` against measurement at DSD64, 128 and 256 before using it as a pass limit at 512 and 1024. **Done in 3.9: the prediction is 4 to 21 dB too high, mostly 15 to 20; use the DSD256 offset.** | S | sonnet |
 | F3 | Add 64-bit float synthetic sources and a decoder precision check to the measurement set, so the in-band lines are not source-limited (companion in dsd-measure-work#49). | M | sonnet |
 | F4 | Idle-tone survey (silence, DC offsets, ±1 LSB) at the new rates for orders 5 to 8, using #7 for the expected tone positions. | M | sonnet |
 | F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. **Done in 3.8: default kept, H_inf 1.25 is the candidate.** | M | sonnet |
@@ -363,6 +363,31 @@ Undo: nothing in the library changes now. What would change the decision: a DAC 
 
 Not covered: orders other than 6 (the sweep takes `--orders`), and wall time of the sweep.
 
+### 3.9 Out-of-band prediction against measurement at DSD64 to DSD256 (F2)
+
+`python3 tools/modulator/oob_check.py` compares the linear prediction of `design.py` (white quantiser noise through the NTF) with the decoded output of the modulator alone (`sim.measure_noise`, -60 dB tone, reference decoder), in the bands 22 to 96 kHz and 100 to 192 kHz, at the audio designs of orders 5 to 8. Result of one run (levels in dBFS, error = measured - predicted):
+
+| DSD | order | 22-96 kHz pred | meas | err | 100-192 kHz pred | meas | err |
+|---|---|---|---|---|---|---|---|
+| 64 | 5 | -16.6 | -32.8 | -16.3 | -6.4 | -26.0 | -19.6 |
+| 64 | 6 | -12.8 | -28.9 | -16.0 | -6.4 | -24.9 | -18.5 |
+| 64 | 7 | -11.5 | -28.9 | -17.4 | -6.5 | -25.6 | -19.1 |
+| 64 | 8 | -10.9 | -24.5 | -13.6 | -6.6 | -23.7 | -17.1 |
+| 128 | 5 | -46.8 | -63.2 | -16.3 | -16.1 | -33.9 | -17.8 |
+| 128 | 6 | -41.6 | -58.0 | -16.4 | -12.2 | -31.6 | -19.3 |
+| 128 | 7 | -36.6 | -52.0 | -15.4 | -10.8 | -29.1 | -18.4 |
+| 128 | 8 | -22.3 | -26.3 | -4.1 | -10.0 | -30.9 | -20.9 |
+| 256 | 5 | -79.9 | -95.9 | -15.9 | -46.4 | -62.3 | -15.8 |
+| 256 | 6 | -80.7 | -97.0 | -16.3 | -41.1 | -57.0 | -15.9 |
+| 256 | 7 | -81.7 | -97.8 | -16.1 | -36.1 | -51.1 | -15.0 |
+| 256 | 8 | -79.7 | -95.0 | -15.3 | -28.4 | -39.1 | -10.6 |
+
+- **The absolute prediction does not hold to 3 dB anywhere.** All 24 cases are outside the limit; the worst error is 17.4 dB (22 to 96 kHz) and 20.9 dB (100 to 192 kHz). The measured noise is always *below* the prediction, so a limit "within 3 dB of the prediction" would be failed by a better loop.
+- **The offset is nearly constant.** For orders 5 to 7 the error in 22 to 96 kHz is -15.3 to -17.4 dB at every rate (spread 2 dB); in 100 to 192 kHz it is -15.0 to -19.6 dB. The outliers are order 8 at DSD128 (-4.1 dB, 22 to 96 kHz) and at DSD256 (-10.6 dB, 100 to 192 kHz); they are not explained here.
+- The cause of the offset is not established by this run. One candidate is the effective quantiser gain of a 1-bit quantiser (#13), which makes the real noise power differ from the unit-power white-noise assumption; a second is the reference level of the prediction. Neither was tested.
+
+Consequence for 4.3: use the second branch of the proposal. The limit is the DSD256 error of the same order applied to the new rates (same offset within 3 dB), not the absolute prediction. Run once, one seed, one settle time; the DSD512 and DSD1024 offsets are not measured here (the tool takes only the audio designs of DSD64 to DSD256).
+
 ## 4. Pass limits
 
 The limits of the design note ([validation plan](../dsd512-1024-design.md#validation-plan)) checked against the
@@ -416,7 +441,7 @@ Limits of this result: one seed, one settle time, one decoder; the margin is fro
 
 ### 4.3 Out-of-band noise "within 3 dB of the NTF prediction"
 
-The linear model is approximate for 1 bit (#13). **Proposal:** first compare prediction to measurement at DSD64 to 256 (F2). If it holds to 3 dB there,
+The linear model is approximate for 1 bit (#13). **Result of F2 (3.9): it does not hold; the measurement is 4 to 21 dB below the prediction at DSD64 to 256 (mostly 15 to 20 dB).** The first proposal was: compare prediction to measurement at DSD64 to 256. If it holds to 3 dB there,
 keep it. If not, define the limit as the DSD256 error pattern applied to the new rates
 (same offset within 3 dB), not as the absolute prediction. Extend the bands: the note lists 22 to 96 and 100 to 192 kHz, but at DSD1024 the shaped noise
 rises into the MHz range; add one band 192 kHz to 1 MHz, and a total noise power, so a loop that
