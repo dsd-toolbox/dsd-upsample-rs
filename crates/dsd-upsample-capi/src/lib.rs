@@ -134,7 +134,7 @@ pub struct DsdupGap {
 const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<DsdupSettings>() == 56);
-    assert!(size_of::<DsdupSettings>() == 4 * 4 + 2 * 8 + 6 * 4 + 4);
+    assert!(size_of::<DsdupSettings>() == 4 * 4 + 2 * 8 + 6 * 4);
     assert!(SETTINGS_V1_SIZE == 48);
     assert!(offset_of!(DsdupSettings, struct_size) == 0);
     assert!(offset_of!(DsdupSettings, output) == 4);
@@ -1236,7 +1236,9 @@ mod tests {
         assert_eq!(&small[..4], &(SETTINGS_V1_SIZE as u32).to_ne_bytes());
         small[48..52].copy_from_slice(&[0xee; 4]); // beyond the old struct: not read
                                                    // SAFETY: SETTINGS_V1_SIZE bytes are readable, as struct_size says.
-        let read = unsafe { super::settings(small.as_ptr().cast()) }.unwrap();
+        let read = unsafe { super::settings(small.as_ptr().cast()) }
+            .map_err(|f| f.0)
+            .unwrap();
         assert_eq!((read.filter, read.reserved), (0, 0));
         assert_eq!(read.output, DSDUP_OUT_DSD128);
         // every byte of the struct is written: garbage and zeros before give the same bytes
