@@ -519,6 +519,30 @@ default threads it converts as fast as its 44.1 kHz-family partner (within 1 %);
 `--single-thread` the resampler adds 4 to 7 % at 48 kHz and 13 to 26 % at 192 kHz (DSD256
 to DSD128) ([resampler design](resampler-design.md#speed)).
 
+## Baseline at DSD512 and DSD1024
+
+Stereo, 30 s of audio, best of 3, release build, on the `lab-perf` lane (Ryzen 9 5950X; the job
+sees 8 threads). Input is DSD64 from a DSF file or 176.4 kHz PCM; output is DSF. Measured with
+`tools/speed/baseline.sh` on 13 Dec 2026, before any optimisation of issue 185. Peak memory is the
+resident set of the whole process.
+
+| Input | Output | Threads | Wall s (best) | x real time | Peak RSS MB | CPU s |
+|---|---|---|--:|--:|--:|--:|
+| dsf | DSD512 | all | 5.65 | 5.31 | 74 | 15.7 |
+| dsf | DSD512 | single | 14.23 | 2.11 | 10 | 14.1 |
+| dsf | DSD1024 | all | 11.04 | 2.72 | 142 | 30.0 |
+| dsf | DSD1024 | single | 27.46 | 1.09 | 13 | 27.2 |
+| pcm | DSD512 | all | 5.85 | 5.13 | 95 | 16.4 |
+| pcm | DSD512 | single | 13.99 | 2.14 | 12 | 13.9 |
+| pcm | DSD1024 | all | 11.28 | 2.66 | 178 | 31.4 |
+| pcm | DSD1024 | single | 27.46 | 1.09 | 16 | 27.2 |
+
+Reading: with the default two channel threads the time is set by the serial modulator, as
+predicted (about 2.1 times real time per channel at DSD512 and 1.1 at DSD1024). The proposed
+targets are 10 times real time at DSD512 and 5 at DSD1024 on the CPU alone, so the gap is about
+1.9 times at both. The input format makes no difference to speed. Per-stage ns per sample is not
+measured yet; it needs stage counters in the library.
+
 ## Long-running use: threads and memory
 
 These checks matter for a host application that keeps the library loaded for hours, such as
