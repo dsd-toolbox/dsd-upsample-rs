@@ -540,8 +540,33 @@ resident set of the whole process.
 Reading: with the default two channel threads the time is set by the serial modulator, as
 predicted (about 2.1 times real time per channel at DSD512 and 1.1 at DSD1024). The proposed
 targets are 10 times real time at DSD512 and 5 at DSD1024 on the CPU alone, so the gap is about
-1.9 times at both. The input format makes no difference to speed. Per-stage ns per sample is not
-measured yet; it needs stage counters in the library.
+1.9 times at both. The input format makes no difference to speed.
+
+### Per stage (lab-perf lane, Ryzen 9 5950X, one channel, one thread, 10 s of audio)
+
+Measured by the ignored test `per_stage_times` (`cargo test --release -p dsd-upsample per_stage_times
+-- --ignored --nocapture`), one run. ns is per output sample of the stage.
+
+| Stage | DSD512 ms | DSD512 ns | DSD512 share | DSD1024 ms | DSD1024 ns | DSD1024 share |
+|---|--:|--:|--:|--:|--:|--:|
+| decimator | 124.2 | 35.21 | 3.8 % | 122.5 | 34.71 | 1.9 % |
+| interpolator 1 | 18.3 | 2.60 | 0.6 % | 20.2 | 2.87 | 0.3 % |
+| interpolator 2 | 34.1 | 2.42 | 1.1 % | 33.1 | 2.35 | 0.5 % |
+| interpolator 3 | 57.1 | 2.02 | 1.8 % | 58.0 | 2.06 | 0.9 % |
+| interpolator 4 | 112.2 | 1.99 | 3.5 % | 112.4 | 1.99 | 1.8 % |
+| interpolator 5 | 219.4 | 1.94 | 6.8 % | 222.2 | 1.97 | 3.5 % |
+| interpolator 6 | 426.4 | 1.89 | 13.1 % | 430.1 | 1.90 | 6.8 % |
+| interpolator 7 | | | | 871.5 | 1.93 | 13.7 % |
+| modulator | 2251.8 | 9.97 | 69.4 % | 4469.9 | 9.90 | 70.5 % |
+| total | 3243.7 | | 3.08 x real time | 6339.9 | | 1.58 x real time |
+
+Reading: the modulator is about 70 % of the time at both rates (about 10 ns per output bit,
+serial). The interpolators together are about 26 % (DSD512) and 27 % (DSD1024), about 2 ns per
+output sample each. Even an infinitely fast modulator would leave the rest at about 1.0 s per
+10 s of DSD512 audio per channel; the stage table says the modulator comes first, then the
+interpolators (SIMD); the decimator is small. This single-thread, one-channel figure differs
+from the table above (2.1 times at DSD512) because that one includes input decoding, output
+packing and file I/O.
 
 ## Long-running use: threads and memory
 
