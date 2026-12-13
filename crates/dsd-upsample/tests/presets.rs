@@ -141,6 +141,18 @@ const GOLDEN: &[(&str, &str)] = &[
         "pcm88k-minimum",
         "1c4c6e6938da4cd902cbc91da8b33fe6923273e3bb1bc3b9a598616bf69e2b33",
     ),
+    (
+        "pcm48k-apodizing",
+        "07d7964511ea6559e0910998c41c4e9f7696b984a3f2387aaa8900355044b989",
+    ),
+    (
+        "pcm48k-minimum",
+        "c715ce148062bfd0d86be588b1e507adf9a15450d566338b633484a4f9d22e8d",
+    ),
+    (
+        "pcm48k-long",
+        "59db4b59d0a06b688d6187135bfc769367cbf4bcd6eae6f781cc289bb97c9cd6",
+    ),
 ];
 
 #[test]
