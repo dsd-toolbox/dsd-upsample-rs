@@ -492,3 +492,139 @@ mod trellis_study {
         }
     }
 }
+
+#[cfg(test)]
+mod segment_study {
+    //! Parallel-in-time study for DSD512 and DSD1024 (issue 185): the stream is cut at fixed
+    //! points, every segment starts from zero state after a warm-up of the preceding input,
+    //! and the audio-band noise of the joined output is compared with the sequential run.
+    //! Ignored by default; run with
+    //! `cargo test --release -p dsd-upsample segment_study -- --ignored --nocapture`.
+    use super::*;
+
+    const N: usize = 1 << 17; // analysed output samples at 352.8 kHz
+    const K: usize = 372; // tone cycles in the record (coherent)
+    const ORDER: usize = 8; // CIC order
+
+    fn bits(mult: u32, u: &[f64], start: usize, end: usize, warm: usize) -> Vec<i8> {
+        let t = crate::tables::modulator(mult, 6, false).unwrap();
+        let mut m = Modulator::new(t, 0.51).for_rate(mult);
+        let from = start.saturating_sub(warm);
+        let mut out = Vec::with_capacity(end - from);
+        m.run(&u[from..end], &mut |b| out.push(if b { 1i8 } else { -1 }));
+        out.split_off(start - from)
+    }
+
+    /// CIC lowpass and decimation by `r` of +-1 bits to 352.8 kHz.
+    fn cic(b: &[i8], r: usize) -> Vec<f64> {
+        let mut st = [0i64; ORDER];
+        let mut y = Vec::with_capacity(b.len() / r);
+        for (i, &v) in b.iter().enumerate() {
+            let mut s = i64::from(v);
+            for a in st.iter_mut() {
+                *a = a.wrapping_add(s);
+                s = *a;
+            }
+            if (i + 1) % r == 0 {
+                y.push(s);
+            }
+        }
+        for _ in 0..ORDER {
+            let mut prev = 0i64;
+            for v in y.iter_mut() {
+                let d = v.wrapping_sub(prev);
+                prev = *v;
+                *v = d;
+            }
+        }
+        let g = (r as f64).powi(ORDER as i32);
+        y.iter().map(|&v| v as f64 / g).collect()
+    }
+
+    fn fft(re: &mut [f64], im: &mut [f64]) {
+        let n = re.len();
+        let mut j = 0;
+        for i in 1..n {
+            let mut bit = n >> 1;
+            while j & bit != 0 {
+                j ^= bit;
+                bit >>= 1;
+            }
+            j |= bit;
+            if i < j {
+                re.swap(i, j);
+                im.swap(i, j);
+            }
+        }
+        let mut len = 2;
+        while len <= n {
+            let ang = -2.0 * std::f64::consts::PI / len as f64;
+            for s in (0..n).step_by(len) {
+                for k in 0..len / 2 {
+                    let (wr, wi) = ((ang * k as f64).cos(), (ang * k as f64).sin());
+                    let (a, b) = (s + k, s + k + len / 2);
+                    let (xr, xi) = (re[b] * wr - im[b] * wi, re[b] * wi + im[b] * wr);
+                    re[b] = re[a] - xr;
+                    im[b] = im[a] - xi;
+                    re[a] += xr;
+                    im[a] += xi;
+                }
+            }
+            len <<= 1;
+        }
+    }
+
+    /// Power 20 Hz to 20 kHz without the tone bins, dB re a full-scale sine, and the tone level.
+    fn band(y: &[f64]) -> (f64, f64) {
+        let y = &y[y.len() - N..];
+        let w: Vec<f64> = (0..N)
+            .map(|i| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / N as f64).cos())
+            .collect();
+        let mut re: Vec<f64> = y.iter().zip(&w).map(|(a, b)| a * b).collect();
+        let mut im = vec![0.0; N];
+        fft(&mut re, &mut im);
+        let wsq: f64 = w.iter().map(|v| v * v).sum();
+        let p = |k: usize| (re[k] * re[k] + im[k] * im[k]) * 2.0 / (wsq * N as f64) / 0.5;
+        let hz = 352_800.0 / N as f64;
+        let (lo, hi) = ((20.0 / hz).ceil() as usize, (20_000.0 / hz) as usize);
+        let tone: f64 = (K - 3..=K + 3).map(p).sum();
+        let all: f64 = (lo..=hi).map(p).sum();
+        let noise = (all - tone).max(1e-30);
+        (10.0 * noise.log10(), 10.0 * tone.log10())
+    }
+
+    fn study(mult: u32, amp: f64) {
+        let r = (mult / 8) as usize;
+        let m = (N + 8) * r;
+        let u: Vec<f64> = (0..m)
+            .map(|i| amp * (2.0 * std::f64::consts::PI * (K * i) as f64 / (N * r) as f64).sin())
+            .collect();
+        let (seq, tone) = band(&cic(&bits(mult, &u, 0, m, 0), r));
+        println!("DSD{mult}, amplitude {amp}: sequential in-band noise {seq:.2} dBFS, tone {tone:.2} dBFS");
+        let seg = 1usize << 20;
+        for warm in [0usize, 1 << 8, 1 << 10, 1 << 12, 1 << 14, 1 << 16] {
+            let mut all = Vec::new();
+            let mut s = 0;
+            while s < m {
+                let e = (s + seg).min(m);
+                all.extend(bits(mult, &u, s, e, warm));
+                s = e;
+            }
+            let (n, t) = band(&cic(&all, r));
+            println!(
+                "  segments of 2^20, warm-up {warm:>6}: noise {n:.2} dBFS ({:+.2} dB), tone {t:.2}",
+                n - seq
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "study; prints a table"]
+    fn segment_seams() {
+        for mult in [512, 1024] {
+            for amp in [0.4, 0.0] {
+                study(mult, amp);
+            }
+        }
+    }
+}
