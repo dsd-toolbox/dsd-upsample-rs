@@ -663,6 +663,7 @@ fn write_output(
     let (new_tag, note_only) = tags;
     match opts.output {
         Output::Pcm(rate) => {
+            check_filter(opts)?;
             let Input::Dsd(r) = inp else {
                 return Err(Error::Unsupported("PCM output needs DSD input".into()));
             };
