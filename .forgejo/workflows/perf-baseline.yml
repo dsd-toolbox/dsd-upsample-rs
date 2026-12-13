@@ -38,9 +38,13 @@ jobs:
         run: |
           git log -1 --format='commit %H %s'
           sh tools/speed/baseline.sh target/release/dsd-upsample "$RUNNER_TEMP/baseline" "$SECS" 3 | tee baseline.md
+      - name: Time each stage (decimator, interpolators, modulator), one thread
+        run: cargo test --release --locked -p dsd-upsample per_stage_times -- --ignored --nocapture | tee stages.txt
       - uses: actions/upload-artifact@v3
         if: always()
         with:
           name: baseline
-          path: baseline.md
+          path: |
+            baseline.md
+            stages.txt
           if-no-files-found: warn
