@@ -346,7 +346,7 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
     } else {
         o.input_limit = preset.and_then(|p| p.limit);
     }
-    if !a.rooms().is_empty() && matches!(output, Output::Pcm(_)) {
+    if !a.rooms().is_empty() && matches!(o.output, Output::Pcm(_)) {
         return Err(usage("--room applies to DSD output only"));
     }
     o.validate().map_err(|e| usage(e.to_string()))?;
