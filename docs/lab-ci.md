@@ -47,8 +47,8 @@ read the status themselves.
 pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgrind, musl, Python with
 NumPy and SciPy. `lab-perf` has one slot: performance jobs never overlap.
 
-The same file has a second stage, `ci-gpu`: `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
-`vulkan-tools` (Vulkan for AMD and Intel, and the lavapipe software device). Build the stages by name
-(`podman build --target ci-gate ...`, `--target ci-gpu ...`; commands at the top of the file). Until the GPU lanes exist
-and map to `ci-gpu`, GPU code runs its CPU fallback in the normal lanes. NVIDIA's Vulkan driver comes from the host through
-the container toolkit.
+A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
+build argument, default `localhost/lab/ci-gate:1`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
+`vulkan-tools` (Vulkan for AMD and Intel, and the lavapipe software device). `gate.Containerfile` stays a single
+stage, so a plain build of it gives the gate image. Until the GPU lanes exist and map to `ci-gpu`, GPU code runs its
+CPU fallback in the normal lanes. NVIDIA's Vulkan driver comes from the host through the container toolkit.
