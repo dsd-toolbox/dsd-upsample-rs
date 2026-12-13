@@ -13,6 +13,10 @@ on:
       seconds:
         description: Seconds of audio per input
         default: "30"
+# lab-perf has one slot shared with the candidate gate's perf job: only the newest push per ref waits (issue 190).
+concurrency:
+  group: perf-baseline-${{ github.ref }}
+  cancel-in-progress: true
 env:
   RUST_STABLE: 1.100.0
   CARGO_TERM_COLOR: never
