@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Added
+- Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
+  user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate
+  (44.1, 88.2, 176.4 or 352.8 kHz), with its delay removed. The convolution is the library's own,
+  identical on every platform. Output without `--room` is unchanged. User guide: how to export a
+  filter from REW (#201).
+
 ## 0.2.0 - 2026-12-13
 
 DSD512 and DSD1024 output, filter presets and saved settings, salvage mode for damaged input, Linux aarch64 archives and several
