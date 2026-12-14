@@ -40,6 +40,14 @@ jobs:
           sh tools/speed/baseline.sh target/release/dsd-upsample "$RUNNER_TEMP/baseline" "$SECS" 3 | tee baseline.md
       - name: Time each stage (decimator, interpolators, modulator), one thread
         run: cargo test --release --locked -p dsd-upsample per_stage_times -- --ignored --nocapture | tee stages.txt
+      - name: Time each stage built for x86-64-v3 (AVX2, no FMA contraction, same output)
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo test --release --locked -p dsd-upsample --target-dir target-v3 per_stage_times -- --ignored --nocapture | tee stages-v3.txt
+      - name: Time each stage built for the host CPU
+        env:
+          RUSTFLAGS: -C target-cpu=native
+        run: cargo test --release --locked -p dsd-upsample --target-dir target-native per_stage_times -- --ignored --nocapture | tee stages-native.txt
       - uses: actions/upload-artifact@v3
         if: always()
         with:
@@ -47,4 +55,6 @@ jobs:
           path: |
             baseline.md
             stages.txt
+            stages-v3.txt
+            stages-native.txt
           if-no-files-found: warn

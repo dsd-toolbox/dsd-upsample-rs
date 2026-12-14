@@ -568,6 +568,26 @@ interpolators (SIMD); the decimator is small. This single-thread, one-channel fi
 from the table above (2.1 times at DSD512) because that one includes input decoding, output
 packing and file I/O.
 
+### Compiler flags alone (lab-perf lane, same test, one run each)
+
+The `perf-baseline` workflow now also builds the stage test for `-C target-cpu=x86-64-v3` (AVX2)
+and `-C target-cpu=native` (Zen 3) in separate target directories. Rust does not fuse
+multiply-adds, so the output does not change. One channel, one thread, 10 s of audio, total time
+and modulator time in ms:
+
+| Build | DSD512 total | DSD512 modulator | DSD1024 total | DSD1024 modulator |
+|---|--:|--:|--:|--:|
+| default (x86-64) | 3499.7 | 2382.5 | 6779.9 | 4702.9 |
+| x86-64-v3 | 3533.5 | 2523.5 | 6903.1 | 5072.1 |
+| native | 3471.3 | 2497.5 | 6785.4 | 4999.7 |
+
+Reading: no gain. The modulator is 5 to 8 % slower with the wider target (its loop is a serial
+recurrence, so wider vectors do not help it), and the total moves by less than 2 %. The
+interpolators already run at about 2 ns per output sample in the default build, so the compiler
+vectorises them with SSE2 and AVX2 adds little there. Runtime-dispatched SIMD for the
+interpolators is therefore worth at most a part of their 26 % share; the modulator's own critical
+path is the lever.
+
 ## Long-running use: threads and memory
 
 These checks matter for a host application that keeps the library loaded for hours, such as
