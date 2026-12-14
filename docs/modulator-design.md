@@ -762,6 +762,27 @@ and order 8 18 % (DSD128) and 3 % (DSD256) more.
   at many times the cost; SoX-DSD's trellis settings ran slower than real time and, at DSD128
   and DSD256, measured below its plain `sdm-8`
   ([DSD measurements](measurements-dsd.md#all-results)). A candidate for a later, slower mode.
+- **Segments in time with a warm-up.** The stream is cut at fixed points (every 2^20 samples),
+  each segment starts from zero state after a warm-up of 0 to 65536 samples of the preceding
+  input, and the joined output is measured from 20 Hz to 20 kHz without the tone bins (the
+  `segment_seams` test, ignored by default; 8 segments in the record). Sequential run for
+  comparison:
+
+  | Output, input | sequential | segments, warm-up 0 | warm-up 65536 |
+  |---|--:|--:|--:|
+  | DSD512, tone at 0.4 | −300 dBFS | −86 dBFS | −91 dBFS |
+  | DSD512, silence | −254 dBFS | −179 dBFS | −186 dBFS |
+  | DSD1024, tone at 0.4 | −300 dBFS | −90 dBFS | −89 dBFS |
+  | DSD1024, silence | −297 dBFS | −198 dBFS | −202 dBFS |
+
+  The seams add 55 to 215 dB of audio-band noise, and no warm-up length in the range brings it
+  back (the figures between 256 and 16384 are in the same range). Rejected: segments with
+  independent start states do not stay inside the sequential reference. Likely cause, not
+  tested: the in-band signal is the running sum of the bits, and a fresh segment's integrator
+  state does not continue the previous segment's, so each seam is a small step that no
+  warm-up repairs. A segment-parallel design would need the true start state of every
+  segment (a serial dependence) or an exact block form, in which the input-driven part of
+  the state is computed ahead and only the quantizer-driven part is serial.
 
 ## Reproducing
 
