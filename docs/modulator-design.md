@@ -782,7 +782,57 @@ and order 8 18 % (DSD128) and 3 % (DSD256) more.
   state does not continue the previous segment's, so each seam is a small step that no
   warm-up repairs. A segment-parallel design would need the true start state of every
   segment (a serial dependence) or an exact block form, in which the input-driven part of
-  the state is computed ahead and only the quantizer-driven part is serial.
+  the state is computed ahead and only the quantizer-driven part is serial. The block form
+  was built and measured: [it is slower](#block-form-input-driven-state-ahead).
+
+### Block form, input-driven state ahead
+
+Measured 2026-12-14 (issue 214, part of 185). The state is split as `x = z + w`: `z` is the
+recurrence with the quantiser output set to zero, computed ahead for a block of 128 samples
+(blocks counted from the stream start, so the output does not depend on how the input is cut
+into calls; at each block start `z` is folded into `w`); `w` is the recurrence driven by the
+quantiser output alone, with a precomputed feedback vector `a[q] + c[p] a[p]`, and the overload
+rule runs on the sum. It is exact to rounding, but changes the arithmetic order, so it would
+need new golden hashes at the rates it is used at and an exception to the byte-identical rule.
+It was built for DSD512 and DSD1024 only (DSD64 to DSD256 unchanged), one modulator
+loop, order 6, input limit 0.51, on one lab x86_64 runner, scalar code (no unsafe, no SIMD),
+best of 3 over 2^24 samples:
+
+| Output | Sequential, ns per sample | Block form, ns per sample |
+|---|--:|--:|
+| DSD512 | 9.3 | 13.1 |
+| DSD1024 | 9.3 | 13.1 |
+
+The first draft, with the same branch-free select in the serial loop as the sequential form,
+measured 19.8 and 16.8 ns per sample. The block form costs more than it saves: the input-driven
+recurrence is itself serial in time and about as long as the sequential update, and the
+serial part that remains is not much shorter. Only a time-parallel form of the input-driven
+part (matrix powers or SIMD across the block) could pay, and that needs the unsafe SIMD kernels
+the project decided against for now (issue 215).
+
+Quality is the same as the sequential form's within the measurement (20 Hz to 20 kHz, 2^17
+points at 352.8 kHz after a CIC decimator; dBFS re a full-scale sine):
+
+| Signal | Output | In-band, sequential / block | Largest bin, sequential / block |
+|---|---|--:|--:|
+| tone 0.4 | DSD512 | −243.07 / −243.18 | −251.53 / −251.62 |
+| silence | DSD512 | −254.27 / −253.86 | −274.84 / −273.55 |
+| DC 1/4096 | DSD512 | −238.81 / −238.89 | −245.16 / −245.20 |
+| DC 0.3 | DSD512 | −245.51 / −245.55 | −268.29 / −268.24 |
+| tone 0.4 | DSD1024 | −280.83 / −280.75 | −287.70 / −287.59 |
+| silence | DSD1024 | −296.61 / −296.77 | −300.00 / −300.00 |
+| DC 1/4096 | DSD1024 | −270.76 / −270.79 | −272.72 / −272.75 |
+| DC 0.3 | DSD1024 | −284.35 / −284.52 | −300.00 / −300.00 |
+
+No idle tone appears (no bin more than 1.3 dB above the sequential form's largest). Overload
+and recovery (square bursts of 2.0, then a tone): both forms count the same limited samples
+and no clipped state, and the tone afterwards reads the same (DSD512 −243.08 / −243.11
+in-band, DSD1024 −280.81 / −280.95). The block form is deterministic: two runs and a run cut
+into calls of 4099 samples give the same bits.
+
+Decision: **not adopted.** Output stays byte-identical to the sequential form and the golden
+hashes do not change. The study code is not in the tree: it is the modulator loop above, a
+CIC decimator to 352.8 kHz and the FFT of the method of this page.
 
 ## Reproducing
 
