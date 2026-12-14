@@ -186,6 +186,31 @@ the owner-visible decision recorded in the item; it is never dropped.
 - **Report:** committed in `docs/quality/` with the dsd-measure version, the commit and the
   host, in the format of the earlier reports there.
 
+### Step 6 preparation (status 14 Dec 2026)
+
+What is known and what is not, so the validation run can start when the measurement side is ready:
+
+- **Kit facts (from the dsd-measure item, 13 Dec):** dsd-measure 0.1.4
+  `modcheck --reference --form gate --rates 64 128 256 512 1024` judged the kit's own reference
+  modulator: form gate, DSD512 pass, DSD1024 pass (x86_64, 117 s, 662 MiB peak). This shows the
+  kit can judge both rates within limits the reference meets. **It says nothing about this
+  converter's output yet.**
+- **Inputs to produce here:** the gate signals rendered by this converter at `--rate 512` and
+  `--rate 1024` (`dsd-upsample IN OUT.dsf --rate 512|1024`). `dsd-upsample gen` writes DSD64, 128
+  and 256 only, so the inputs are DSD256 `gen` tones (and the existing test sources) converted up;
+  a `gen` rate of 512/1024 is not needed and is not added.
+- **Command shape for the converter's output:** `modcheck` with the converter's renders in place of
+  the reference modulator, once the companion item offers that mode. Until then the
+  converter-side checks that exist here (`tools/modulator/oob_check.py`, the golden hashes, the
+  stability runs) are the only evidence, and the README keeps the "not yet quality-checked" wording
+  (release 0.2.0, #199).
+- **Where the report goes:** `docs/quality/dsd512-1024.md`, with the dsd-measure version, this
+  repository's commit and the host, one table for DSD64 to DSD1024 side by side, and each limit of
+  the table above marked pass or fail. A failing line is fixed or recorded as an exception, never
+  dropped.
+- **Waiting on:** the companion item (modcheck judging the converter's own output; the full form;
+  x86_64 against aarch64). Nothing in this repository can close that step before it.
+
 ## Downstream: sacdfs
 
 Not built here. sacdfs's upsampled view calls this crate to produce DSD on demand. For it to
