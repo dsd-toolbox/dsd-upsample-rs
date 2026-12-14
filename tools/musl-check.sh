@@ -25,10 +25,12 @@ echo "== C library on $t (dynamic musl libc)"
 stubdir=$(mktemp -d)
 trap 'rm -rf "$stubdir"' EXIT
 gcc_dir=${MUSL_LIBGCC_DIR:-}
+stub=0
 if [ -z "$gcc_dir" ]; then
   echo 'void dsdup_musl_check_stub(void) {}' > "$stubdir/stub.c"
   musl-gcc -shared -nostdlib -Wl,-soname,libgcc_s.so.1 -o "$stubdir/libgcc_s.so.1" "$stubdir/stub.c"
   gcc_dir=$stubdir
+  stub=1
 fi
 RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-L$gcc_dir" CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
   cargo build --release ${CARGO_FLAGS:-} -p dsd-upsample-capi \
@@ -40,6 +42,14 @@ readelf -d "$so" | grep -E 'NEEDED|SONAME'
 needed=$(readelf -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort | tr '\n' ' ')
 case $needed in
   "ld-musl-x86_64.so.1 libgcc_s.so.1 "|"libc.musl-x86_64.so.1 libgcc_s.so.1 ") ;;
+  # With the stand-in (no real musl libgcc_s here) the linker may drop it as not needed, and
+  # Debian/Ubuntu's musl-gcc names its libc "libc.so": accept those, only in that case.
+  "ld-musl-x86_64.so.1 "|"libc.musl-x86_64.so.1 "|"libc.so "|"libc.so libgcc_s.so.1 ")
+    if [ "$stub" = 1 ]; then
+      echo "musl-check: NOTE: linked against the stand-in libgcc_s.so.1 (MUSL_LIBGCC_DIR not set); NEEDED is '$needed', the libgcc_s entry is not checked"
+    else
+      echo "musl-check: $so needs '$needed', expected musl's loader and libgcc_s.so.1" >&2; exit 1
+    fi ;;
   *) echo "musl-check: $so needs '$needed', expected musl's loader and libgcc_s.so.1" >&2; exit 1 ;;
 esac
 if readelf -W --dyn-syms "$so" | grep -q 'GLIBC_'; then
