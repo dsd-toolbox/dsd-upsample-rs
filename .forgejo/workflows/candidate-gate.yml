@@ -356,6 +356,7 @@ jobs:
           python3 -m venv --system-site-packages ~/dsdm
           ~/dsdm/bin/pip install --quiet "git+https://github.com/dsd-toolbox/dsd-measure@$DSD_MEASURE"
           dsd-measure --version
+          echo "memory: cgroup limit $(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo unknown), $(grep -E '^(MemTotal|MemAvailable)' /proc/meminfo | tr -s ' ' | tr '\n' ' ') (one DSD256 conversion peaks near 36 GB)"
           ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           tools/quality-compare.sh --jobs 1 --only '*DSD256' --work $PWD/q $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample "$ver" 2>&1 | tee gate-out/quality-share.log
           mv q gate-out/q

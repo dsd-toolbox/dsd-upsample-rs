@@ -59,6 +59,32 @@ METRICS = {
 }
 
 
+def memory_note():
+    """Where a SIGKILL (-9) of dsd-measure most likely comes from: the memory this process may use. One line, from
+    the cgroup (limit, peak, oom_kill count) and /proc/meminfo; empty parts are left out."""
+    def rd(path):
+        try:
+            return Path(path).read_text().strip()
+        except OSError:
+            return None
+    gib = lambda v: f"{int(v) / 2**30:.1f} GiB" if v and v.isdigit() else v  # noqa: E731  ("max" stays as is)
+    parts = []
+    for label, path in (("cgroup limit", "/sys/fs/cgroup/memory.max"), ("cgroup peak", "/sys/fs/cgroup/memory.peak")):
+        v = rd(path)
+        if v:
+            parts.append(f"{label} {gib(v)}")
+    ev = rd("/sys/fs/cgroup/memory.events") or ""
+    kills = re.search(r"^oom_kill (\d+)", ev, re.MULTILINE)
+    if kills:
+        parts.append(f"cgroup oom_kill events {kills.group(1)}")
+    mi = rd("/proc/meminfo") or ""
+    for key in ("MemTotal", "MemAvailable"):
+        m = re.search(rf"^{key}:\s+(\d+) kB", mi, re.MULTILINE)
+        if m:
+            parts.append(f"{key} {int(m.group(1)) / 2**20:.1f} GiB")
+    return "; ".join(parts)
+
+
 class Fail(Exception):
     pass
 
@@ -154,7 +180,8 @@ class Runner:
             p.returncode = rc = os.waitstatus_to_exitcode(status)
         if rec:
             Path(rec).write_text(json.dumps({"host": platform.node(), "cpu": cpu(), "seconds": round(time.monotonic() - t0, 1),
-                                             "peak_rss_bytes": ru.ru_maxrss * 1024}))
+                                             "peak_rss_bytes": ru.ru_maxrss * 1024,
+                                             "exit": rc, "memory": memory_note()}))
         return rc
 
     def selected(self, dev):
@@ -216,7 +243,8 @@ class Runner:
                          rec=d / f"{safe(dev['name'])}.host.json")
         res = (found() or [out / "missing"])[0]
         if rc not in (0, 1) or not res.exists():
-            raise Fail(f"dsd-measure failed ({rc}) for {role} {dev['name']} at {in_rate} Hz: see {d / (safe(dev['name']) + '.log')}")
+            why = f" (killed by SIGKILL, most likely out of memory; the full profile needs 24 to 36 GB per job; {memory_note()})" if rc == -9 else ""
+            raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: see {d / (safe(dev['name']) + '.log')}")
         m = json.loads(res.read_text())["metrics"]
         err = m.get("gain_error_db")
         if err is None or abs(err) > GAIN_CHECK_DB:
