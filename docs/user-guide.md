@@ -158,6 +158,45 @@ preset's rate is used.
 | `apodizing` | DSD256 | apodizing |
 | `long-sinc` | DSD256 | long |
 
+## Room correction
+
+`--room FILE` applies a room-correction filter to the music before the modulator, so that the
+DSD file you listen to already carries the correction. DSD output only (`--room` with PCM output
+is a usage error). Without `--room` the output is byte-identical to a conversion that never had
+the option.
+
+**Export a filter from REW.** Measure and make the filter in REW as usual, then in the filter
+window choose *Export filter impulse response as WAV*. Pick the sample rate the filter was made
+for (see below), a bit depth of 24 or 32 (float) and, for stereo, either one file per channel or
+a two-channel file. Acourate and rePhase export an impulse response in the same form
+(WAV or FLAC, mono or multichannel).
+
+```
+dsd-upsample --rate 256 --room left.wav --room right.wav music.flac music.dsf
+dsd-upsample --rate 256 --room stereo-filter.wav music.flac music.dsf
+```
+
+- **Channels.** One mono file is applied to every channel; one file with one channel per channel
+  of the music, or one `--room` per channel in channel order, applies each its own filter.
+  At most 6 channels and 131072 taps (3 s at 44.1 kHz).
+- **Rate.** The filter must be made for 44.1, 88.2, 176.4 or 352.8 kHz, at or above the rate of
+  the input (48 kHz family: after its resampling to the 44.1 kHz family), and is applied at that
+  rate. A filter at any other rate is refused with a message; nothing is resampled silently.
+- **Delay.** The filter's delay (the position of its largest value; with several channels the
+  smallest, so the time alignment between channels stays as the filters set it) is removed, so
+  the output stays in time with the input. This suits linear-phase and mixed-phase filters; it
+  is a plain delay trim, not a phase correction.
+- **Headroom.** A filter that adds gain is not scaled down for you. The start of the run prints
+  the filter's peak gain; lower `--gain` by that much if you want it unlimited. Samples above
+  the limit are limited and counted in the report, as with `--gain`.
+- **Identical everywhere.** The convolution is the library's own, in double precision with a
+  fixed order of operations and no fused multiply-add, so the same input and filter give the
+  same bytes on x86 and ARM, on every platform.
+
+From Rust, set `Options::room` to `Some(Arc::new(room))` with a `Room` from `Room::from_file`,
+`Room::from_files` or `Room::new`; from C, use `dsdup_room_load` or `dsdup_room_from_taps` and
+`dsdup_convert_file_room` or `dsdup_stream_new_room` ([C API](c-api.md)).
+
 ## Report and speed
 
 Each conversion prints its speed as a multiple of real time and, per channel, how many input
