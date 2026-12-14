@@ -20,6 +20,8 @@ typedef struct {
     double limit;
     uint64_t rng;
     double phase;
+    int depth;        /* look-ahead depth (0: plain loop); last fields, after phase */
+    int64_t flips;    /* samples whose look-ahead bit differs from the plain sign(y) */
 } dsm_t;
 
 static inline void step(const dsm_t *s, const double *x, double u, double v, double *n)
@@ -41,6 +43,31 @@ static inline void step(const dsm_t *s, const double *x, double u, double v, dou
     if (odd) n[0] = (x[0] + s->b[0] * u) - s->a[0] * v;
 }
 
+/* Look-ahead (study, F8 of #71): try both bits now and all bit strings for the next
+ * `depth` samples with the input held at u (no clipping inside the tree), and pick the first
+ * bit of the string whose final state has the least energy (sum of squares of the scaled
+ * states). Exhaustive: 2^(depth+1) leaves, 2^(depth+2) - 2 state updates per sample against
+ * one for the plain loop. */
+static int lookahead(const dsm_t *s, double u)
+{
+    int N = s->n, D = s->depth, L = 1 << (D + 1);
+    double best = INFINITY;
+    int bb = 0;
+    double st[10][8];
+    for (int path = 0; path < L; path++) {
+        const double *x = s->x;
+        for (int j = 0; j <= D; j++) {
+            double v = ((path >> (D - j)) & 1) ? 1.0 : -1.0;
+            step(s, x, u, v, st[j]);
+            x = st[j];
+        }
+        double e = 0.0;
+        for (int i = 0; i < N; i++) e += x[i] * x[i];
+        if (e < best) { best = e; bb = (path >> D) & 1; }
+    }
+    return bb;
+}
+
 static inline int one(dsm_t *s, double u0)
 {
     int N = s->n;
@@ -57,6 +84,11 @@ static inline int one(dsm_t *s, double u0)
     } else
         y = s->c[N - 1] * s->x[N - 1] + s->b[N] * u;
     int bit = y >= 0.0;
+    if (s->depth > 0 && !s->ff) {
+        int lb = lookahead(s, u);
+        if (lb != bit) s->flips++;
+        bit = lb;
+    }
     if (fabs(y) > s->ymax) s->ymax = fabs(y);
     double nx[8];
     step(s, s->x, u, bit ? 1.0 : -1.0, nx);

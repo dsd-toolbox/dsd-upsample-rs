@@ -69,12 +69,12 @@ def period(bits, maxp=MAXP):
     return 0
 
 
-def survey(rate, order, name, secs_tail=1.0):
+def survey(rate, order, name, secs_tail=1.0, depth=0):
     fs = sim.BASE * rate
     r = fs // OUT_FS
     kind, v = INPUTS[name]
-    d = D.audio_design(rate, order)
-    s = sim.new(d, seed=1)
+    d = sim.balanced(rate, order) if depth else D.audio_design(rate, order)
+    s = sim.new(d, seed=1, depth=depth)
     npts = analyse.points(OUT_FS, 1 << 18)
     settle = int(0.3 * fs) // r * r
     n = settle + (npts + 600) * r
@@ -83,7 +83,7 @@ def survey(rate, order, name, secs_tail=1.0):
         m = min(CH, n - a)
         out.append(sim.run(s, chunk(kind, v, a, m, fs)))
     bits = np.concatenate(out)
-    res = dict(rate=rate, order=order, input=name, kind=kind, level=v, blowups=int(s.blowups),
+    res = dict(rate=rate, order=order, depth=depth, input=name, kind=kind, level=v, blowups=int(s.blowups),
                clipped=int(s.clipped), resets=int(s.resets), mean_bit=float(bits[settle:].mean()))
     tail = bits[-int(secs_tail * fs):][-(1 << 22):]
     res["period_bits"] = period(tail) if kind == "dc" else 0
