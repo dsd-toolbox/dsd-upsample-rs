@@ -120,9 +120,10 @@ The designs, measured on a dense FFT of each table (pass band, stop band, group 
 step response of each x2 stage), are in [Filter presets](quality/filter-presets.md).
 
 What they cost: the filters run before the modulator, which dominates the run time at DSD256 and
-above, so the cost of a preset shows mostly at DSD128 and below and in PCM input at higher
-rates. Speed of one stereo minute of DSD64 input to DSD128, one thread, in x real time:
-SPEEDS_TABLE
+above, so any difference between presets shows mostly at DSD128 and below and in PCM input at
+higher rates. `long` has about eight times the taps of the others, so it is the one to expect a
+difference from. Run time per preset has not been measured yet; [speed](measurements.md#speed) has
+the figures for the default filter.
 
 From Rust, set `Options::filter` to a `FilterPreset`; from C, `dsdup_settings.filter` to
 `DSDUP_FILTER_LINEAR`, `DSDUP_FILTER_MINIMUM`, `DSDUP_FILTER_APODIZING` or `DSDUP_FILTER_LONG`
