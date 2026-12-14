@@ -112,6 +112,24 @@ Hosts to measure: x86_64 with AVX2 and without (the output is bit-identical eith
 is allowed only if it keeps the fixed summation order), aarch64 when the lab's arm64 host is
 in service. Until measured, the README promises no speed.
 
+### Decision: no unsafe SIMD kernels for now (issue 215, 14 Dec 2026)
+
+The library crate stays `#![forbid(unsafe_code)]` and no kernel crate with `unsafe` is added
+yet. Reasons, from the measurements in [measurements.md](measurements.md):
+
+- The interpolators are about 26 % of the time and already run at about 2 ns per output sample:
+  the compiler vectorises the eight side-by-side sums with SSE2. Building for AVX2
+  (`x86-64-v3`) or `native` moved the total by less than 2 %.
+- Hand-written AVX2/NEON would win only part of that 26 %, and it would add `unsafe` code that
+  must stay bit-identical to the scalar reference (no fused multiply-add, same summation order).
+- The modulator (about 70 %) is a serial recurrence, so SIMD does not help it; it is the lever.
+
+Undo and revisit: if a later measurement shows the interpolators or decimator as the limit
+(for example after the modulator is faster), add a separate crate holding only the kernels,
+the scalar code kept as the reference and as the fallback, a bit-exact test against it, and a
+`SAFETY:` comment on each `unsafe` block, and change the unsafe-code rule in `AGENTS.md` in
+the same pull request.
+
 ## File size and container limits
 
 Bit rate is rate/8 bytes per second per channel:
