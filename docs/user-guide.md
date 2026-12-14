@@ -176,6 +176,8 @@ conditions), so batch mode is what uses a large machine.
 
 ## DSD512 and DSD1024
 
+**Not yet quality-checked:** the dsd-measure validation of these two rates follows in 0.2.1.
+
 `--rate 512` writes DSD512 (22.5792 MHz) and `--rate 1024` writes DSD1024 (45.1584 MHz), from
 every input the converter accepts. Three things differ from the lower rates:
 

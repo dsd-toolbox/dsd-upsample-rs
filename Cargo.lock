@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "dsd-upsample"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dsd2pcm",
  "same-file",
@@ -107,14 +107,14 @@ dependencies = [
 
 [[package]]
 name = "dsd-upsample-capi"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dsd-upsample",
 ]
 
 [[package]]
 name = "dsd-upsample-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ctrlc",
  "dsd-upsample",
