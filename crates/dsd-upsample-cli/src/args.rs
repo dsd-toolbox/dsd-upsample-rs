@@ -48,12 +48,12 @@ pub(crate) struct Args {
 }
 
 /// Options whose value is kept as an [`OsString`].
-pub(crate) const OS_OPTIONS: [&str; 3] = ["out-dir", "suffix", "preset"];
+pub(crate) const OS_OPTIONS: [&str; 4] = ["out-dir", "suffix", "preset", "room"];
 
 /// Options of a conversion that take a value (`--tag` among them).
-pub(crate) const CONVERT_VALUES: [&str; 12] = [
+pub(crate) const CONVERT_VALUES: [&str; 13] = [
     "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
-    "filter", "preset",
+    "filter", "preset", "room",
 ];
 /// Options of a conversion without a value.
 pub(crate) const CONVERT_FLAGS: [&str; 6] = [
@@ -157,6 +157,14 @@ impl Args {
             .rev()
             .find(|(kk, _)| kk == k)
             .map(|(_, v)| v.as_os_str())
+    }
+    /// The files of every `--room`, in the order given.
+    pub(crate) fn rooms(&self) -> Vec<&Path> {
+        self.os_kv
+            .iter()
+            .filter(|(k, _)| k == "room")
+            .map(|(_, v)| Path::new(v))
+            .collect()
     }
     pub(crate) fn num<T: std::str::FromStr>(&self, k: &str, default: T) -> Result<T, Fail> {
         match self.get(k) {
@@ -337,6 +345,9 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
         o.input_limit = Some(l.parse().map_err(|_| usage(format!("bad --limit {l}")))?);
     } else {
         o.input_limit = preset.and_then(|p| p.limit);
+    }
+    if !a.rooms().is_empty() && matches!(o.output, Output::Pcm(_)) {
+        return Err(usage("--room applies to DSD output only"));
     }
     o.validate().map_err(|e| usage(e.to_string()))?;
     Ok(o)

@@ -478,16 +478,22 @@ fn hostile_options_are_errors() {
         -120.5,
         1e308,
     ] {
-        bad.push(Options { gain_db: g, ..base });
+        bad.push(Options {
+            gain_db: g,
+            ..base.clone()
+        });
     }
     for l in [f64::NAN, 0.0, -0.5, 1.000_001, f64::INFINITY] {
         bad.push(Options {
             input_limit: Some(l),
-            ..base
+            ..base.clone()
         });
     }
     for order in [0, 1, 4, 9, usize::MAX] {
-        bad.push(Options { order, ..base });
+        bad.push(Options {
+            order,
+            ..base.clone()
+        });
     }
     for mult in [0, 1, 32, 127, 2048, 4096, u32::MAX] {
         bad.push(Options::new(Output::Dsd { mult }));

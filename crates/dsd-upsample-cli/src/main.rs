@@ -11,7 +11,7 @@ use args::{
 };
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::testsignal::{self, Sine};
-use dsd_upsample::{convert_file_to, Container, FileOutput, Options, Output};
+use dsd_upsample::{convert_file_to, Container, FileOutput, Options, Output, Room};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -23,7 +23,7 @@ const USAGE: &str = "usage:
                       [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
-                      [--salvage-note]
+                      [--salvage-note] [--room FILE]...
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
   dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]
   dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
@@ -42,7 +42,13 @@ wav for PCM rates), --jobs files at a time (default: CPU threads / 4); --suffix 
 between the name and the extension; --json prints one JSON object per line on stdout: a
 progress event (input, percent) every 5 % and a done event per file (input, output, ok,
 error; for a converted file also samples, limited, clipped, resets, clamped and warning).
---format sets the
+--room FILE applies a room-correction filter before the modulator (DSD output): an impulse
+response as REW, Acourate or rePhase export it (WAV or FLAC, up to 131072 taps), mono for every
+channel or one channel per channel of the music; or repeat --room, one mono file per channel in
+channel order. Its sample rate must be 44.1, 88.2, 176.4 or 352.8 kHz and at or above the
+input's (48 kHz family: after the resampling to 44.1 kHz family); a rate that fits is applied
+there, any other is refused. Its delay (the position of the largest value; of several channels,
+the smallest) is removed. --format sets the
 container regardless of OUT's name. --tag (repeatable) writes an ID3v2 tag into DSF output,
 replacing the source's: title, artist, album, albumartist, track, disc, date, genre,
 composer, comment, or any other key (stored as a user text frame). --no-overwrite fails
@@ -275,6 +281,30 @@ fn done_fields(rep: &dsd_upsample::Report) -> Vec<(&'static str, J<'static>)> {
     ]
 }
 
+/// Reads the `--room` filter files into the options and says what was read, on stderr.
+fn load_room(a: &Args, o: &mut Options) -> Result<(), Fail> {
+    let files = a.rooms();
+    if files.is_empty() {
+        return Ok(());
+    }
+    let room = match files[..] {
+        [one] => Room::from_file(one),
+        _ => Room::from_files(&files),
+    }
+    .map_err(|e| Fail::Run(format!("--room: {e}")))?;
+    eprintln!(
+        "room filter: {} taps at {} Hz, {} channel(s), delay {} samples removed, peak gain {:+.1} dB \
+         (a gain above 0 dB can be limited: lower --gain by that much to avoid it)",
+        room.len(),
+        room.rate(),
+        room.channels(),
+        room.delay(),
+        room.peak_gain_db()
+    );
+    o.room = Some(std::sync::Arc::new(room));
+    Ok(())
+}
+
 /// The preset named by `--preset`: a built-in name, else a file (at most
 /// [`PRESET_MAX_BYTES`], a regular file).
 fn load_preset(a: &Args) -> Result<Option<Preset>, Fail> {
@@ -311,7 +341,8 @@ fn load_preset(a: &Args) -> Result<Option<Preset>, Fail> {
 
 fn run_convert(a: &Args) -> Result<(), Fail> {
     let preset = load_preset(a)?;
-    let o = options_with(a, preset.as_ref())?;
+    let mut o = options_with(a, preset.as_ref())?;
+    load_room(a, &mut o)?;
     let format = match a.get("format") {
         None => None,
         Some("dsf") => Some(Container::Dsf),
