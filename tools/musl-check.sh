@@ -20,7 +20,17 @@ cargo test --release ${CARGO_FLAGS:-} --workspace --target "$t"
 
 echo "== C library on $t (dynamic musl libc)"
 # A separate target dir: other RUSTFLAGS must not invalidate the main build.
-RUSTFLAGS="-C target-feature=-crt-static" CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
+# The link needs a libgcc_s.so.1 to name. A glibc host (CI) has none for musl: link against an
+# empty stand-in with that soname (never run; the smoke test below needs a real musl one).
+stubdir=$(mktemp -d)
+trap 'rm -rf "$stubdir"' EXIT
+gcc_dir=${MUSL_LIBGCC_DIR:-}
+if [ -z "$gcc_dir" ]; then
+  echo 'void dsdup_musl_check_stub(void) {}' > "$stubdir/stub.c"
+  musl-gcc -shared -nostdlib -Wl,-soname,libgcc_s.so.1 -o "$stubdir/libgcc_s.so.1" "$stubdir/stub.c"
+  gcc_dir=$stubdir
+fi
+RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-L$gcc_dir" CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
   cargo build --release ${CARGO_FLAGS:-} -p dsd-upsample-capi \
   --target "$t" --target-dir target/musl-dyn
 rel=target/musl-dyn/$t/release
@@ -44,7 +54,7 @@ if [ -z "${MUSL_LIBGCC_DIR:-}" ]; then
   exit 0
 fi
 work=$(mktemp -d)
-trap 'rm -r "$work"' EXIT
+trap 'rm -rf "$work" "$stubdir"' EXIT
 mkdir "$work/lib"
 cp "$so" "$work/lib/libdsd_upsample.so.1"
 ln -s libdsd_upsample.so.1 "$work/lib/libdsd_upsample.so"
