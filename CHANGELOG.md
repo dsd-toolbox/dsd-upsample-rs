@@ -15,7 +15,7 @@ All notable changes to this project are listed here. The format follows
 
 ## 0.2.0 - 2026-12-13
 
-DSD512 and DSD1024 output, filter presets and saved settings, salvage mode for damaged input, Linux aarch64 archives and several
+DSD512 and DSD1024 output, filter presets and saved settings, salvage mode for damaged input and several
 channel-layout fixes. Output at DSD64, DSD128 and DSD256 is unchanged.
 
 **DSD512 and DSD1024 are not yet quality-checked: the dsd-measure validation (#71) follows in 0.2.1.**
@@ -70,11 +70,8 @@ The rates work and have golden hashes and a stability gate, but no measured figu
 - C ABI: `dsdup_convert_file_salvage` (salvage mode; fills an array of `dsdup_gap` and returns
   `DSDUP_DAMAGED`, 10, when the output has gaps). It is a new function and a new struct; the
   layouts of `dsdup_settings` and `dsdup_report` do not change.
-- Release archives for Linux aarch64 (glibc 2.34 or later): CLI and C library, built and tested
-  natively (full suite, golden hashes) on an ARM runner, with `.sha256` and provenance attestation.
-  They are built by their own workflow and added to the same release after the other platforms, so
-  a failed ARM job never holds the release up; the release notes say the ARM files follow until
-  they are out.
+- Linux aarch64 release archives are not part of 0.2.0: the ARM build is suspended for now. Linux
+  x86_64, macOS and Windows files are unchanged; on aarch64 use `cargo install dsd-upsample-cli`.
 
 ### Fixed
 - DFF output from a 3.1 input (DSF type 5, or a 3.1 WAV or FLAC mask) names the channels
