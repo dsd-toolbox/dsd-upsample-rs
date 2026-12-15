@@ -16,10 +16,9 @@
 # Dry run: a manual run with "tag" empty builds and tests from the chosen ref and keeps the
 # archive as a workflow artifact only. "simulate_failure" makes the ARM job fail on purpose,
 # to show that release.yml's dry run does not depend on it.
+# SUSPENDED (owner, 14 Dec 2026, devsys#1405): manual start only, no push trigger. To lift: revert this change.
 name: Release (Linux aarch64)
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
