@@ -761,7 +761,7 @@ and order 8 18 % (DSD128) and 3 % (DSD256) more.
 - **Look-ahead (trellis) modulation**: not built. It runs many candidate loops per sample,
   at many times the cost; SoX-DSD's trellis settings ran slower than real time and, at DSD128
   and DSD256, measured below its plain `sdm-8`
-  ([DSD measurements](measurements-dsd.md#all-results)). A candidate for a later, slower mode.
+  ([DSD measurements](measurements-dsd.md#all-results)). Measured at DSD512 with a depth-1 look-ahead on the state energy: 4.1x the cost and unstable, so stopped ([spike note, 3.10](research/dsd512-dsd1024-spike.md#310-look-ahead-at-dsd512-f8)).
 - **Segments in time with a warm-up.** The stream is cut at fixed points (every 2^20 samples),
   each segment starts from zero state after a warm-up of 0 to 65536 samples of the preceding
   input, and the joined output is measured from 20 Hz to 20 kHz without the tone bins (the
