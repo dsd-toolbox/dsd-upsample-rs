@@ -134,11 +134,13 @@ fn ctrl_c_removes_the_partial_output() {
             first.contains(r#""event":"progress""#),
             "first event: {first}"
         );
-        let kill = Command::new("kill")
-            .args(["-INT", &child.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(kill.success());
+        // Not the `kill` program: minimal userlands (debian:12 without procps) lack it.
+        extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        const SIGINT: i32 = 2;
+        // SAFETY: plain syscall wrapper on the pid of our own live child.
+        assert_eq!(unsafe { kill(child.id() as i32, SIGINT) }, 0);
         let rest: Vec<String> = lines.map(|l| l.unwrap()).collect();
         let o = child.wait_with_output().unwrap();
         assert_eq!(
