@@ -18,8 +18,3 @@
 - **Unsafe code** lives only in `crates/dsd-upsample-capi`; every `unsafe` block carries a
   `SAFETY:` comment.
 - Every change updates the README and docs where needed.
-
-## Where the truth lives (pipeline, 1 Dec 2026)
-- Internal main of this repository is public main plus the merged, not yet released work. GitHub receives it by the mirror; nothing is merged on GitHub. Issues are worked on the internal twin here, never on GitHub.
-- The old `-dev` and `-work` repositories of this product are reference only. Do not push to them.
-- Never delete history (branch, tag, commit): decide, then move the branch under `archive/`.
