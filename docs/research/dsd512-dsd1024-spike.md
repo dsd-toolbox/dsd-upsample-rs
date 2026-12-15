@@ -394,7 +394,7 @@ A measurement of the exhaustive look-ahead in `tools/modulator/lookahead.py` (`d
 with the modulator alone at DSD512, order 6, the balanced design. The candidate bit is chosen
 by the least energy of the scaled states after the look-ahead (the study's own criterion; no
 other criterion was tried). Run as `python tools/modulator/lookahead.py OUT.jsonl --quick`
-on a lab runner; three runs of the same commit gave identical figures, and the cost
+on a CI machine; three runs of the same commit gave identical figures, and the cost
 agreed within 3%. Depth 2 was not run: by count it costs 7x the plain loop, over the stop rule.
 
 | Figure | Plain loop (depth 0) | Look-ahead depth 1 |
