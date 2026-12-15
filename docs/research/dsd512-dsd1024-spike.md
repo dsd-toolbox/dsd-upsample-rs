@@ -224,7 +224,7 @@ forge tool has no "create issue" command, so they are listed here for filing.
 | F5 | Sweep H_inf and the input limit at DSD512 and DSD1024 to trade the in-band surplus for stability and lower out-of-band noise. **Done in 3.8: default kept, H_inf 1.25 is the candidate.** | M | sonnet |
 | F6 | Design and measure an optional wider-zeros table (zeros to 50 or 100 kHz) for the new rates. **Design done in 3.7; the loop measurement is still to run (`tools/modulator/wide_zeros.sh`).** | M | sonnet |
 | F7 | Black-box run of SoX-DSD `sdm` at 22.5792 MHz and 45.1584 MHz through the same meter (no source read). | S | sonnet |
-| F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. **Tool written (`tools/modulator/lookahead.py`, exhaustive look-ahead of depth 1 and 2 in `dsm.c`); the measurement is still to run.** Depth d costs 2^(d+2)-2 state updates per sample: 3x (d=1) and 7x (d=2) the library loop, so only d=1 can pass the 4x rule. | L | sonnet |
+| F8 | Try a short trellis or look-ahead at DSD512 only, on hot input and idle tones; stop if cost is more than 4× the plain loop. **Done in 3.10: stop. Depth 1 costs 4.1x the plain loop and does not keep the loop stable; depth 2 is over the rule by count.** Depth d costs 2^(d+2)-2 state updates per sample: 3x (d=1) and 7x (d=2) the library loop by count. | L | sonnet |
 | F9 | Estimate the f64 rounding floor of the modulator state at the new rates, and decide if a compensated sum is needed. **Done in 3.6: 330 dB or more, no compensated sum.** | S | sonnet |
 | F10 | Find and read the Reefman and Janssen tutorial (#4) and the AES17 definitions of idle-channel noise and dynamic range; amend the validation plan. | S | sonnet |
 
@@ -387,6 +387,32 @@ Not covered: orders other than 6 (the sweep takes `--orders`), and wall time of 
 - The cause of the offset is not established by this run. One candidate is the effective quantiser gain of a 1-bit quantiser (#13), which makes the real noise power differ from the unit-power white-noise assumption; a second is the reference level of the prediction. Neither was tested.
 
 Consequence for 4.3: use the second branch of the proposal. The limit is the DSD256 error of the same order applied to the new rates (same offset within 3 dB), not the absolute prediction. Run once, one seed, one settle time; the DSD512 and DSD1024 offsets are not measured here (the tool takes only the audio designs of DSD64 to DSD256).
+
+### 3.10 Look-ahead at DSD512 (F8)
+
+A measurement of the exhaustive look-ahead in `tools/modulator/lookahead.py` (`dsm.c`, depth 1),
+with the modulator alone at DSD512, order 6, the balanced design. The candidate bit is chosen
+by the least energy of the scaled states after the look-ahead (the study's own criterion; no
+other criterion was tried). Run as `python tools/modulator/lookahead.py OUT.jsonl --quick`
+on a CI machine; three runs of the same commit gave identical figures, and the cost
+agreed within 3%. Depth 2 was not run: by count it costs 7x the plain loop, over the stop rule.
+
+| Figure | Plain loop (depth 0) | Look-ahead depth 1 |
+|---|---|---|
+| Cost, ns per sample | 30.3 to 31.4 | 126.3 to 129.1 (x4.11 to x4.16) |
+| In-band noise 20 Hz to 20 kHz | -236.4 dBFS | -30.8 dBFS |
+| Tone at -20, -3, 0 dBFS | SINAD 218, 234, 237 dB | overload (no figure) |
+| Hot input holds, overload counts at 0.51 / 0.55 / 0.6 | 0 / 0 / 217 | 260072 / 259921 / 342035 |
+| Idle `dc+0.1`, spur | -75 dBFS at 20 Hz | -38 dBFS at 17 kHz |
+| Idle `dc+1e-3`, spur | -115 dBFS at 20 Hz | -32 dBFS at 17 kHz |
+| Idle `dc+lsb16`, spur | -145 dBFS at 20 Hz | -54 dBFS at 18.6 kHz |
+
+**Verdict: stop.** Depth 1 is over the 4x cost rule (4.1x to 4.2x measured against the plain
+loop in the same harness, where the count said 3x), and the loop is not stable with it: it
+overloads on every input of the hold survey and on the tones, and the idle spurs move to
+17 to 20 kHz at much higher levels. The state-energy criterion over one extra sample looks
+too short to steer a sixth-order loop; a longer look-ahead is ruled out by cost, and a
+different criterion would be a new study. Nothing changes in the library.
 
 ## 4. Pass limits
 
