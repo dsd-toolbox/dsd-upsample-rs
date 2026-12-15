@@ -8,11 +8,10 @@
 #   3. the server's runner list. The job's own token may NOT read that list (HTTP 403, seen on every run so far),
 #      so this only works when the secret RUNNERS_READ_TOKEN holds a token that may; without it the legs are skipped.
 # ARM follows the other platforms (owner, 11 Dec 2026): no pull request, merge or release waits for these legs.
-# They run nightly and by hand (also on a branch, to prove a change to this file).
+# SUSPENDED (owner, 14 Dec 2026, devsys#1405): manual start only, no schedule. To lift: revert this change (devsys docs/arm64-lab.md).
+# They ran nightly and run by hand (also on a branch, to prove a change to this file).
 name: arm64
 on:
-  schedule:
-    - cron: '37 3 * * *'
   workflow_dispatch:
     inputs:
       force:

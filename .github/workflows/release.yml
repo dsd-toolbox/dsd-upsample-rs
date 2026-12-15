@@ -5,7 +5,7 @@
 # hashes included, on its runner (the macOS job on arm64). Linux aarch64 is NOT part of this
 # workflow: release-arm.yml builds and tests it natively on GitHub's ARM runner for the same
 # tag and adds it to the same release, so a red ARM job never holds this release up. The notes
-# say "the ARM files follow" until then. Windows on ARM ships only once tested on ARM64 Windows.
+# say nothing about ARM while it is suspended (owner, 14 Dec 2026). Windows on ARM ships only once tested on ARM64 Windows.
 #
 # Building and signing are separate jobs. The build jobs (linux, macos, windows) have no
 # environment and read no secret. Signing runs in macos-sign and windows-sign, which take the
@@ -416,8 +416,9 @@ jobs:
           sh src/.github/scripts/release-notes.sh \
             --link-base "https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME" \
             "${GITHUB_REF_NAME#v}" src/CHANGELOG.md > release-notes.md
-          # Removed by release-arm.yml when the Linux aarch64 files are added.
-          printf '\n<!-- arm-follows -->\nThe Linux aarch64 files follow for this version and are added to this release.\n' >> release-notes.md
+          # Linux aarch64 is suspended (owner, 14 Dec 2026): no "files follow" line. To lift, revert this change
+          # (release-arm.yml removes the marker below when it adds the files).
+          # printf '\n<!-- arm-follows -->\nThe Linux aarch64 files follow for this version and are added to this release.\n' >> release-notes.md
       - name: GitHub release (draft; the maintainer publishes it)
         env:
           GH_TOKEN: ${{ github.token }}
