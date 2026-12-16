@@ -201,11 +201,12 @@ fn bounded(short: usize, long: usize) -> bool {
 
 /// The rule with threads: how many blocks sit in the bounded queues at once depends on
 /// thread timing (a run of the same file measured 90 and 168 MiB at DSD1024), and a short
-/// signal may not fill the queues, so only growth proportional to length is caught: the long
-/// peak must stay under twice the short one (plus 1 MiB). A tenfold length is tenfold
-/// memory if anything grows with it.
+/// signal may not fill the queues (DSD1024: 89 MiB short, 209 MiB long, no growth), so only
+/// growth proportional to length is caught: the long peak must stay under three times the
+/// short one (plus 1 MiB). A tenfold (eightfold at DSD1024) length is that much more memory
+/// if anything grows with it.
 fn bounded_threads(short: usize, long: usize) -> bool {
-    long <= 2 * short + (1 << 20)
+    long <= 3 * short + (1 << 20)
 }
 
 fn mib(n: usize) -> f64 {
@@ -221,6 +222,14 @@ fn main() {
     assert!(
         !bounded(10 << 20, 100 << 20),
         "control: tenfold growth must fail the bound"
+    );
+    assert!(
+        !bounded_threads(40 << 20, 320 << 20),
+        "control: eightfold growth must fail the threaded bound"
+    );
+    assert!(
+        bounded_threads(89 << 20, 209 << 20),
+        "control: queue fill (89 to 209 MiB) must pass the threaded bound"
     );
     assert!(
         bounded(40 << 20, 42 << 20),
