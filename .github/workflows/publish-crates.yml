@@ -3,6 +3,8 @@
 # from release.yml. Run by hand from main: Actions, "Publish crates", Run workflow, `tag` = vX.Y.Z.
 # Trusted publishing: crates.io accepts this repository, this file and the environment "crates-io" only. That
 # environment holds no secret and allows only the branch main; no crates.io token is stored anywhere.
+# The environment must also have required reviewers (repository setting): a run waits for an approval
+# before it gets the OIDC token. The tag's commit must be an ancestor of origin/main, else the run fails.
 # The sources come from the tag, never from main. The tag must name the workspace version and CHANGELOG.md
 # must have its dated section. A crate version already on crates.io is skipped.
 name: Publish crates
@@ -33,7 +35,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Tag commit is on main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::the tag's commit is not on main"; exit 1; }
       - name: Tag matches the version and the changelog
         env:
           TAG: ${{ inputs.tag }}
