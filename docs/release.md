@@ -36,8 +36,13 @@ process shared by all DSD Toolbox projects is in
      section; it stops if the section is missing, empty or undated. The notes end with a line
      saying the Linux aarch64 files follow (suspended: no such line while ARM is suspended).
    `.github/workflows/release-arm.yml` no longer starts on a tag (suspended, see below).
-3. Check the draft and publish it, then `cargo publish -p dsd-upsample` and
-   `cargo publish -p dsd-upsample-cli`. You do not need to wait for the ARM files: the ARM step
+3. Check the draft and publish it, then run `.github/workflows/publish-crates.yml` (Actions,
+   "Publish crates", Run workflow, `tag` = `vX.Y.Z`). It checks the tag against the version and
+   `CHANGELOG.md`, then publishes `dsd-upsample` and `dsd-upsample-cli` to crates.io in that order
+   (a crate already there is skipped, so a re-run finishes a partial publish). The job enters the
+   environment `release` and needs the secret `CARGO_REGISTRY_TOKEN` there (a crates.io token
+   scoped to these two crates); without it the job fails before publishing. By hand, the same is
+   `cargo publish -p dsd-upsample` and `cargo publish -p dsd-upsample-cli`. You do not need to wait for the ARM files: the ARM step
    works on the draft and on the published release.
 
 ## Linux aarch64 follows (SUSPENDED)

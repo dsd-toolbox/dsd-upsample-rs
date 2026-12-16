@@ -13,8 +13,8 @@
 # only the signing tools: no checkout, no cargo, no build script. Those two jobs, and
 # publish, enter the environment "release" (required reviewers) only on a v* tag push; any
 # other run gives them no environment, so a dry run reads no environment secret. Only the
-# "publish" job can write (contents, attestations). Nothing is pushed to crates.io here
-# (docs/release.md).
+# "publish" job can write (contents, attestations). Nothing is pushed to crates.io here:
+# publish-crates.yml does that, by hand, after the release is published (docs/release.md).
 #
 # Signing secrets live in the GitHub environment "release", never in the repository. Names
 # (set by the maintainer):
