@@ -4,7 +4,7 @@
 //! times as long (eight times at DSD1024), through the pipelined path, and the peak live heap
 //! of the long one must stay within 10 % (plus 1 MiB) of the short one's. The peak is read
 //! from a counting global allocator, as in `heap_flat`; with threads it depends a little on
-//! timing, so each conversion runs twice and the larger peak counts. A positive control
+//! timing, so each conversion runs three times and the larger peak counts; the serial path (no threads) has an exact peak and gets the tight 10 % rule. A positive control
 //! (series that must and must not be caught) checks the rule itself.
 //!
 //! The table of peaks is printed, and written to the file named by `MEM_LENGTH_TSV`.
@@ -174,9 +174,9 @@ fn write_input(path: &Path, src: Src, seconds: f64) {
 }
 
 /// Peak live heap above the level at the start, of one conversion of `input`.
-fn peak_of(input: &Path, out: &Path, mult: u32) -> usize {
+fn peak_of(input: &Path, out: &Path, mult: u32, threads: bool) -> usize {
     let mut o = Options::new(Output::Dsd { mult });
-    o.threads = true;
+    o.threads = threads;
     let base = LIVE.load(Relaxed);
     PEAK.store(base, Relaxed);
     convert_file(input, out, &o).unwrap();
@@ -185,14 +185,27 @@ fn peak_of(input: &Path, out: &Path, mult: u32) -> usize {
     peak
 }
 
-/// The larger peak of two conversions.
-fn peak2(input: &Path, out: &Path, mult: u32) -> usize {
-    peak_of(input, out, mult).max(peak_of(input, out, mult))
+/// The larger peak of three conversions.
+fn peak3(input: &Path, out: &Path, mult: u32, threads: bool) -> usize {
+    (0..3)
+        .map(|_| peak_of(input, out, mult, threads))
+        .max()
+        .unwrap()
 }
 
-/// The rule: the long peak is within 10 % and 1 MiB of the short one.
+/// The rule without threads (the peak is the same number every time): the long peak is
+/// within 10 % and 1 MiB of the short one.
 fn bounded(short: usize, long: usize) -> bool {
     long <= short + short / 10 + (1 << 20)
+}
+
+/// The rule with threads: how many blocks sit in the bounded queues at once depends on
+/// thread timing (a run of the same file measured 90 and 168 MiB at DSD1024), and a short
+/// signal may not fill the queues, so only growth proportional to length is caught: the long
+/// peak must stay under twice the short one (plus 1 MiB). A tenfold length is tenfold
+/// memory if anything grows with it.
+fn bounded_threads(short: usize, long: usize) -> bool {
+    long <= 2 * short + (1 << 20)
 }
 
 fn mib(n: usize) -> f64 {
@@ -221,7 +234,7 @@ fn main() {
     let dir = std::env::temp_dir().join(format!("dsdup-memlen-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("out.dsf");
-    let mut table = String::from("case\tshort_s\tlong_s\tshort_peak_bytes\tlong_peak_bytes\n");
+    let mut table = String::from("case\tshort_s\tlong_s\tshort_peak_bytes\tlong_peak_bytes\tshort_serial_bytes\tlong_serial_bytes\n");
     let mut failed = Vec::new();
     for c in &CASES {
         let ext = match c.src {
@@ -231,22 +244,36 @@ fn main() {
         let path = dir.join(format!("in.{ext}"));
         let (s_short, s_long) = (c.short * scale, c.short * scale * c.factor);
         write_input(&path, c.src, s_short);
-        let short = peak2(&path, &out, c.out_mult);
+        let short = peak3(&path, &out, c.out_mult, true);
+        // Serial runs only up to DSD256 (above that they take minutes); 0 = not run.
+        let serial = c.out_mult <= 256;
+        let short_serial = if serial {
+            peak3(&path, &out, c.out_mult, false)
+        } else {
+            0
+        };
         write_input(&path, c.src, s_long);
-        let long = peak2(&path, &out, c.out_mult);
+        let long = peak3(&path, &out, c.out_mult, true);
+        let long_serial = if serial {
+            peak3(&path, &out, c.out_mult, false)
+        } else {
+            0
+        };
         std::fs::remove_file(&path).ok();
-        let ok = bounded(short, long);
+        let ok = bounded_threads(short, long) && (!serial || bounded(short_serial, long_serial));
         println!(
-            "{:<28} {:>6.1} s {:>8.2} MiB   {:>7.1} s {:>8.2} MiB   {}",
+            "{:<28} {:>6.1} s {:>8.2} MiB {:>8.2} serial   {:>7.1} s {:>8.2} MiB {:>8.2} serial   {}",
             c.name,
             s_short,
             mib(short),
+            mib(short_serial),
             s_long,
             mib(long),
+            mib(long_serial),
             if ok { "ok" } else { "GROWS" }
         );
         table.push_str(&format!(
-            "{}\t{s_short}\t{s_long}\t{short}\t{long}\n",
+            "{}\t{s_short}\t{s_long}\t{short}\t{long}\t{short_serial}\t{long_serial}\n",
             c.name
         ));
         if !ok {
