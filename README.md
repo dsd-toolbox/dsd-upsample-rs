@@ -21,12 +21,12 @@ reproduce them.
 
 | System | How | Guide |
 |---|---|---|
-| Linux, x86_64 and aarch64 | Release archives (`.tar.gz`, glibc 2.34 or later) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/linux.md) |
+| Linux, x86_64 (aarch64: `cargo install` only for now) | Release archives for x86_64 (`.tar.gz`, glibc 2.34 or later) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/linux.md) |
 | macOS, Apple Silicon and Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/macos.md) |
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/windows.md) |
 | Any of these, as a library | Rust crate `dsd-upsample`; C library `libdsd_upsample` (pkg-config file on Linux) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
 
-CI checks the output against golden hashes on Linux x86_64 and aarch64, macOS 15 (arm64) and Windows x64
+CI checks the output against golden hashes on Linux x86_64, macOS 15 (arm64) and Windows x64
 (Windows Server 2025), and every release build runs the full test suite on its runner before
 it is packaged; each release is also tested on Windows 11 and macOS in virtual machines. The
 Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
