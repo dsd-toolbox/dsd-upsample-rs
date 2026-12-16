@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- Test `mem_length`: the peak heap of a conversion must not grow with track length (a short and a
+  ten times longer signal, within 10 % and 1 MiB) for PCM 44.1/48/192 kHz and DSD64 in, stereo and 5.1,
+  DSD128 to DSD1024 out; part of the `ci.yml` test job (#242). No change to output.
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate
   (44.1, 88.2, 176.4 or 352.8 kHz), with its delay removed. The convolution is the library's own,

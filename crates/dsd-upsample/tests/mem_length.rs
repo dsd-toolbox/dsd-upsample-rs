@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Peak live heap against track length (issue 242): memory must not grow with the length of
+//! the signal. Each case converts the same kind of signal twice, once short and once ten
+//! times as long (eight times at DSD1024), through the pipelined path, and the peak live heap
+//! of the long one must stay within 10 % (plus 1 MiB) of the short one's. The peak is read
+//! from a counting global allocator, as in `heap_flat`; with threads it depends a little on
+//! timing, so each conversion runs twice and the larger peak counts. A positive control
+//! (series that must and must not be caught) checks the rule itself.
+//!
+//! The table of peaks is printed, and written to the file named by `MEM_LENGTH_TSV`.
+//! `MEM_LENGTH_SCALE` multiplies both lengths (default 1; the gate may use more).
+//!
+//! DSD2048 is not an output of this release; the design rule (peak depends on the block
+//! size and the rate, not the length) is checked up to DSD1024, the highest output.
+//!
+//! Own `main` (`harness = false`): no test-harness thread allocates while it measures.
+
+use dsd_upsample::dsd2pcm::wav::WavFormat;
+use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::{convert_file, Options, Output};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
+
+struct Counting;
+
+fn add(n: usize) {
+    let live = LIVE.fetch_add(n, Relaxed) + n;
+    PEAK.fetch_max(live, Relaxed);
+}
+
+// SAFETY: every call is passed to the system allocator unchanged; only counters are kept.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        let p = System.alloc(l);
+        if !p.is_null() {
+            add(l.size());
+        }
+        p
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        let p = System.alloc_zeroed(l);
+        if !p.is_null() {
+            add(l.size());
+        }
+        p
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size(), Relaxed);
+        System.dealloc(p, l);
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+        let q = System.realloc(p, l, new);
+        if !q.is_null() {
+            LIVE.fetch_sub(l.size(), Relaxed);
+            add(new);
+        }
+        q
+    }
+}
+
+#[global_allocator]
+static A: Counting = Counting;
+
+#[derive(Clone, Copy)]
+enum Src {
+    Pcm { fs: u32, channels: u16 },
+    Dsd { mult: u32 },
+}
+
+struct Case {
+    name: &'static str,
+    src: Src,
+    out_mult: u32,
+    /// Seconds of the short signal; the long one is `factor` times as long.
+    short: f64,
+    factor: f64,
+}
+
+const CASES: [Case; 7] = [
+    Case {
+        name: "pcm44k-stereo-to-dsd256",
+        src: Src::Pcm {
+            fs: 44_100,
+            channels: 2,
+        },
+        out_mult: 256,
+        short: 2.0,
+        factor: 10.0,
+    },
+    Case {
+        name: "pcm48k-stereo-to-dsd256",
+        src: Src::Pcm {
+            fs: 48_000,
+            channels: 2,
+        },
+        out_mult: 256,
+        short: 2.0,
+        factor: 10.0,
+    },
+    Case {
+        name: "pcm192k-stereo-to-dsd256",
+        src: Src::Pcm {
+            fs: 192_000,
+            channels: 2,
+        },
+        out_mult: 256,
+        short: 2.0,
+        factor: 10.0,
+    },
+    Case {
+        name: "dsd64-stereo-to-dsd256",
+        src: Src::Dsd { mult: 64 },
+        out_mult: 256,
+        short: 2.0,
+        factor: 10.0,
+    },
+    Case {
+        name: "pcm44k-5.1-to-dsd128",
+        src: Src::Pcm {
+            fs: 44_100,
+            channels: 6,
+        },
+        out_mult: 128,
+        short: 2.0,
+        factor: 10.0,
+    },
+    Case {
+        name: "pcm44k-stereo-to-dsd512",
+        src: Src::Pcm {
+            fs: 44_100,
+            channels: 2,
+        },
+        out_mult: 512,
+        short: 1.0,
+        factor: 10.0,
+    },
+    Case {
+        name: "pcm44k-stereo-to-dsd1024",
+        src: Src::Pcm {
+            fs: 44_100,
+            channels: 2,
+        },
+        out_mult: 1024,
+        short: 1.0,
+        factor: 8.0,
+    },
+];
+
+fn write_input(path: &Path, src: Src, seconds: f64) {
+    match src {
+        Src::Pcm { fs, channels } => {
+            let s = Sine {
+                freq: 997,
+                level_db: -6.0,
+                seconds,
+                channels,
+            };
+            testsignal::write_wav(path, fs, WavFormat::I24, &s).unwrap();
+        }
+        Src::Dsd { mult } => {
+            let s = Sine {
+                freq: 997,
+                level_db: -6.0,
+                seconds,
+                channels: 2,
+            };
+            testsignal::write_dsd(path, mult, &s).unwrap();
+        }
+    }
+}
+
+/// Peak live heap above the level at the start, of one conversion of `input`.
+fn peak_of(input: &Path, out: &Path, mult: u32) -> usize {
+    let mut o = Options::new(Output::Dsd { mult });
+    o.threads = true;
+    let base = LIVE.load(Relaxed);
+    PEAK.store(base, Relaxed);
+    convert_file(input, out, &o).unwrap();
+    let peak = PEAK.load(Relaxed).saturating_sub(base);
+    std::fs::remove_file(out).ok();
+    peak
+}
+
+/// The larger peak of two conversions.
+fn peak2(input: &Path, out: &Path, mult: u32) -> usize {
+    peak_of(input, out, mult).max(peak_of(input, out, mult))
+}
+
+/// The rule: the long peak is within 10 % and 1 MiB of the short one.
+fn bounded(short: usize, long: usize) -> bool {
+    long <= short + short / 10 + (1 << 20)
+}
+
+fn mib(n: usize) -> f64 {
+    n as f64 / (1 << 20) as f64
+}
+
+fn main() {
+    // The control first: a series that grows with length must be caught by the rule.
+    assert!(
+        !bounded(40 << 20, 52 << 20),
+        "control: growing series must fail the bound"
+    );
+    assert!(
+        !bounded(10 << 20, 100 << 20),
+        "control: tenfold growth must fail the bound"
+    );
+    assert!(
+        bounded(40 << 20, 42 << 20),
+        "control: a 5 % wobble must pass the bound"
+    );
+
+    let scale: f64 = std::env::var("MEM_LENGTH_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let dir = std::env::temp_dir().join(format!("dsdup-memlen-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("out.dsf");
+    let mut table = String::from("case\tshort_s\tlong_s\tshort_peak_bytes\tlong_peak_bytes\n");
+    let mut failed = Vec::new();
+    for c in &CASES {
+        let ext = match c.src {
+            Src::Pcm { .. } => "wav",
+            Src::Dsd { .. } => "dsf",
+        };
+        let path = dir.join(format!("in.{ext}"));
+        let (s_short, s_long) = (c.short * scale, c.short * scale * c.factor);
+        write_input(&path, c.src, s_short);
+        let short = peak2(&path, &out, c.out_mult);
+        write_input(&path, c.src, s_long);
+        let long = peak2(&path, &out, c.out_mult);
+        std::fs::remove_file(&path).ok();
+        let ok = bounded(short, long);
+        println!(
+            "{:<28} {:>6.1} s {:>8.2} MiB   {:>7.1} s {:>8.2} MiB   {}",
+            c.name,
+            s_short,
+            mib(short),
+            s_long,
+            mib(long),
+            if ok { "ok" } else { "GROWS" }
+        );
+        table.push_str(&format!(
+            "{}\t{s_short}\t{s_long}\t{short}\t{long}\n",
+            c.name
+        ));
+        if !ok {
+            failed.push(c.name);
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    if let Some(f) = std::env::var_os("MEM_LENGTH_TSV") {
+        std::fs::write(f, table).unwrap();
+    }
+    if !failed.is_empty() {
+        eprintln!("peak heap grows with track length: {failed:?}");
+        std::process::exit(1);
+    }
+}
