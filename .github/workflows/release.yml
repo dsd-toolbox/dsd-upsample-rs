@@ -368,9 +368,15 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [linux, macos-sign, windows, windows-sign]
-    # Only a tag publishes; a dry run never reaches a release. windows-sign is skipped when
-    # WINDOWS_SIGNING is off; any failed or cancelled job stops the publish.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled() && !failure()
+    # Only a tag publishes; a dry run never reaches a release. Every build and signing job
+    # must have succeeded: a cancelled or skipped one (for example no macOS runner was free)
+    # stops the publish. Only windows-sign may be skipped, and only when WINDOWS_SIGNING is off.
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled()
+      && needs.linux.result == 'success' && needs.windows.result == 'success'
+      && needs.macos-sign.result == 'success'
+      && (needs.windows-sign.result == 'success'
+      || (needs.windows-sign.result == 'skipped' && (vars.WINDOWS_SIGNING || 'required') == 'off'))
     runs-on: ubuntu-24.04
     environment: release
     permissions:
