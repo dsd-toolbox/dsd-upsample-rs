@@ -1,6 +1,6 @@
 # Image for the lab-gate and lab-perf runner labels (see docs/lab-ci.md). The stock lab-container-rust image
 # has Rust and clang but no rustup, no AddressSanitizer runtime, no valgrind and no Python.
-# Build on the runner host:  podman build -t localhost/lab/ci-gate:1 -f .forgejo/gate.Containerfile .forgejo
+# Build on the runner host:  podman build -t saturn.home.arpa:30160/lab/ci-gate:3 -f .forgejo/gate.Containerfile .forgejo
 FROM quay.io/fedora/fedora:44
 RUN dnf -y install --setopt=install_weak_deps=False \
       rustup clang compiler-rt gcc gcc-c++ make cmake pkgconf-pkg-config openssl-devel \
