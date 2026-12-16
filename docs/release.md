@@ -41,7 +41,9 @@ process shared by all DSD Toolbox projects is in
    crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts
    `release.yml` with that environment for both crates; no token is stored in CI). It publishes
    `dsd-upsample`, waits for the index, then `dsd-upsample-cli`; a version already listed is
-   skipped, so re-running the failed job finishes a partial publish. You do not need to wait for
+   skipped, so re-running the failed job finishes a partial publish. The environment (`release` for
+   the `crates` job, `crates-io` for the manual `publish-crates.yml`) needs required reviewers, and
+   `publish-crates.yml` refuses a tag whose commit is not an ancestor of `main`. You do not need to wait for
    the ARM files: the ARM step works on the draft and on the published release.
 
 ## Linux aarch64 follows (SUSPENDED)
