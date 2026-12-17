@@ -48,7 +48,7 @@ pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgri
 NumPy and SciPy. `lab-perf` has one slot: performance jobs never overlap.
 
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
-build argument, default `saturn.home.arpa:30160/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
+build argument, default `<lab-registry>/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
 `vulkan-tools`, `libXext` and `libX11` (the last two for NVIDIA's Vulkan driver; Vulkan for AMD and Intel, and the lavapipe software device). `gate.Containerfile` stays a single
 stage, so a plain build of it gives the gate image. Until the GPU lanes exist and map to `ci-gpu`, GPU code runs its
 CPU fallback in the normal lanes. NVIDIA's Vulkan driver comes from the host through the container toolkit.
