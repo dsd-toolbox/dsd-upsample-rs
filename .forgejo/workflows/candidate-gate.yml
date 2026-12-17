@@ -471,7 +471,8 @@ jobs:
 
   perf:
     runs-on: lab-perf
-    timeout-minutes: 180
+    # includes the wait for the perf host to drain (up to 120 min) before the measurement
+    timeout-minutes: 300
     needs: [resolve, fuzz-a, fuzz-b, heap-flat, soak, c-leak, bytes-at-exit, valgrind, hour-run, stability, quality, miri, tsan]
     steps:
       - uses: actions/checkout@v4
@@ -500,6 +501,17 @@ jobs:
           (cd $HOME/prev && cargo build --release --locked -p dsd-upsample-cli)
           cargo build --release --locked -p dsd-upsample-cli
           mkdir -p gate-out && { echo "previous $prev $(git rev-parse "$prev^{commit}")"; echo "candidate $(git rev-parse HEAD)"; sha256sum $HOME/prev/target/release/dsd-upsample target/release/dsd-upsample; } | tee gate-out/builds.txt
+      - name: Wait until the perf host is drained
+        run: |
+          # The host stops its neighbour runners only once it sees this job; measure only after state=drained.
+          limit=$(( $(date +%s) + 7200 ))
+          while :; do
+            st=$(cat /perf-drain/state 2>/dev/null || echo missing)
+            echo "$(date -u +%H:%M:%S) perf-drain state: $st"
+            [ "$st" = "state=drained" ] || [ "$st" = "drained" ] && break
+            [ "$(date +%s)" -lt "$limit" ] || { echo "the perf host was not drained within 120 minutes"; exit 1; }
+            sleep 20
+          done
       - name: Performance against the previous release, same machine, quiet host only
         run: |
           cp -r target/gate-perf gate-out/ 2>/dev/null || true
