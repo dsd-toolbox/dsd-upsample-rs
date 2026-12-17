@@ -39,7 +39,7 @@ jobs:
       - run: CARGO_FLAGS=--locked tools/musl-check.sh
   doc:
     runs-on: lab-container   # short: not behind the long jobs of lab-gate; the same image
-    container: {image: "${{ vars.CI_IMAGE }}"}
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
           sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
   fuzz-build:
     runs-on: lab-container   # short: not behind the long jobs of lab-gate; the same image
-    container: {image: "${{ vars.CI_IMAGE }}"}
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
