@@ -8,8 +8,9 @@
 #   3. the server's runner list. The job's own token may NOT read that list (HTTP 403, seen on every run so far),
 #      so this only works when the secret RUNNERS_READ_TOKEN holds a token that may; without it the legs are skipped.
 # ARM follows the other platforms (owner, 11 Dec 2026): no pull request, merge or release waits for these legs.
-# SUSPENDED (owner, 14 Dec 2026, devsys#1405): manual start only, no schedule. To lift: revert this change (devsys docs/arm64-lab.md).
-# They ran nightly and run by hand (also on a branch, to prove a change to this file).
+# ARM is back on real ARM hardware only (owner, 18 Dec 2026, devsys#1820; lifts the suspension of 14 Dec, devsys#1405).
+# This workflow runs BY HAND only (also on a branch, to prove a change to this file): no nightly schedule, the nightly ARM watch stays off.
+# The ARM release check, a single job on judy, is the job `arm64` of candidate-gate.yml (on a candidate tag and by hand).
 name: arm64
 on:
   workflow_dispatch:
@@ -111,7 +112,7 @@ jobs:
       - run: sh .forgejo/scripts/arm-setup.sh "$RUST_STABLE" aarch64-unknown-linux-musl
       - name: Tests (release, golden hashes) on aarch64 musl
         run: cargo test --locked --release --workspace --target aarch64-unknown-linux-musl
-  # Wide matrix (nightly, by hand): the same suite built and run in other userlands, one of them musl. The runner hands
+  # Wide matrix (by hand): the same suite built and run in other userlands, one of them musl. The runner hands
   # jobs no podman, so each userland is the job's own container. UBI 9 is the image of test-arm64.
   userlands-arm64:
     needs: probe
@@ -145,7 +146,7 @@ jobs:
       - run: sh .forgejo/scripts/arm-setup.sh "$RUST_STABLE"
       - name: Tests (release, golden hashes) in this userland
         run: cargo test --locked --release --workspace
-  # Wide matrix (nightly, by hand): product checks on the board itself. Virtual machine guests with their own kernels
+  # Wide matrix (by hand): product checks on the board itself. Virtual machine guests with their own kernels
   # are run by the lab's host scripts, not from this repository (see the plan, "Kernels").
   product-arm64:
     needs: probe
