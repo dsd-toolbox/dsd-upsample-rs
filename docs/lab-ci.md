@@ -47,6 +47,9 @@ read the status themselves.
 pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgrind, musl, Python with
 NumPy and SciPy. `lab-perf` has one slot: performance jobs never overlap.
 
+`lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: one PCM to DSD256 conversion peaks at
+33 to 36 GiB, above the 24 GB cap of `lab-gate`. The `quality` merge job stays on `lab-gate`.
+
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
 build argument, default `<lab-registry>/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
 `vulkan-tools`, `libXext` and `libX11` (the last two for NVIDIA's Vulkan driver; Vulkan for AMD and Intel, and the lavapipe software device). `gate.Containerfile` stays a single

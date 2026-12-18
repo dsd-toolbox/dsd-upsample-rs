@@ -320,7 +320,7 @@ jobs:
           if-no-files-found: warn
 
   quality-dsd256:
-    runs-on: lab-gate
+    runs-on: lab-bigmem
     needs: [resolve]
     timeout-minutes: 175
     steps:
@@ -368,7 +368,7 @@ jobs:
           if-no-files-found: warn
 
   quality-low:
-    runs-on: lab-gate
+    runs-on: lab-bigmem
     needs: [resolve]
     timeout-minutes: 175
     steps:
