@@ -5,8 +5,8 @@
 //! for the same file with those bits set to the idle pattern 0x69.
 
 use dsd_upsample::dsd2pcm::dsf::DsfWriter;
-use dsd_upsample::dsd2pcm::io::DsdWrite;
 use dsd_upsample::dsd2pcm::PcmRate;
+use dsd_upsample::io::DsdWrite;
 use dsd_upsample::{convert_file, Options, Output};
 use std::path::{Path, PathBuf};
 

@@ -16,8 +16,8 @@
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, convert_file, engine_id, Options, Output};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
@@ -147,7 +147,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dsd_upsample::dsd2pcm::io::DsdRead;
+    use dsd_upsample::io::DsdRead;
 
     /// The stereo built-in cases are the crate's own golden hashes (tests/pipeline.rs:
     /// dsd64-to-dsd128-o6, dsd64-to-dsd256-o6, golden_48k_family 48 kHz), so this tool and

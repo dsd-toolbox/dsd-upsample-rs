@@ -26,12 +26,12 @@
 
 mod flac_resync;
 
+use crate::io::{DsdInfo, DsdRead, Input, PcmInfo, PcmRead};
+use crate::{Error, Result};
 use dsd2pcm::dff::DffReader;
 use dsd2pcm::dsf::DsfReader;
 use dsd2pcm::flac::FlacReader;
-use dsd2pcm::io::{DsdInfo, DsdRead, PcmInfo, PcmRead};
 use dsd2pcm::wav::WavReader;
-use dsd2pcm::{Error, Input, Result};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -406,9 +406,13 @@ fn open_one<R: Read + Seek + Send + 'static>(
         pos: 0,
     };
     let opened: Result<Box<dyn DsdRead + Send>> = if magic == Some(*b"DSD ") {
-        DsfReader::new(patched).map(|r| Box::new(r) as Box<dyn DsdRead + Send>)
+        DsfReader::new(patched)
+            .map(|r| Box::new(r) as Box<dyn DsdRead + Send>)
+            .map_err(Error::from)
     } else {
-        DffReader::new(patched).map(|r| Box::new(r) as Box<dyn DsdRead + Send>)
+        DffReader::new(patched)
+            .map(|r| Box::new(r) as Box<dyn DsdRead + Send>)
+            .map_err(Error::from)
     };
     // the repair did not help: the original error is the better message
     let Ok(rd) = opened else {

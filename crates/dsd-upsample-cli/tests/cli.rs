@@ -500,7 +500,7 @@ fn dc_offset_warning() {
     ch[1] = vec![0x69; n / 8];
     let inp = d.join("dc.dsf");
     {
-        use dsd_upsample::dsd2pcm::io::DsdWrite;
+        use dsd_upsample::io::DsdWrite;
         let f = std::io::BufWriter::new(std::fs::File::create(&inp).unwrap());
         let mut w = dsd_upsample::dsd2pcm::dsf::DsfWriter::new(f, 2, 2_822_400, None).unwrap();
         w.write_bytes(&ch).unwrap();
