@@ -10,7 +10,7 @@ import re, sys
 SKIP = (".forgejo/",)
 # A private lab name (issue 1547). Built in, NOT in internal-text.txt: the mirror's watch reads that list over the whole public tree and the
 # products' own private-names checks and their fixtures name the domain on purpose. The exact addresses the mirror's ADDR_OK lets through are
-# removed first; the left boundary makes `x.<product>-agent@noreply.home.arpa` a hit, as it is at publish.
+# removed first; the left boundary makes an agent address with a prefix before the allowed one a hit, as it is at publish.
 HOME_ARPA = re.compile(r"\bhome\.arpa\b", re.I)
 ALLOWED = re.compile(r"(?<![\w.@-])(?:[a-z0-9][a-z0-9-]*-agent@noreply\.home\.arpa|pipeline@home\.arpa)(?![\w.@-])", re.I)
 
