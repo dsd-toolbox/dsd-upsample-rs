@@ -194,6 +194,12 @@ dsd-upsample --rate 256 --room stereo-filter.wav music.flac music.dsf
   fixed order of operations and no fused multiply-add, so the same input and filter give the
   same bytes on x86 and ARM, on every platform.
 
+**Cost.** Measured on one lab runner (AMD Ryzen 9 5950X, 10 threads), 176.4 kHz stereo input to
+DSD256, 20 s of audio, a 65536-tap filter on one channel: 6.6× real time without `--room`,
+5.6× with a filter at 176.4 kHz and 2.8× with a filter at 352.8 kHz. The cost grows with the
+filter's rate, because a filter at a higher rate has more taps to run per second.
+`tools/speed/room_speed.sh` repeats the measurement.
+
 From Rust, set `Options::room` to `Some(Arc::new(room))` with a `Room` from `Room::from_file`,
 `Room::from_files` or `Room::new`; from C, use `dsdup_room_load` or `dsdup_room_from_taps` and
 `dsdup_convert_file_room` or `dsdup_stream_new_room` ([C API](c-api.md)).
