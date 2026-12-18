@@ -3,7 +3,7 @@
 // exactly the length it declares (so the conversion that follows is bounded by the bytes
 // given, never by a declared length).
 #![no_main]
-use dsd_upsample::dsd2pcm::Input;
+use dsd_upsample::Input;
 use dsd_upsample::salvage::salvage_with;
 use libfuzzer_sys::fuzz_target;
 use std::io::Cursor;

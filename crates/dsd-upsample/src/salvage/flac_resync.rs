@@ -21,9 +21,9 @@
 //! a few mebibytes (about twice the largest frame) plus 32 bytes per good frame.
 
 use super::{read_at, Gap, GapReason, Patched};
+use crate::io::{Input, PcmInfo, PcmRead};
+use crate::{Error, Result};
 use dsd2pcm::flac::FlacReader;
-use dsd2pcm::io::{PcmInfo, PcmRead};
-use dsd2pcm::{Error, Input, Result};
 use std::io::{Read, Seek, SeekFrom};
 
 /// Bytes read from the file at a time while looking for a sync code.
@@ -569,7 +569,7 @@ fn open_clean<R: Read + Seek + Send + 'static>(
         patches: vec![(plan.si_off + 13, patch)],
         pos: 0,
     };
-    FlacReader::new(src)
+    Ok(FlacReader::new(src)?)
 }
 
 /// Delivers the clean stream with silence at each filled gap.

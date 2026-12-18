@@ -11,8 +11,10 @@
 #![warn(missing_docs)]
 
 pub mod convert;
+pub mod error;
 mod filters;
 pub mod id3;
+pub mod io;
 pub mod modulator;
 pub mod preset;
 #[rustfmt::skip]
@@ -32,7 +34,8 @@ pub use convert::{
     Progress, Report, DEFAULT_GAIN_DB, DEFAULT_INPUT_LIMIT,
 };
 pub use dsd2pcm;
-pub use dsd2pcm::{Error, Result};
+pub use error::{Error, Result};
+pub use io::{open_input, DsdRead, DsdWrite, Input, PcmRead};
 pub use preset::FilterPreset;
 pub use room::Room;
 pub use salvage::{Gap, GapReason};

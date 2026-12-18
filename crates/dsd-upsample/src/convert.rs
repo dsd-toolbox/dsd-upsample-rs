@@ -19,17 +19,18 @@
 //! stage sees its samples in order, so the result does not depend on thread timing.
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
+use crate::io::{open_input, DsdWrite, Input};
 use crate::modulator::{Counters, Modulator};
 use crate::preset::FilterPreset;
 use crate::resample_table;
 use crate::room::{Convolver, Room};
 use crate::tables;
+use crate::{Error, Result};
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
 use dsd2pcm::dff::DffWriter;
 use dsd2pcm::dsf::DsfWriter;
-use dsd2pcm::io::DsdWrite;
 use dsd2pcm::wav::{WavFormat, WavWriter};
-use dsd2pcm::{open_input, Error, Input, PcmOptions, Result};
+use dsd2pcm::PcmOptions;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -143,7 +144,7 @@ impl Options {
                     ));
                 }
                 check_filter(self)?;
-                dsd2pcm::convert::check_options(&pcm_options(self, rate))
+                dsd2pcm::convert::check_options(&pcm_options(self, rate)).map_err(Error::from)
             }
             Output::Dsd { .. } => check_dsd(self).map(drop),
         }
@@ -260,13 +261,16 @@ impl Container {
 }
 
 fn pcm_options(opts: &Options, rate: PcmRate) -> PcmOptions {
-    PcmOptions {
-        rate,
-        cutoff: opts.cutoff.unwrap_or_default(),
-        gain_db: opts.gain_db,
-        threads: opts.threads,
-        filter: dsd2pcm::Filter::Default,
-    }
+    PcmOptions::new(rate)
+        .with_cutoff(opts.cutoff.unwrap_or_default())
+        .with_gain_db(opts.gain_db)
+        .with_threads(if opts.threads {
+            dsd2pcm::Threads::All
+        } else {
+            dsd2pcm::Threads::Single
+        })
+        // The filter of dsd2pcm 0.1's default: its output bytes are this crate's.
+        .with_filter(dsd2pcm::Filter::Fast)
 }
 
 /// Converts `input` to `output` (format by extension).
@@ -695,7 +699,9 @@ fn write_output(
                 }
                 std::ops::ControlFlow::Continue(())
             };
-            let rep = dsd2pcm::convert::dsd64_to_pcm_with(r, &mut w, &pcm_opts, &mut hook)?;
+            let rep = crate::io::with_d2p_source(r, |r| {
+                dsd2pcm::convert::dsd64_to_pcm_with(r, &mut w, &pcm_opts, &mut hook)
+            })?;
             w.finish()?;
             if let Some(mask) = layout {
                 // dsd2pcm 0.1.2 writes the channel mask of the count; the input's layout
@@ -1895,7 +1901,7 @@ mod cutoff_gain {
     use crate::testsignal::{sin_turns, write_dsd_to, Sine};
 
     struct Capture(Vec<u8>);
-    impl dsd2pcm::io::DsdWrite for Capture {
+    impl crate::io::DsdWrite for Capture {
         fn write_bytes(&mut self, data: &[Vec<u8>]) -> Result<()> {
             self.0.extend_from_slice(&data[0]);
             Ok(())
@@ -2163,7 +2169,7 @@ mod stage_times {
     use std::time::Instant;
 
     struct Capture(Vec<u8>);
-    impl dsd2pcm::io::DsdWrite for Capture {
+    impl crate::io::DsdWrite for Capture {
         fn write_bytes(&mut self, data: &[Vec<u8>]) -> Result<()> {
             self.0.extend_from_slice(&data[0]);
             Ok(())

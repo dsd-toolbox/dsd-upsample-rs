@@ -5,12 +5,12 @@
 
 use dsd_upsample::dsd2pcm::dff::DffWriter;
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdRead, DsdWrite};
 use dsd_upsample::dsd2pcm::wav::WavFormat;
-use dsd_upsample::dsd2pcm::{open_input, Input};
+use dsd_upsample::io::{DsdRead, DsdWrite};
 use dsd_upsample::salvage::salvage_with;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert, convert_file, Gap, GapReason, InputFormat, Options, Output, Stream};
+use dsd_upsample::{open_input, Input};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 

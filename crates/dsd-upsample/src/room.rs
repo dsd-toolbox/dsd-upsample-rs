@@ -8,7 +8,8 @@
 //! `sin` and `cos`), every sum runs in a fixed order, and Rust does not fuse multiplications
 //! and additions, so the output bytes are the same on every platform and build profile.
 
-use dsd2pcm::{open_input, Error, Input, Result};
+use crate::io::{open_input, Input};
+use crate::{Error, Result};
 use std::f64::consts::TAU;
 use std::path::Path;
 use std::sync::Arc;

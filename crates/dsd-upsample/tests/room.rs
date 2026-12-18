@@ -3,10 +3,10 @@
 //! removal, the refusals, threads and streams, and a golden hash of a conversion with a
 //! test filter (the same on every platform).
 
-use dsd_upsample::dsd2pcm::io::{DsdWrite, PcmRead};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
+use dsd_upsample::io::{DsdWrite, PcmRead};
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, InputFormat, Options, Output, Room, Stream};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;

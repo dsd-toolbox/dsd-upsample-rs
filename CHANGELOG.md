@@ -6,6 +6,25 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Changed
+- **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
+  dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
+  API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the
+  variants and messages are those of dsd2pcm 0.1: `Io`, `Format(String)`, `Unsupported(String)`,
+  `InvalidArgument(String)`, `Cancelled`); errors of dsd2pcm are mapped into them. The stream
+  traits `DsdRead`, `DsdWrite` and `PcmRead`, and `Input` and `open_input`, are the crate's own
+  (`dsd_upsample::io`, also at the crate root): implement them for your own sources and sinks, as
+  before. The dsd2pcm readers and writers (`DsfReader`, `DsfWriter`, `WavReader`, ...) implement
+  them, so code that passes those to `convert` and `convert_with` is unchanged. To migrate: take
+  `Input`, `open_input`, `DsdRead`, `DsdWrite` and `PcmRead` from `dsd_upsample` (or
+  `dsd_upsample::io`) instead of `dsd_upsample::dsd2pcm`, and build `DsdInfo` and `PcmInfo`
+  with `DsdInfo::new` and `PcmInfo::new` (dsd2pcm 0.2 marks them non-exhaustive). The C
+  interface and the command line are unchanged, and so is every output byte: the golden hashes,
+  the command line's output on DSD64 to PCM, DSD to DSD, PCM to DSD and `--salvage` conversions
+  compare equal before and after. DSD64 to PCM output keeps dsd2pcm's `Filter::Fast`, which is
+  what dsd2pcm 0.1 used by default. One copy of dsd2pcm 0.2 now serves this crate and the
+  programs that build on it; its readers take DSD128 and DSD256 files and carry its salvage fixes.
+
 ### Added
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate

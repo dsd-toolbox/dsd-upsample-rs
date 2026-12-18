@@ -20,7 +20,13 @@ flowchart LR
   dependency). Its DSD64 decimator is sample-identical to scarletbook-pcm 0.7.0; here we take
   its 352.8 kHz output before the 24-bit rounding (2^26 grid, exact). The default first stage
   for DSD output is this crate's 140 dB Kaiser decimator; the dsd2pcm filters stay
-  selectable with `--cutoff` ([why](measurements.md#dsd64-decimator-choice)).
+  selectable with `--cutoff` ([why](measurements.md#dsd64-decimator-choice)). PCM output
+  uses dsd2pcm's `Filter::Fast` (the filters of scarletbook-pcm 0.7.0, the default of dsd2pcm
+  0.1), so its bytes stay those of every earlier release. The crate's stream traits
+  (`DsdRead`, `DsdWrite`, `PcmRead`), `Input` and `Error` are its own (`io.rs`, `error.rs`),
+  because dsd2pcm 0.2 seals its writer and PCM-reader traits and has no public constructors
+  for its error details; the dsd2pcm readers and writers implement the crate's traits, and
+  its errors are mapped into the crate's `Error`.
 - **Level convention**: 100 % modulation = 1.0; 0 dB SACD = 0.5. WAV full scale maps to
   0 dB SACD. Default gain −6 dB, so WAV full scale sits at −6 dB SACD (25 % modulation)
   and DSD input comes out 6 dB lower ([why](#decisions)).

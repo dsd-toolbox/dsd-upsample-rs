@@ -7,7 +7,7 @@
 
 use crate::filters::{DecimTable, InterpTable};
 use crate::{preset_tables as p, tables as t};
-use dsd2pcm::{Error, Result};
+use crate::{Error, Result};
 use std::fmt;
 use std::str::FromStr;
 

@@ -5,10 +5,10 @@
 //! change to them is a change to the output and must be deliberate.
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdRead, PcmRead};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
+use dsd_upsample::io::{DsdRead, PcmRead};
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, Options, Output};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
@@ -548,12 +548,8 @@ fn odd_channel_counts_and_empty_inputs() {
 fn short_input_is_an_error_not_endless_silence() {
     struct Short(u16);
     impl DsdRead for Short {
-        fn info(&self) -> dsd_upsample::dsd2pcm::io::DsdInfo {
-            dsd_upsample::dsd2pcm::io::DsdInfo {
-                channels: self.0,
-                sample_rate: 2_822_400,
-                samples: 1 << 40,
-            }
+        fn info(&self) -> dsd_upsample::io::DsdInfo {
+            dsd_upsample::io::DsdInfo::new(self.0, 2_822_400, 1 << 40)
         }
         fn read_bytes(&mut self, _: usize, _: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             Ok(0)
@@ -582,7 +578,7 @@ fn short_input_is_an_error_not_endless_silence() {
 /// limit).
 #[test]
 fn short_source_is_refused_before_any_made_up_output() {
-    use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdWrite, PcmInfo};
+    use dsd_upsample::io::{DsdInfo, DsdWrite, PcmInfo};
     /// Declares `declared` samples per channel, delivers `given` (DSD: bits; PCM: frames);
     /// PCM at `rate`.
     struct Src {
@@ -592,11 +588,7 @@ fn short_source_is_refused_before_any_made_up_output() {
     }
     impl DsdRead for Src {
         fn info(&self) -> DsdInfo {
-            DsdInfo {
-                channels: 2,
-                sample_rate: 2_822_400,
-                samples: self.declared,
-            }
+            DsdInfo::new(2, 2_822_400, self.declared)
         }
         fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             let n = (self.given / 8).min(max as u64) as usize;
@@ -609,11 +601,7 @@ fn short_source_is_refused_before_any_made_up_output() {
     }
     impl PcmRead for Src {
         fn info(&self) -> PcmInfo {
-            PcmInfo {
-                channels: 2,
-                sample_rate: self.rate,
-                frames: self.declared,
-            }
+            PcmInfo::new(2, self.rate, self.declared)
         }
         fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
             let n = self.given.min(max as u64) as usize;
@@ -688,7 +676,7 @@ fn short_source_is_refused_before_any_made_up_output() {
 /// (fuzzing: the input mean indexed every channel up to the count the source returned).
 #[test]
 fn unequal_channel_lengths_are_an_error() {
-    use dsd_upsample::dsd2pcm::io::{DsdInfo, PcmInfo};
+    use dsd_upsample::io::{DsdInfo, PcmInfo};
     /// Gives channel `c` `n - c` samples (or `n + c` when `longer`) and returns `n`.
     struct Skew {
         longer: bool,
@@ -704,11 +692,7 @@ fn unequal_channel_lengths_are_an_error() {
     }
     impl DsdRead for Skew {
         fn info(&self) -> DsdInfo {
-            DsdInfo {
-                channels: 2,
-                sample_rate: 2_822_400,
-                samples: 8 * 4096,
-            }
+            DsdInfo::new(2, 2_822_400, 8 * 4096)
         }
         fn read_bytes(&mut self, _: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             for (c, o) in out.iter_mut().enumerate() {
@@ -719,11 +703,7 @@ fn unequal_channel_lengths_are_an_error() {
     }
     impl PcmRead for Skew {
         fn info(&self) -> PcmInfo {
-            PcmInfo {
-                channels: 2,
-                sample_rate: 44_100,
-                frames: 1024,
-            }
+            PcmInfo::new(2, 44_100, 1024)
         }
         fn read_frames(&mut self, _: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
             for (c, o) in out.iter_mut().enumerate() {
@@ -862,7 +842,7 @@ fn dc_offset_dsf(seconds: f64) -> Vec<u8> {
         |i: usize| 0.2 * (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 2_822_400.0).sin();
     let ch = [sdm_bytes(n, |i| -0.71 + tone(i)), sdm_bytes(n, tone)];
     let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 2_822_400, None).unwrap();
-    use dsd_upsample::dsd2pcm::io::DsdWrite;
+    use dsd_upsample::io::DsdWrite;
     w.write_bytes(&ch).unwrap();
     w.finish(n as u64).unwrap();
     w.into_inner().into_inner()

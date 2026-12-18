@@ -3,10 +3,10 @@
 //! split; misuse is an error; progress is reported and can cancel.
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdRead, DsdWrite, PcmRead};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
+use dsd_upsample::io::{DsdRead, DsdWrite, PcmRead};
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, convert_with, is_cancelled, InputFormat, Options, Output, Stream};
 use std::io::Cursor;
 

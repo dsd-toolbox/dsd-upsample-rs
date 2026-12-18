@@ -233,8 +233,8 @@ fn no_overwrite_race() {
 #[test]
 fn wav_channel_mask_sets_dsf_type() {
     use dsd_upsample::dsd2pcm::dsf::DsfReader;
-    use dsd_upsample::dsd2pcm::io::DsdRead;
     use dsd_upsample::dsd2pcm::wav::{WavFormat, WavWriter};
+    use dsd_upsample::io::DsdRead;
     let d = scratch("mask");
     for (mask, want) in [(0x0Fu32, 5u32), (0x33, 4)] {
         let mut w = WavWriter::new(Cursor::new(Vec::new()), WavFormat::I24, 4, 44_100).unwrap();
@@ -256,8 +256,8 @@ fn wav_channel_mask_sets_dsf_type() {
 /// A type-5 (3.1) DSF gives a WAV with the 3.1 mask, not the quad mask of four channels.
 #[test]
 fn dsf_31_sets_wav_mask() {
-    use dsd_upsample::dsd2pcm::io::DsdWrite;
     use dsd_upsample::dsd2pcm::wav::WavReader;
+    use dsd_upsample::io::DsdWrite;
     let d = scratch("wavmask");
     for (ctype, want) in [(5u32, 0x0Fu32), (4, 0x33)] {
         let inp = d.join("in.dsf");
@@ -282,7 +282,7 @@ fn dsf_31_sets_wav_mask() {
 /// A type-5 (3.1) DSF written as DFF carries the 3.1 channel IDs; quad keeps its own.
 #[test]
 fn dsf_31_sets_dff_channel_ids() {
-    use dsd_upsample::dsd2pcm::io::DsdWrite;
+    use dsd_upsample::io::DsdWrite;
     let d = scratch("dffids");
     for (ctype, want) in [(5u32, *b"MLFTMRGTC   LFE "), (4, *b"C000C001C002C003")] {
         let inp = d.join("in.dsf");

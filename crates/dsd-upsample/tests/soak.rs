@@ -9,13 +9,14 @@
 #![cfg(target_os = "linux")]
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdRead, DsdWrite};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::{Error, Input, PcmRate};
+use dsd_upsample::dsd2pcm::PcmRate;
+use dsd_upsample::io::{DsdInfo, DsdRead, DsdWrite};
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{
     convert, convert_file_with, convert_with, is_cancelled, InputFormat, Options, Output, Stream,
 };
+use dsd_upsample::{Error, Input};
 use std::io::Cursor;
 
 fn threads() -> usize {
@@ -74,11 +75,7 @@ struct Short(u32);
 
 impl DsdRead for Short {
     fn info(&self) -> DsdInfo {
-        DsdInfo {
-            channels: 2,
-            sample_rate: 2_822_400,
-            samples: 1 << 30,
-        }
+        DsdInfo::new(2, 2_822_400, 1 << 30)
     }
     fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
         if self.0 == 0 {
