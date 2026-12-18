@@ -1,5 +1,5 @@
 # Checks on every push and pull request: format, lints, tests in debug and release (the
-# golden hashes) on x86_64 Linux (ubuntu-24.04), macOS (arm64, macos-15) and Windows x64
+# golden hashes) on x86_64 Linux (ubuntu-24.04), aarch64 Linux (ubuntu-24.04-arm, GitHub's ARM runner), macOS (arm64, macos-15) and Windows x64
 # (windows-2025), the heap-flat test (Linux), the C interface smoke test (Linux and macOS)
 # and leak loop (Linux), `cargo doc` without warnings, the licence files in each crate
 # package, the quality gate's unit tests and the fuzz build.
@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         # No Windows on ARM leg: ARM64 Windows is not a release target (untested there).
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -46,8 +46,9 @@ jobs:
       - name: C interface smoke test
         if: runner.os != 'Windows'
         run: CARGO_FLAGS=--locked tools/c-smoke.sh
+      # Sanitizers are not repeated on ARM (x86 covers them).
       - name: C interface leak loop (AddressSanitizer, LeakSanitizer)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         run: CARGO_FLAGS=--locked tools/c-leak.sh 100
   # musl: the test suite (golden hashes) on x86_64-unknown-linux-musl, and the C library as
   # a shared object on musl's libc through the C smoke test (tools/musl-check.sh).

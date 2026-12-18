@@ -4,7 +4,7 @@
 
 CI proves that the code does what its tests say. A release also has to work on real music and
 from the packages people install. This page says what is tested before a release, on what, and
-what blocks it. It covers this repository on Linux x86_64 (aarch64 suspended), macOS and Windows x64.
+what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: the `arm64` job of the candidate gate, on real ARM hardware), macOS and Windows x64.
 
 ## When each level runs
 
