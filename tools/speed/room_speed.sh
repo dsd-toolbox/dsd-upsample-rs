@@ -1,20 +1,21 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Cost of --room: x real time at DSD256 with and without a 65536-tap filter (issue 201).
+# input is 176.4 kHz PCM, so the filter rates that fit are 176400 and 352800.
 # usage: room_speed.sh BIN WORKDIR [SECONDS]
 set -eu
 bin=$1; work=$2; secs=${3:-20}
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$work"
 python3 "$here/gen_signals.py" "$work/pcm.wav" 176400 2 "$secs"
-for fs in 44100 176400 352800; do
+for fs in 176400 352800; do
 python3 -I - "$work/ir$fs.wav" "$fs" <<'PY'
 import math, struct, sys, wave
 n = 65536
 w = wave.open(sys.argv[1], "wb")
 w.setnchannels(1); w.setsampwidth(2); w.setframerate(int(sys.argv[2]))
 p = 0.9998
-w.writeframes(b"".join(struct.pack("<h", int(32000 * (p ** i) * math.cos(0.01 * i))) for i in range(n)))
+w.writeframes(b"".join(struct.pack("<h", int(500 * (p ** i) * math.cos(0.01 * i))) for i in range(n)))
 w.close()
 PY
 done
@@ -28,4 +29,4 @@ run() {
   rm -f "$work/o.dsf"
 }
 LABEL="none"; run
-for fs in 44100 176400 352800; do LABEL="65536 taps at $fs Hz"; run --room "$work/ir$fs.wav"; done
+for fs in 176400 352800; do LABEL="65536 taps at $fs Hz"; run --room "$work/ir$fs.wav"; done
