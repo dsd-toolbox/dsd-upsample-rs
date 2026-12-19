@@ -51,7 +51,10 @@ read the status themselves.
 
 `lab-gate` and `lab-perf` run the image built from `.forgejo/gate.Containerfile`: rustup with the
 pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgrind, musl, Python with
-NumPy and SciPy. `lab-perf` has one slot: performance jobs never overlap.
+NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`, `musl`, `msrv`, `doc`
+and `fuzz-build` in `ci.yml`, and `miri` in `miri.yml`), so a pull request or a push to the default
+branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
+workflow. `lab-perf` has one slot: performance jobs never overlap.
 
 `lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: one PCM to DSD256 conversion peaks at
 33 to 36 GiB, above the 24 GB cap of `lab-gate`. The `quality` merge job stays on `lab-gate`.

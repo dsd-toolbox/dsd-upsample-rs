@@ -1,8 +1,8 @@
 # Per-change checks on the lab's own runners: what tools/local-ci.sh and .github/workflows/ci.yml do
 # for Linux x86-64, on every push and pull request. The macOS and Windows legs stay on GitHub.
-# Runs on label lab-gate (image .forgejo/gate.Containerfile: rustup with the pinned toolchains,
-# clang with the AddressSanitizer runtime, valgrind, Python with NumPy and SciPy).
-# Miri has its own file, miri.yml.
+# Runs on label lab-container, in the gate image (.forgejo/gate.Containerfile: rustup with the pinned
+# toolchains, clang with the AddressSanitizer runtime, valgrind, Python with NumPy and SciPy).
+# Label lab-gate is for the candidate gate. Miri has its own file, miri.yml.
 name: CI
 on:
   push:
@@ -16,7 +16,7 @@ env:
   FUZZ_NIGHTLY: nightly-2026-11-01
 jobs:
   changes:
-    # Docs-only pull requests skip the heavy lab-gate jobs (test, musl, msrv): they build and test code that such a
+    # Docs-only pull requests skip the heavy jobs (test, musl, msrv): they build and test code that such a
     # change cannot touch. Only a pull request whose every file is a Markdown file under docs/ (not docs/quality/ or docs/options.md,
     # which tests and gate scripts read) counts. Push to main, anything unreadable and every other change run all jobs.
     runs-on: pipeline-small
@@ -60,7 +60,8 @@ jobs:
   test:
     needs: [changes]
     if: needs.changes.outputs.code != 'false'
-    runs-on: lab-gate
+    runs-on: lab-container
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -81,14 +82,15 @@ jobs:
   musl:
     needs: [changes]
     if: needs.changes.outputs.code != 'false'
-    runs-on: lab-gate
+    runs-on: lab-container
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: rustup default "$RUST_STABLE"
       - run: CARGO_FLAGS=--locked tools/musl-check.sh
   doc:
-    runs-on: lab-container   # short: not behind the long jobs of lab-gate; the same image
+    runs-on: lab-container   # same gate image as the other per-change jobs
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 30
     steps:
@@ -116,7 +118,7 @@ jobs:
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
   fuzz-build:
-    runs-on: lab-container   # short: not behind the long jobs of lab-gate; the same image
+    runs-on: lab-container   # same gate image as the other per-change jobs
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 30
     steps:
@@ -129,7 +131,8 @@ jobs:
   msrv:
     needs: [changes]
     if: needs.changes.outputs.code != 'false'
-    runs-on: lab-gate
+    runs-on: lab-container
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
