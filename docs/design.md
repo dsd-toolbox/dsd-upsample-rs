@@ -221,6 +221,18 @@ No setting promises identical bytes in later releases.
   [Resampler design](resampler-design.md),
   [measurements](measurements.md#48-khz-family-input).
 
+## Seam and registry (issue 296)
+The rate-change stages and the modulator sit behind two traits in `registry.rs`: `RateFilter`
+(process a block, keep history) and `BitModulator` (process a block into bits, report overload
+counts, reset). The x2 interpolators and the CRFB modulator are the first implementations; the
+default output is byte-identical (the golden hashes are unchanged). `registry::filters()` and
+`registry::modulators()` give each entry a stable name, a one-line description, the source of its
+design and the document that records its figures; the CLI (`--list-filters`, `--list-modulators`)
+and the C interface (`dsdup_registry_count`, `dsdup_registry_entry`) list from there. A unit test
+refuses an incomplete entry. Still to do: the measurement gate in CI for every entry, selecting a
+modulator by name (`--modulator`), a user-supplied filter stage (room correction fits there), and
+using the shared `dsd-signal` design code once it is published.
+
 ## Not supported yet
 
 Later phases may add DSD512 and DSD1024 output, filter presets, a second noise-shaping band

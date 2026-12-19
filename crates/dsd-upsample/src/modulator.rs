@@ -161,6 +161,21 @@ impl Modulator {
     }
 }
 
+impl crate::registry::BitModulator for Modulator {
+    fn process(&mut self, u: &[f64], bits: &mut Vec<bool>) {
+        self.run(u, &mut |b| bits.push(b));
+    }
+
+    fn counters(&self) -> Counters {
+        self.counters
+    }
+
+    fn reset(&mut self) {
+        self.x = [0.0; 8];
+        self.run = 0;
+    }
+}
+
 /// One CRFB state update for quantiser output `v` (+-1), in the operation order of
 /// tools/gen_tables.py's reference.
 #[inline(always)]
