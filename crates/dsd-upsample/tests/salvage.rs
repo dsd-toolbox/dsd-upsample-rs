@@ -435,13 +435,16 @@ fn tone(frames: usize) -> Vec<[i16; 2]> {
 
 const NFRAMES: usize = 12;
 
-fn flac_case(name: &str, damage: impl Fn(&mut Vec<u8>, &[usize])) -> (PathBuf, Vec<u8>, PathBuf) {
-    let (_guard, d) = scratch(name);
+fn flac_case(
+    name: &str,
+    damage: impl Fn(&mut Vec<u8>, &[usize]),
+) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (guard, d) = scratch(name);
     let (mut bytes, starts) = flac_bytes(&tone(NFRAMES * BS));
     damage(&mut bytes, &starts);
     let inp = d.join("in.flac");
     std::fs::write(&inp, &bytes).unwrap();
-    (d, bytes, inp)
+    (guard, d, inp)
 }
 
 /// The conversion of a clean FLAC holding `samples`.
@@ -460,7 +463,7 @@ fn silenced(from: usize, to: usize) -> Vec<[i16; 2]> {
 
 #[test]
 fn flac_corrupt_frame_becomes_silence_of_the_same_length() {
-    let (d, _, inp) = flac_case("flac-mid", |b, st| b[st[5] + 100] ^= 0x55);
+    let (_guard, d, inp) = flac_case("flac-mid", |b, st| b[st[5] + 100] ^= 0x55);
     assert!(convert_file(&inp, &d.join("refused.dsf"), &opts(false)).is_err());
     let out = d.join("out.dsf");
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
@@ -480,7 +483,7 @@ fn flac_corrupt_frame_becomes_silence_of_the_same_length() {
 
 #[test]
 fn flac_damaged_header_loses_sync_and_resumes_at_the_next_frame() {
-    let (d, _, inp) = flac_case("flac-hdr", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-hdr", |b, st| {
         b[st[7] + 1] = 0x00; // no sync code any more
     });
     let out = d.join("out.dsf");
@@ -501,7 +504,7 @@ fn flac_damaged_header_loses_sync_and_resumes_at_the_next_frame() {
 
 #[test]
 fn flac_adjacent_damaged_frames_are_one_gap() {
-    let (d, _, inp) = flac_case("flac-adj", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-adj", |b, st| {
         b[st[3] + 50] ^= 0xFF;
         b[st[4] + 3000] ^= 0x01;
     });
@@ -523,7 +526,7 @@ fn flac_adjacent_damaged_frames_are_one_gap() {
 
 #[test]
 fn flac_truncated_in_the_last_frame_and_damaged_before() {
-    let (d, _, inp) = flac_case("flac-cut", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-cut", |b, st| {
         b[st[2] + 10] ^= 0x80;
         b.truncate(st[NFRAMES - 1] + 1000);
     });
@@ -551,7 +554,7 @@ fn flac_truncated_in_the_last_frame_and_damaged_before() {
 
 #[test]
 fn flac_whole_file_converts_as_without_salvage() {
-    let (d, _, inp) = flac_case("flac-whole", |_, _| {});
+    let (_guard, d, inp) = flac_case("flac-whole", |_, _| {});
     let (a, b) = (d.join("a.dsf"), d.join("b.dsf"));
     let ra = convert_file(&inp, &a, &opts(true)).unwrap();
     convert_file(&inp, &b, &opts(false)).unwrap();
@@ -561,7 +564,7 @@ fn flac_whole_file_converts_as_without_salvage() {
 
 #[test]
 fn flac_garbage_after_the_header_is_bounded() {
-    let (d, _, inp) = flac_case("flac-junk", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-junk", |b, st| {
         for (i, x) in b[st[1] + 10..].iter_mut().enumerate() {
             *x = (i * 7 + 3) as u8;
         }
@@ -658,7 +661,7 @@ fn flac_many_tiny_frames_with_a_huge_block_size_cost_bounded_reads() {
 /// A FLAC cut at `cut(frame starts)` bytes keeps its first `kept` frames: the rest is one
 /// truncation gap, and the output is the conversion of a clean file of those frames.
 fn flac_cut_keeps(name: &str, cut: impl Fn(&[usize]) -> usize, kept: usize) {
-    let (d, _, inp) = flac_case(name, |b, st| b.truncate(cut(st)));
+    let (_guard, d, inp) = flac_case(name, |b, st| b.truncate(cut(st)));
     let out = d.join("out.dsf");
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert!(rep.damaged());
@@ -696,7 +699,7 @@ fn flac_truncated_inside_a_frame_header_keeps_the_frames_before_it() {
 #[test]
 fn flac_truncated_before_the_end_of_its_first_frame_is_an_error() {
     for (name, cut) in [("flac-cut-first", 42 + 9000), ("flac-cut-streaminfo", 30)] {
-        let (d, _, inp) = flac_case(name, |b, _| b.truncate(cut));
+        let (_guard, d, inp) = flac_case(name, |b, _| b.truncate(cut));
         let out = d.join("out.dsf");
         assert!(convert_file(&inp, &out, &opts(true)).is_err(), "{name}");
         assert!(!out.exists(), "{name}");
