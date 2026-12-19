@@ -5,6 +5,8 @@
 How dsd-upsample turns DSD or PCM into DSD, and why a release's output is designed to be
 byte-identical on every platform (checked on Linux x86_64, macOS arm64 and Windows x64).
 
+Plugins for other hosts (foobar2000, GStreamer, FFmpeg) are not part of this project; they live in the separate dsd-toolbox plugins project.
+
 ## Processing chain
 
 ```mermaid
