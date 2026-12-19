@@ -188,6 +188,13 @@ int main(int argc, char **argv) {
         CHECK(rs == NULL);
         CHECK(strstr(dsdup_last_error(), "reserved") != NULL);
         r.band = DSDUP_BAND_AUDIO;
+        /* modulator: a registry index; one past the last is refused */
+        r.modulator = (uint32_t)dsdup_registry_count(1);
+        CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) ==
+              DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(rs == NULL);
+        CHECK(strstr(dsdup_last_error(), "modulator") != NULL);
+        r.modulator = DSDUP_MODULATOR_CRFB;
         CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) == DSDUP_OK);
         CHECK(rs != NULL);
         dsdup_stream_free(rs);

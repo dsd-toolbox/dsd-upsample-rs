@@ -18,7 +18,7 @@ use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
     convert_file_to, is_cancelled, Band, Error, FileOutput, FilterPreset, Gap, GapReason,
-    InputFormat, Options, Output, Room, Stream,
+    InputFormat, ModulatorKind, Options, Output, Room, Stream,
 };
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -60,6 +60,11 @@ pub const DSDUP_FILTER_MINIMUM: u32 = 1;
 pub const DSDUP_FILTER_APODIZING: u32 = 2;
 pub const DSDUP_FILTER_LONG: u32 = 3;
 
+/// `DSDUP_MODULATOR_*`: the entries of the modulator registry (`dsdup_registry_entry`, kind 1),
+/// in the same order.
+pub const DSDUP_MODULATOR_CRFB: u32 = 0;
+pub const DSDUP_MODULATOR_SECOND_ORDER: u32 = 1;
+
 pub const DSDUP_MAX_CHANNELS: usize = 6;
 
 /// Size of `dsdup_settings` in ABI 1.0 (up to and including `band`): the smallest struct a
@@ -84,8 +89,9 @@ pub struct DsdupSettings {
     pub band: u32,
     /// `DSDUP_FILTER_*`: the audio-band filter; 0 (linear phase) is the default.
     pub filter: u32,
-    /// Must be 0 (fills the struct's tail, so there is no implicit padding).
-    pub reserved: u32,
+    /// `DSDUP_MODULATOR_*`: the modulator, an index into the modulator registry; 0 (the CRFB
+    /// modulator) is the default. Fills the struct's tail, so there is no implicit padding.
+    pub modulator: u32,
 }
 
 /// `dsdup_counters`.
@@ -148,7 +154,7 @@ const _: () = {
     assert!(offset_of!(DsdupSettings, no_overwrite) == 40);
     assert!(offset_of!(DsdupSettings, band) == 44);
     assert!(offset_of!(DsdupSettings, filter) == 48);
-    assert!(offset_of!(DsdupSettings, reserved) == 52);
+    assert!(offset_of!(DsdupSettings, modulator) == 52);
     assert!(size_of::<DsdupCounters>() == 24);
     assert!(size_of::<DsdupReport>() == 224);
     assert!(size_of::<DsdupReport>() == 4 + 4 + 8 + 8 + 4 + 4 + DSDUP_MAX_CHANNELS * (24 + 8));
@@ -248,7 +254,7 @@ fn defaults(output: u32) -> Result<DsdupSettings, Fail> {
         no_overwrite: 0,
         band: DSDUP_BAND_AUDIO,
         filter: DSDUP_FILTER_LINEAR,
-        reserved: 0,
+        modulator: DSDUP_MODULATOR_CRFB,
     })
 }
 
@@ -327,9 +333,15 @@ fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
         DSDUP_FILTER_LONG => FilterPreset::Long,
         v => return Err(invalid(format!("filter {v}: not a DSDUP_FILTER_* value"))),
     };
-    if s.reserved != 0 {
-        return Err(invalid("settings.reserved must be 0"));
-    }
+    o.modulator = match s.modulator {
+        DSDUP_MODULATOR_CRFB => ModulatorKind::Crfb,
+        DSDUP_MODULATOR_SECOND_ORDER => ModulatorKind::SecondOrder,
+        v => {
+            return Err(invalid(format!(
+                "modulator {v}: not a DSDUP_MODULATOR_* value"
+            )))
+        }
+    };
     o.gain_db = s.gain_db;
     o.input_limit = (s.input_limit != 0.0).then_some(s.input_limit);
     o.dither = s.dither != 0;
@@ -1521,7 +1533,7 @@ mod tests {
         let read = unsafe { super::settings(small.as_ptr().cast()) }
             .map_err(|f| f.0)
             .unwrap();
-        assert_eq!((read.filter, read.reserved), (0, 0));
+        assert_eq!((read.filter, read.modulator), (0, 0));
         assert_eq!(read.output, DSDUP_OUT_DSD128);
         // every byte of the struct is written: garbage and zeros before give the same bytes
         let (mut a, mut z) = ([0xcdu8; OURS], [0u8; OURS]);
@@ -1534,8 +1546,7 @@ mod tests {
         assert_eq!(&a[44..56], &[0; 12]);
     }
 
-    /// `filter`: the four names map to the library's presets; other values and a nonzero
-    /// `reserved` are refused.
+    /// `filter`: the four names map to the library's presets; other values are refused.
     #[test]
     fn filter_values() {
         let mut s = settings(DSDUP_OUT_DSD128);
@@ -1551,8 +1562,22 @@ mod tests {
         }
         s.filter = 4;
         assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
-        s.filter = 0;
-        s.reserved = 1;
+    }
+
+    /// `modulator`: the registry entries map to the library's kinds, in registry order;
+    /// other values are refused.
+    #[test]
+    fn modulator_values() {
+        let mut s = settings(DSDUP_OUT_DSD128);
+        assert_eq!(s.modulator, DSDUP_MODULATOR_CRFB);
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::Crfb));
+        s.modulator = DSDUP_MODULATOR_SECOND_ORDER;
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::SecondOrder));
+        for (i, k) in ModulatorKind::ALL.iter().enumerate() {
+            s.modulator = i as u32;
+            assert!(options_of(&s).is_ok_and(|o| o.modulator == *k));
+        }
+        s.modulator = ModulatorKind::ALL.len() as u32;
         assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
     }
 

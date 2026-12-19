@@ -83,6 +83,10 @@ extern "C" {
 #define DSDUP_FILTER_APODIZING 2 /* gentle edge: removes the source filter's ringing */
 #define DSDUP_FILTER_LONG 3      /* very long sinc: steep edge, about 8x the taps */
 
+/* Modulator (dsdup_settings.modulator): the index in the modulator registry. */
+#define DSDUP_MODULATOR_CRFB 0         /* cascade of resonators, order from settings.order */
+#define DSDUP_MODULATOR_SECOND_ORDER 1 /* second order; settings.order does not apply */
+
 /* Stream input kinds. */
 #define DSDUP_IN_DSD 0
 #define DSDUP_IN_PCM 1
@@ -109,7 +113,9 @@ typedef struct dsdup_settings {
                               DSDUP_ERR_INVALID_ARGUMENT */
     uint32_t filter;       /* DSDUP_FILTER_* (default DSDUP_FILTER_LINEAR). Added after ABI 1.0:
                               a struct of the older, 48-byte layout reads as linear phase. */
-    uint32_t reserved;     /* must be 0 */
+    uint32_t modulator;    /* DSDUP_MODULATOR_* (default DSDUP_MODULATOR_CRFB): the index of
+                              the modulator in dsdup_registry_entry(1, ...). This field was
+                              `reserved` (must be 0) before, so 0 is unchanged. */
 } dsdup_settings;
 
 /* Overload counters of one channel. Fixed: this struct never grows. */
