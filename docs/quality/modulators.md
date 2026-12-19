@@ -25,6 +25,10 @@ not registered.
   at +3.1 dB SACD at DSD64, DSD128 and DSD256 ([modulator design](../modulator-design.md)).
   This is far more noise in the 20 Hz to 20 kHz band than the `crfb` modulator has; the order
   option does not apply.
-- **dsd-measure figures through the converter (SINAD, noise, hot and ultrasonic input):** not yet
-  recorded here. They come from the CI measurement gate for registry entries, which is open work
-  of issue 296.
+- **Registration gate figures (test `tests/registry_gate.rs`, run on a lab runner).** Stable on
+  full-scale squares, steps, a 20 kHz sine and full-scale sines at 100 kHz and 150 kHz: no
+  clipped state, no reset. In-band SINAD of a 1 kHz, -6 dBFS sine over 20 Hz to 20 kHz at DSD64
+  (Hann window, 2^19 bits): `crfb` 55.8 dB, `second-order` 54.9 dB. The gate holds every entry
+  to a floor of 45 dB and fails the `test` check below it. The gate's SINAD is a coarse
+  registration check with a short window; the full dsd-measure figures for `crfb` stay in
+  [measurements-dsd.md](../measurements-dsd.md).
