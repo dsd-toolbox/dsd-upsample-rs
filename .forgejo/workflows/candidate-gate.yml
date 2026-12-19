@@ -570,7 +570,7 @@ jobs:
           name: tsan
           path: gate-out
           if-no-files-found: warn
-  # ARM check, ADVISORY (owner decision 19 Dec 2026: "arm testing is slow, it does not hold up a release. But it gets done."): the verdict does not wait
+  # ARM check, ADVISORY (owner decision 19 Dec 2026: ARM testing is slow, so it does not hold up a release, but it still gets done): the verdict does not wait
   # for it; job arm-report posts the status `candidate-gate / arm` for the same commit, opens an issue when red, and nightly-gate's arm-watch raises a
   # lab anomaly after 48 h without a result. Origin (owner, 18 Dec 2026, devsys#1820): native aarch64 on judy (labels lab-arm64*, 6 cores, 7 GiB, 150-minute limit),
   # ONE job, so its steps run in sequence: build, full tests with the golden hashes, a short soak, timings of a real conversion.
