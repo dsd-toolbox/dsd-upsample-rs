@@ -13,10 +13,16 @@
 #      the smoke run is reported as not run: a glibc host has no musl libgcc_s.
 # Usage: tools/musl-check.sh (from the repository root). Needs the rustup target
 # x86_64-unknown-linux-musl, musl-gcc and readelf. Extra cargo flags come from CARGO_FLAGS.
+# MUSL_SKIP_TESTS=1 skips the release suite and still builds the shared library and checks
+# its dependencies. The pre-merge job sets it; the full run does not.
 set -eu
 t=x86_64-unknown-linux-musl
-echo "== tests on $t"
-cargo test --release ${CARGO_FLAGS:-} --workspace --target "$t"
+if [ "${MUSL_SKIP_TESTS:-}" = 1 ]; then
+  echo "== tests on $t skipped (MUSL_SKIP_TESTS=1)"
+else
+  echo "== tests on $t"
+  cargo test --release ${CARGO_FLAGS:-} --workspace --target "$t"
+fi
 
 echo "== C library on $t (dynamic musl libc)"
 # A separate target dir: other RUSTFLAGS must not invalidate the main build.
@@ -60,7 +66,11 @@ n=$(readelf -W --dyn-syms "$so" | grep -c ' dsdup_' || true)
 echo "musl-check: $so: $n dsdup_ symbols, needs $needed"
 if [ -z "${MUSL_LIBGCC_DIR:-}" ]; then
   echo "musl-check: C smoke test NOT RUN (set MUSL_LIBGCC_DIR to a musl libgcc_s.so.1 folder)"
-  echo "musl-check: passed (tests on $t, library build and dependencies)"
+  if [ "${MUSL_SKIP_TESTS:-}" = 1 ]; then
+    echo "musl-check: passed (library build and dependencies; tests skipped)"
+  else
+    echo "musl-check: passed (tests on $t, library build and dependencies)"
+  fi
   exit 0
 fi
 work=$(mktemp -d)
@@ -68,10 +78,18 @@ trap 'rm -rf "$work" "$stubdir"' EXIT
 mkdir "$work/lib"
 cp "$so" "$work/lib/libdsd_upsample.so.1"
 ln -s libdsd_upsample.so.1 "$work/lib/libdsd_upsample.so"
-# The static CLI from step 1 writes the input.
+# The static CLI writes the input. The release suite builds it; a skipped suite has to build it here.
+if [ "${MUSL_SKIP_TESTS:-}" = 1 ]; then
+  echo "== CLI on $t (smoke-test input)"
+  cargo build --release ${CARGO_FLAGS:-} -p dsd-upsample-cli --target "$t"
+fi
 "target/$t/release/dsd-upsample" gen "$work/in.dsf" --rate 64 --seconds 2 --level -6
 musl-gcc -std=c11 -Wall -Wextra -Werror -g \
   -I crates/dsd-upsample-capi/include crates/dsd-upsample-capi/tests/c/smoke.c \
   -L "$work/lib" -ldsd_upsample -Wl,-rpath,"$work/lib" -o "$work/smoke"
 LD_LIBRARY_PATH="$work/lib:$MUSL_LIBGCC_DIR" "$work/smoke" "$work/in.dsf" "$work"
-echo "musl-check: passed (tests on $t, library, C smoke test)"
+if [ "${MUSL_SKIP_TESTS:-}" = 1 ]; then
+  echo "musl-check: passed (library, C smoke test; tests skipped)"
+else
+  echo "musl-check: passed (tests on $t, library, C smoke test)"
+fi

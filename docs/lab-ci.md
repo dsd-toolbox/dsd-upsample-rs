@@ -2,14 +2,14 @@
 
 # CI on the lab's own runners
 
-The lab's Forgejo server runs the checks of [the release test plan](release-test-plan.md) that
-need no person. The GitHub workflows stay as they are: `.forgejo/workflows/` takes precedence on
-Forgejo, `.github/workflows/` is what GitHub runs (macOS, Windows, release).
+The lab's Forgejo server runs the short checks on every push and pull request. The full
+portable checks run on GitHub after merge to the default branch, and again nightly. Which
+check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs here.
+`.github/workflows/` is what GitHub runs.
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every push and pull request | The Linux x86-64 change checks of `tools/local-ci.sh` and of GitHub's `ci.yml`: format, lints, tests, heap-flat, C smoke test, C leak loop (100), musl, docs, fuzz build, MSRV |
-| `miri.yml` | pull requests that change `crates/dsd-upsample-capi`, `Cargo.lock` or the file itself; nightly on `main`; by hand | Miri over the C interface's unit tests (all the unsafe code; the core crate forbids it) |
+| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, and a 100-iteration AddressSanitizer loop. See [CI](ci.md). |
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the job `arm64`), then `candidate-gate / verdict` |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
@@ -27,7 +27,8 @@ against the candidate), `perf` (the candidate against the previous release on a 
 
 A `changes` job in the pull request workflow lists the files of the pull request. When every file is a
 Markdown file under `docs/` (not `docs/quality/` or `docs/options.md`, which tests and gate scripts read),
-`test`, `musl` and `msrv` are skipped. Any other change, a push to main, or a listing that fails runs all jobs.
+the Rust jobs are skipped. The `doc` job still runs its Python checks and the release-notes check.
+Any other change, a push to main, or a listing that fails runs all jobs.
 
 ## Not run by the workflow
 
@@ -51,8 +52,8 @@ read the status themselves.
 
 `lab-gate` and `lab-perf` run the image built from `.forgejo/gate.Containerfile`: rustup with the
 pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgrind, musl, Python with
-NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`, `musl`, `msrv`, `doc`
-and `fuzz-build` in `ci.yml`, and `miri` in `miri.yml`), so a pull request or a push to the default
+NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`, `build`, `doc`,
+`miri-short`, `fuzz-smoke`, `msrv`, `musl` and `asan` in `ci.yml`), so a pull request or a push to the default
 branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
 workflow. `lab-perf` has one slot: performance jobs never overlap.
 
