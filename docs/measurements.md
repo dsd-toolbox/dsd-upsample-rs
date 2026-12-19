@@ -521,33 +521,42 @@ to DSD128) ([resampler design](resampler-design.md#speed)).
 
 ## Baseline at DSD512 and DSD1024
 
+**How to read these tables.** Every table here is stereo (2 channels) unless it says otherwise.
+In the `Threads` column, `all` is the default: each channel runs on two threads (front end and
+modulator), so a stereo file uses 4 threads. `single` is `--single-thread`: one thread for the
+whole file, so both channels share it (2 ch / 1 thread). The "x real time" figures count the
+whole file (both channels) and include reading, decoding, packing and writing; "x real time"
+is not a per-channel figure. The per-stage table further down is different: one channel on one
+thread, without file I/O.
+
 Stereo, 30 s of audio, best of 3, release build, on the `lab-perf` lane (Ryzen 9 5950X; the job
 sees 8 threads). Input is DSD64 from a DSF file or 176.4 kHz PCM; output is DSF. Measured with
 `tools/speed/baseline.sh` on 13 Dec 2026, before any optimisation of issue 185. Peak memory is the
 resident set of the whole process.
 
-| Input | Output | Threads | Wall s (best) | x real time | Peak RSS MB | CPU s |
+| Input | Output | Channels / threads | Wall s (best) | x real time (whole file) | Peak RSS MB | CPU s |
 |---|---|---|--:|--:|--:|--:|
-| dsf | DSD512 | all | 5.65 | 5.31 | 74 | 15.7 |
-| dsf | DSD512 | single | 14.23 | 2.11 | 10 | 14.1 |
-| dsf | DSD1024 | all | 11.04 | 2.72 | 142 | 30.0 |
-| dsf | DSD1024 | single | 27.46 | 1.09 | 13 | 27.2 |
-| pcm | DSD512 | all | 5.85 | 5.13 | 95 | 16.4 |
-| pcm | DSD512 | single | 13.99 | 2.14 | 12 | 13.9 |
-| pcm | DSD1024 | all | 11.28 | 2.66 | 178 | 31.4 |
-| pcm | DSD1024 | single | 27.46 | 1.09 | 16 | 27.2 |
+| dsf | DSD512 | 2 ch / 4 threads (all) | 5.65 | 5.31 | 74 | 15.7 |
+| dsf | DSD512 | 2 ch / 1 thread (single) | 14.23 | 2.11 | 10 | 14.1 |
+| dsf | DSD1024 | 2 ch / 4 threads (all) | 11.04 | 2.72 | 142 | 30.0 |
+| dsf | DSD1024 | 2 ch / 1 thread (single) | 27.46 | 1.09 | 13 | 27.2 |
+| pcm | DSD512 | 2 ch / 4 threads (all) | 5.85 | 5.13 | 95 | 16.4 |
+| pcm | DSD512 | 2 ch / 1 thread (single) | 13.99 | 2.14 | 12 | 13.9 |
+| pcm | DSD1024 | 2 ch / 4 threads (all) | 11.28 | 2.66 | 178 | 31.4 |
+| pcm | DSD1024 | 2 ch / 1 thread (single) | 27.46 | 1.09 | 16 | 27.2 |
 
-Reading: with the default two channel threads the time is set by the serial modulator, as
-predicted (about 2.1 times real time per channel at DSD512 and 1.1 at DSD1024). The proposed
-targets are 10 times real time at DSD512 and 5 at DSD1024 on the CPU alone, so the gap is about
-1.9 times at both. The input format makes no difference to speed.
+Reading: with the default two threads per channel the time is set by the serial modulator, as
+predicted. The `single` rows (2 channels sharing 1 thread) run at about 2.1 times real time at
+DSD512 and 1.1 at DSD1024; those figures are for the stereo file, not for one channel on its
+own thread. The proposed targets are 10 times real time at DSD512 and 5 at DSD1024 on the CPU
+alone, so the gap is about 1.9 times at both. The input format makes no difference to speed.
 
 ### Per stage (lab-perf lane, Ryzen 9 5950X, one channel, one thread, 10 s of audio)
 
 Measured by the ignored test `per_stage_times` (`cargo test --release -p dsd-upsample per_stage_times
 -- --ignored --nocapture`), one run. ns is per output sample of the stage.
 
-| Stage | DSD512 ms | DSD512 ns | DSD512 share | DSD1024 ms | DSD1024 ns | DSD1024 share |
+| Stage (1 ch / 1 thread, no I/O) | DSD512 ms | DSD512 ns | DSD512 share | DSD1024 ms | DSD1024 ns | DSD1024 share |
 |---|--:|--:|--:|--:|--:|--:|
 | decimator | 124.2 | 35.21 | 3.8 % | 122.5 | 34.71 | 1.9 % |
 | interpolator 1 | 18.3 | 2.60 | 0.6 % | 20.2 | 2.87 | 0.3 % |
@@ -558,15 +567,15 @@ Measured by the ignored test `per_stage_times` (`cargo test --release -p dsd-ups
 | interpolator 6 | 426.4 | 1.89 | 13.1 % | 430.1 | 1.90 | 6.8 % |
 | interpolator 7 | | | | 871.5 | 1.93 | 13.7 % |
 | modulator | 2251.8 | 9.97 | 69.4 % | 4469.9 | 9.90 | 70.5 % |
-| total | 3243.7 | | 3.08 x real time | 6339.9 | | 1.58 x real time |
+| total | 3243.7 | | 3.08 x real time (1 ch / 1 thread) | 6339.9 | | 1.58 x real time (1 ch / 1 thread) |
 
 Reading: the modulator is about 70 % of the time at both rates (about 10 ns per output bit,
 serial). The interpolators together are about 26 % (DSD512) and 27 % (DSD1024), about 2 ns per
 output sample each. Even an infinitely fast modulator would leave the rest at about 1.0 s per
 10 s of DSD512 audio per channel; the stage table says the modulator comes first, then the
-interpolators (SIMD); the decimator is small. This single-thread, one-channel figure differs
-from the table above (2.1 times at DSD512) because that one includes input decoding, output
-packing and file I/O.
+interpolators (SIMD); the decimator is small. This one-channel, one-thread figure is not
+comparable with the table above (2 channels on 1 thread, 2.1 times at DSD512): that one has two
+channels on its thread and includes input decoding, output packing and file I/O.
 
 ### Compiler flags alone (lab-perf lane, same test, one run each)
 
