@@ -51,9 +51,21 @@ pub(crate) struct Args {
 pub(crate) const OS_OPTIONS: [&str; 4] = ["out-dir", "suffix", "preset", "room"];
 
 /// Options of a conversion that take a value (`--tag` among them).
-pub(crate) const CONVERT_VALUES: [&str; 13] = [
-    "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
-    "filter", "preset", "room",
+pub(crate) const CONVERT_VALUES: [&str; 14] = [
+    "rate",
+    "order",
+    "gain",
+    "cutoff",
+    "limit",
+    "format",
+    "tag",
+    "out-dir",
+    "jobs",
+    "suffix",
+    "filter",
+    "preset",
+    "room",
+    "modulator",
 ];
 /// Options of a conversion without a value.
 pub(crate) const CONVERT_FLAGS: [&str; 6] = [
@@ -335,6 +347,11 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
             .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?,
         None => preset.and_then(|p| p.filter).unwrap_or_default(),
     };
+    if let Some(m) = a.get("modulator") {
+        o.modulator = m
+            .parse()
+            .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?;
+    }
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
     o.salvage = a.flag("--salvage");

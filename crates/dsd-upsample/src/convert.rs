@@ -20,9 +20,9 @@
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::io::{open_input, DsdWrite, Input};
-use crate::modulator::{Counters, Modulator};
+use crate::modulator::{Counters, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
-use crate::registry::{BitModulator, RateFilter};
+use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
 use crate::room::{Convolver, Room};
 use crate::tables;
@@ -89,6 +89,10 @@ pub struct Options {
     /// leaves the output byte-identical to releases before filter presets. A preset other
     /// than linear needs DSD output and cannot be combined with `cutoff`.
     pub filter: FilterPreset,
+    /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
+    /// output byte-identical to releases before this field. DSD output only. The
+    /// second-order modulator ignores [`Options::order`].
+    pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
     /// Modulator input limit, as a fraction of 100 % modulation; `None` = the default.
@@ -124,6 +128,7 @@ impl Options {
             gain_db,
             cutoff: None,
             filter: FilterPreset::Linear,
+            modulator: ModulatorKind::Crfb,
             dither: false,
             input_limit: None,
             threads: true,
@@ -889,6 +894,12 @@ fn check_common(opts: &Options) -> Result<f64> {
 
 /// A filter preset other than linear phase needs DSD output and the crate's own decimator.
 fn check_filter(opts: &Options) -> Result<()> {
+    if opts.modulator != ModulatorKind::Crfb && matches!(opts.output, Output::Pcm(_)) {
+        return Err(Error::InvalidArgument(format!(
+            "modulator {}: modulators apply to DSD output",
+            opts.modulator
+        )));
+    }
     if opts.filter == FilterPreset::Linear {
         return Ok(());
     }
@@ -919,7 +930,7 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         )));
     }
     let accepted = accepted_orders(opts.band, mult);
-    if !accepted.contains(&opts.order) {
+    if opts.modulator == ModulatorKind::Crfb && !accepted.contains(&opts.order) {
         let list: Vec<String> = accepted.iter().map(|o| o.to_string()).collect();
         return Err(Error::InvalidArgument(format!(
             "modulator order {}: DSD{mult} output accepts {}",
@@ -934,7 +945,13 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         ));
     }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
-    let table = tables::modulator(mult, opts.order, false)
+    // The order does not apply to the second-order modulator: the table is the default's.
+    let order = if opts.modulator == ModulatorKind::Crfb {
+        opts.order
+    } else {
+        default_order(opts.output)
+    };
+    let table = tables::modulator(mult, order, false)
         .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?;
     Ok((gain, mult, table, limit))
 }
@@ -1315,7 +1332,10 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
             b: Vec::new(),
         });
         mods.push(ModStage {
-            modulator: Box::new(Modulator::new(table, limit).for_rate(mult)),
+            modulator: match opts.modulator {
+                ModulatorKind::Crfb => Box::new(Modulator::new(table, limit).for_rate(mult)),
+                ModulatorKind::SecondOrder => Box::new(SecondOrder::new(limit).for_rate(mult)),
+            },
             bits: Vec::new(),
             packer: Packer {
                 skip: delay,
@@ -1899,6 +1919,21 @@ mod gate {
         assert!(
             e.contains("order 8") && e.contains("DSD128 output accepts 5, 6, 7"),
             "{e}"
+        );
+    }
+
+    #[test]
+    fn second_order_ignores_the_order_and_needs_dsd_output() {
+        let mut o = Options::new(Output::Dsd { mult: 128 });
+        o.modulator = ModulatorKind::SecondOrder;
+        o.order = 8;
+        assert!(o.validate().is_ok());
+        let mut p = Options::new(Output::Pcm(PcmRate::Hz352800));
+        p.modulator = ModulatorKind::SecondOrder;
+        assert!(p.validate().is_err());
+        assert_eq!(
+            Options::new(Output::Dsd { mult: 64 }).modulator,
+            ModulatorKind::Crfb
         );
     }
 }

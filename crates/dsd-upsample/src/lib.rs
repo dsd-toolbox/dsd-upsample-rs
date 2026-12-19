@@ -38,6 +38,7 @@ pub use dsd2pcm;
 pub use error::{Error, Result};
 pub use io::{open_input, DsdRead, DsdWrite, Input, PcmRead};
 pub use preset::FilterPreset;
+pub use registry::ModulatorKind;
 pub use room::Room;
 pub use salvage::{Gap, GapReason};
 pub use stream::Stream;
