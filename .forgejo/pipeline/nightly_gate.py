@@ -9,6 +9,7 @@ Not a gate itself: it posts no status on a pull request head. One open issue per
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -81,7 +82,7 @@ def before_id(d):
     return max([r["id"] for r in d["workflow_runs"] if isinstance(r, dict) and isinstance(r.get("id"), int)] or [0])
 
 
-VERDICT_JOB = "verdict"   # ARM is advisory (owner decision 19 Dec 2026): the nightly judges the gate's verdict job, not the run, which also holds the slow arm64 job
+VERDICT_JOB = "verdict"   # the nightly judges the gate's verdict job, not the whole run; ARM is advisory only where that product's candidate-gate.yml leaves the arm jobs out of the verdict (owner decision 19 Dec 2026)
 
 
 def verdict_outcome(jobs):
@@ -94,16 +95,19 @@ def verdict_outcome(jobs):
     return None
 
 
-def gate_result(run, jobs):
-    """Result of a nightly gate run: the verdict job when it can be read; the run's own outcome only when the job list is unreadable or has no verdict job
-    and the run is finished. An arm64 job that fails or never starts does not change it. Pure."""
+def gate_result(run, jobs, final=True):
+    """Result of a nightly gate run: the verdict job when it can be read. With no readable job list (None) there is no result while the gate is followed (final=False: retry); at the end (final=True,
+    the default) the run's own outcome stands in, as the products' selftest expects (devsys issue 2098). An empty list is an answer (the run's own outcome). The run outcome
+    outcome includes an advisory arm64 leg. Without a verdict job in a readable list the run's outcome counts only when no job is an ARM leg. Pure."""
     v = verdict_outcome(jobs)
     if v:
         return v
     if isinstance(jobs, dict):
         jobs = jobs.get("jobs") or jobs.get("workflow_jobs") or []
-    has_verdict = any(isinstance(j, dict) and str(j.get("name", "")).strip().split("/")[-1].strip() == VERDICT_JOB for j in jobs or [])
-    return None if has_verdict else outcome(run)
+    names = [str(j.get("name", "")).strip() for j in jobs or [] if isinstance(j, dict)]
+    if (jobs is None and not final) or any(n.split("/")[-1].strip() == VERDICT_JOB for n in names) or any(re.search(r"(?<![a-z])arm(?![a-z])", n.lower()) for n in names):
+        return None
+    return outcome(run)
 
 
 def decide(res, started):
@@ -203,10 +207,10 @@ def failed_jobs(jobs):
             and (j.get("conclusion") or j.get("status")) in ("failure", "cancelled", "timed_out")]
 
 
-def open_issues(api, repo, token):
+def open_issues(api, repo, token, state="open"):
     out, page = [], 1
     while True:
-        part = call(api, token, "GET", f"/repos/{repo}/issues?state=open&type=issues&limit=50&page={page}") or []
+        part = call(api, token, "GET", f"/repos/{repo}/issues?state={state}&type=issues&limit=50&page={page}") or []
         out += part
         if len(part) < 50 or page >= 40:
             return out
@@ -326,7 +330,57 @@ def file_issue(api, repo, token, branch, run, kind):
     print("issue filed", made["number"])
 
 
+KNOWN_AGE = 36 * 3600   # a verdict on this very commit counts for 36 h: the next night skips, the one after runs again (a lab fault or fix on an unchanged tip is seen within two nights)
+
+
+def known_verdict(runs, sha, now, max_age=KNOWN_AGE, workflow=WORKFLOW):
+    """The newest finished run of the candidate gate on commit `sha` (any trigger: nightly, release candidate tag, by hand), not older than `max_age`.
+    -> 'pass', 'fail' or None (no such run, still going, cancelled or skipped). Pure. Same commit, same checks: a second run of it only repeats the answer."""
+    best = None
+    for r in runs or []:
+        if not isinstance(r, dict) or not isinstance(r.get("id"), int) or (r.get("commit_sha") or r.get("head_sha")) != sha:
+            continue
+        if not (str(r.get("workflow_id", "")).split("@")[0].endswith(workflow) or str(r.get("path", "")).split("@")[0].endswith(workflow)):
+            continue
+        if best is None or r["id"] > best["id"]:
+            best = r
+    if best is None:
+        return None
+    t = _epoch(best.get("created") or best.get("started") or best.get("created_at"))
+    if t is None or now - t > max_age:  # an unreadable time is not known: the age bound is what makes a stale answer run again
+        return None
+    if (best.get("conclusion") or best.get("status")) in ("cancelled", "canceled", "skipped"):
+        return None  # the gate never answered for this commit
+    return outcome(best)
+
+
+def skip_dispatch(verdict, red_issue_open):
+    """Nothing new to learn from another run: the commit already has a green gate, or it has a red one whose issue is still open. Pure."""
+    return verdict == "pass" or (verdict == "fail" and red_issue_open)
+
+
+def already_known(api, repo, branch, token, now=time.time):
+    """True when the tip of `branch` already has a finished candidate-gate run that makes tonight's run a repeat (see skip_dispatch). Any read error: False, run the gate."""
+    try:
+        sha = ((soft(api, token, "GET", f"/repos/{repo}/branches/{branch}") or {}).get("commit") or {}).get("id")
+        if not sha:
+            return False
+        d = soft(api, token, "GET", f"/repos/{repo}/actions/runs?head_sha={sha}&limit=50")
+        if not isinstance(d, dict):
+            return False
+        verdict = known_verdict(d.get("workflow_runs"), sha, now())
+        red_open = verdict == "fail" and any(i.get("title", "").strip() == TITLE for i in open_issues(api, repo, token))
+        if skip_dispatch(verdict, red_open):
+            print(f"nightly gate skipped: {branch} is still at {sha[:12]}, which already has a {'green' if verdict == 'pass' else 'red (issue open)'} candidate gate")
+            return True
+    except Exception as e:  # noqa: BLE001
+        print("known-commit check failed, running the gate:", type(e).__name__, e)
+    return False
+
+
 def run_gate(api, repo, branch, token, wait=int(os.environ.get("GATE_WAIT", "28800")), poll=60):
+    if already_known(api, repo, branch, token):
+        return 0
     started, run = False, None
     try:
         before = before_id(soft(api, token, "GET", f"/repos/{repo}/actions/runs?event=workflow_dispatch&limit=50&page=1"))
@@ -347,7 +401,7 @@ def run_gate(api, repo, branch, token, wait=int(os.environ.get("GATE_WAIT", "288
             run = pick_run(runs, before, branch=branch)
         if run is not None:
             run = next((r for r in runs if r.get("id") == run["id"]), run)
-            res = gate_result(run, soft(api, token, "GET", f"/repos/{repo}/actions/runs/{run['id']}/jobs"))
+            res = gate_result(run, soft(api, token, "GET", f"/repos/{repo}/actions/runs/{run['id']}/jobs"), final=False)
             if res:
                 break
     res = gate_result(run, soft(api, token, "GET", f"/repos/{repo}/actions/runs/{run['id']}/jobs")) if run else None
@@ -363,7 +417,9 @@ def run_gate(api, repo, branch, token, wait=int(os.environ.get("GATE_WAIT", "288
 
 ARM_ADVISORY_SINCE = "2026-12-19T00:00:00+00:00"   # merge date of the change that made ARM advisory: older candidates were gated without `candidate-gate / arm`
 ARM_STATUS = "candidate-gate / arm"
+ARM_ADVISORY_PRODUCTS = ("dsd-upsample-rs",)   # devsys issue 2076: only these candidate-gate.yml files post `candidate-gate / arm`; the arm-watch job is installed for them alone (dsd2pcm-work!246 review)
 ARM_RESULT_AFTER = 48 * 3600
+ARM_STATUS_REPOS = ("aclater/dsd-upsample-rs",)   # products whose candidate gate posts `candidate-gate / arm` (dsd2pcm-work does not yet: add it when it does); the watch judges no other (devsys issue 2068)
 ARM_ANOMALY = "Lab anomaly: no ARM result for %s after 48 h"
 
 
@@ -391,11 +447,26 @@ def all_tags(api, repo, token):
         page += 1
 
 
+def gate_posts_arm(text):
+    """True when the product's candidate-gate.yml names the ARM status: a gate that never posts it cannot be judged for it. Pure."""
+    return ARM_STATUS in (text or "")
+
+
+def read_gate_file(api, repo, token):
+    req = urllib.request.Request(api.rstrip("/") + f"/repos/{repo}/raw/.forgejo/workflows/candidate-gate.yml", headers={"Authorization": "token " + token})
+    with urllib.request.urlopen(req, timeout=30) as f:
+        return f.read().decode("utf-8", "replace")
+
+
 def run_armwatch(api, repo, token, now=time.time):
+    if repo not in ARM_STATUS_REPOS:
+        print("arm watch skipped: the candidate gate of", repo, "has no arm job"); return 0
     try:
+        if not gate_posts_arm(read_gate_file(api, repo, token)):
+            print("arm watch: candidate-gate.yml does not post", ARM_STATUS, "- nothing to judge"); return 0
         tags = all_tags(api, repo, token)
         over = arm_overdue(tags, lambda sha: call(api, token, "GET", f"/repos/{repo}/commits/{sha}/statuses?limit=50&page=1"), now())
-        titles = {i.get("title", "").strip() for i in open_issues(api, repo, token)}
+        titles = {i.get("title", "").strip() for i in open_issues(api, repo, token, "all")} if over else set()   # closed ones count: no new issue every night
         for name, sha in over:
             if ARM_ANOMALY % name in titles:
                 continue

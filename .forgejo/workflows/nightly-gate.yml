@@ -21,7 +21,7 @@ jobs:
           python3 -I -B /tmp/nightly_gate.py run "$API" "$REPO" main
   # ARM is advisory (owner decision 19 Dec 2026) but must get done: a release candidate with no `candidate-gate / arm` status after 48 h is a lab anomaly.
   arm-watch:
-    runs-on: lab-container
+    runs-on: pipeline-small
     timeout-minutes: 10
     steps:
       - name: candidates without an ARM result after 48 h
