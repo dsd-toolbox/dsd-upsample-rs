@@ -44,7 +44,9 @@ fn push_into_does_not_allocate_after_warm_up() {
         let block: Vec<f64> = (0..441)
             .map(|i| 0.5 * (f64::from(i) * 0.0891).sin())
             .collect();
-        let mut out = vec![Vec::with_capacity(1 << 20); 2];
+        let mut out = (0..2)
+            .map(|_| Vec::with_capacity(1 << 20))
+            .collect::<Vec<_>>();
         for _ in 0..8 {
             s.push_pcm_into(&[&block, &block], &mut out).unwrap();
             out.iter_mut().for_each(Vec::clear);
