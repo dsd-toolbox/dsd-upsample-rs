@@ -171,7 +171,7 @@ fn every_registered_modulator_meets_the_in_band_sinad_floor() {
         let noise: f64 = (lo..=hi).filter(|i| i.abs_diff(t) > 5).map(p).sum();
         let sinad = 10.0 * (sig / noise).log10();
         println!("registry-gate: {kind} sinad_db={sinad:.1} (1 kHz, -6 dBFS, 20 Hz-20 kHz, DSD64)");
-        if !(sinad >= SINAD_FLOOR_DB) {
+        if sinad.is_nan() || sinad < SINAD_FLOOR_DB {
             bad.push(format!("{kind}: SINAD {sinad:.1} dB < {SINAD_FLOOR_DB}"));
         }
     }
