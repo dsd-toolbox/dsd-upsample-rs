@@ -179,7 +179,9 @@ DSDUP_STATIC_ASSERT_(offsetof(dsdup_gap, reason) == 16, "dsdup_gap layout");
 typedef int32_t (*dsdup_progress_fn)(void *user, uint64_t done, uint64_t total);
 
 /* Stream output: one buffer of `bytes` bytes per channel. Return 0 to continue, anything
- * else to stop: the call that produced the output then returns DSDUP_ERR_CANCELLED. It may
+ * else to stop: the call that produced the output then returns DSDUP_ERR_CANCELLED. That
+ * output is lost, so the stream is unusable afterwards: every later push or finish returns
+ * an error; free it. It may
  * call dsdup_stream_free on its own stream (see Conventions); it is then not called again. */
 typedef int32_t (*dsdup_output_fn)(void *user, const uint8_t *const *channels,
                                    uint32_t n_channels, size_t bytes);

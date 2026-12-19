@@ -332,3 +332,34 @@ fn finish_exact_refuses_a_length_shorter_than_pushed() {
     assert!(st.finish_exact(1001, &mut emit).is_err());
     assert_eq!(st.finish_exact(1000, &mut emit).unwrap(), 1000 * 128);
 }
+
+#[test]
+fn an_emit_error_poisons_the_stream() {
+    let o = Options::new(Output::Dsd { mult: 128 });
+    let block = vec![0x69u8; 65536];
+    // A failed push: later pushes and finish refuse instead of leaving a gap.
+    let mut st = Stream::new(InputFormat::Dsd { rate: 2_822_400 }, 1, &o).unwrap();
+    let mut calls = 0;
+    let mut sink = |_: &[Vec<u8>]| {
+        calls += 1;
+        if calls == 3 {
+            return Err(dsd_upsample::Error::InvalidArgument("sink full".into()));
+        }
+        Ok(())
+    };
+    let mut results = Vec::new();
+    for _ in 0..6 {
+        results.push(st.push_dsd(&[&block], &mut sink).is_ok());
+    }
+    assert_eq!(results, [true, true, false, false, false, false]);
+    assert!(st.finish(&mut sink).is_err());
+    assert!(st.finish_exact(0, &mut sink).is_err());
+
+    // A failed final emit: the stream does not claim success, and cannot be retried.
+    let mut st = Stream::new(InputFormat::Dsd { rate: 2_822_400 }, 1, &o).unwrap();
+    let mut ok = |_: &[Vec<u8>]| Ok(());
+    st.push_dsd(&[&block], &mut ok).unwrap();
+    let mut bad = |_: &[Vec<u8>]| Err(dsd_upsample::Error::InvalidArgument("sink full".into()));
+    assert!(st.finish(&mut bad).is_err());
+    assert!(st.finish(&mut ok).is_err());
+}
