@@ -17,7 +17,7 @@ env:
 jobs:
   changes:
     # Docs-only pull requests skip the heavy lab-gate jobs (test, musl, msrv): they build and test code that such a
-    # change cannot touch. Only a pull request whose every file is under docs/ (not docs/quality/ or docs/options.md,
+    # change cannot touch. Only a pull request whose every file is a Markdown file under docs/ (not docs/quality/ or docs/options.md,
     # which tests and gate scripts read) counts. Push to main, anything unreadable and every other change run all jobs.
     runs-on: pipeline-small
     timeout-minutes: 5
@@ -37,7 +37,7 @@ jobs:
           code = "true"
           try:
               if os.environ["EVENT"] == "pull_request":
-                  docs = re.compile(r"^docs/(?!quality/|options\.md$)")
+                  docs = re.compile(r"^docs/(?!quality/|options\.md$).*\.md$")
                   names, page = [], 1
                   while True:
                       req = urllib.request.Request(
