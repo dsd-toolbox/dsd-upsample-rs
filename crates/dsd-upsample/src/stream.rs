@@ -190,12 +190,10 @@ impl Stream {
         Ok(first)
     }
 
-    /// Pushes DSD bytes (MSB-first), one slice per channel, of equal lengths.
-    pub fn push_dsd(&mut self, chans: &[&[u8]], emit: Emit<'_>) -> Result<()> {
-        let mut out = vec![Vec::new(); self.channels()];
-        self.push_dsd_into(chans, &mut out)?;
+    /// Hands a push's output to `emit`; an error poisons the stream, because the output is lost.
+    fn emit_out(&mut self, out: &[Vec<u8>], emit: Emit<'_>) -> Result<()> {
         if out.first().is_some_and(|o| !o.is_empty()) {
-            if let Err(e) = emit(&out) {
+            if let Err(e) = emit(out) {
                 self.failed = true;
                 return Err(e);
             }
@@ -203,14 +201,18 @@ impl Stream {
         Ok(())
     }
 
+    /// Pushes DSD bytes (MSB-first), one slice per channel, of equal lengths.
+    pub fn push_dsd(&mut self, chans: &[&[u8]], emit: Emit<'_>) -> Result<()> {
+        let mut out = vec![Vec::new(); self.channels()];
+        self.push_dsd_into(chans, &mut out)?;
+        self.emit_out(&out, emit)
+    }
+
     /// Pushes PCM frames (full scale +-1.0), one slice per channel, of equal lengths.
     pub fn push_pcm(&mut self, chans: &[&[f64]], emit: Emit<'_>) -> Result<()> {
         let mut out = vec![Vec::new(); self.channels()];
         self.push_pcm_into(chans, &mut out)?;
-        if out.first().is_some_and(|o| !o.is_empty()) {
-            emit(&out)?;
-        }
-        Ok(())
+        self.emit_out(&out, emit)
     }
 
     /// [`Stream::push_dsd`] for a real-time thread: borrows the input and appends the output
