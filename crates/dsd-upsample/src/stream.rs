@@ -13,6 +13,10 @@ use crate::{Error, Options, Result};
 use std::time::{Duration, Instant};
 
 /// Receives output: one byte vector per channel (MSB-first, equal lengths).
+///
+/// If it returns an error, that output is not delivered and cannot be recovered: the stream
+/// is poisoned, and every later `push_*` or `finish*` call returns an error. Discard the
+/// stream (the output so far is incomplete).
 pub type Emit<'a> = &'a mut dyn FnMut(&[Vec<u8>]) -> Result<()>;
 
 /// A streaming converter to DSD64 (from PCM), DSD128, DSD256, DSD512 or DSD1024.
@@ -34,6 +38,8 @@ pub struct Stream {
     /// Duration of the last push and of the slowest push since the last reset of the figures.
     last_push: Duration,
     worst_push: Duration,
+    /// An `emit` call failed: its output was dropped, so the stream cannot go on.
+    failed: bool,
 }
 
 /// Idle chunks fed at the end before giving up (2 are needed at most).
@@ -87,6 +93,7 @@ impl Stream {
             first,
             last_push: Duration::ZERO,
             worst_push: Duration::ZERO,
+            failed: false,
         })
     }
 
@@ -113,6 +120,7 @@ impl Stream {
         self.pcm_chunk = pcm_chunk;
         self.n_in = 0;
         self.finished = false;
+        self.failed = false;
         Ok(())
     }
 
@@ -152,7 +160,18 @@ impl Stream {
         self.mods.iter().map(|m| m.modulator.counters()).collect()
     }
 
+    fn check_failed(&self) -> Result<()> {
+        if self.failed {
+            return Err(Error::InvalidArgument(
+                "the stream failed earlier (an emit call returned an error); output is incomplete"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn check(&self, n: usize, mut lens: impl Iterator<Item = usize>) -> Result<usize> {
+        self.check_failed()?;
         if self.finished {
             return Err(Error::InvalidArgument("the stream is finished".into()));
         }
@@ -176,7 +195,10 @@ impl Stream {
         let mut out = vec![Vec::new(); self.channels()];
         self.push_dsd_into(chans, &mut out)?;
         if out.first().is_some_and(|o| !o.is_empty()) {
-            emit(&out)?;
+            if let Err(e) = emit(&out) {
+                self.failed = true;
+                return Err(e);
+            }
         }
         Ok(())
     }
@@ -277,6 +299,7 @@ impl Stream {
     /// unfinished: output for the pushed input may already have been emitted, so a shorter
     /// declared length could not be honoured.
     pub fn finish_exact(&mut self, samples: u64, emit: Emit<'_>) -> Result<u64> {
+        self.check_failed()?;
         if self.finished {
             return Err(Error::InvalidArgument("the stream is finished".into()));
         }
@@ -319,7 +342,10 @@ impl Stream {
                 done = d;
             }
             if !out[0].is_empty() {
-                emit(&out)?;
+                if let Err(e) = emit(&out) {
+                    self.failed = true;
+                    return Err(e);
+                }
             }
             if done {
                 return Ok(n_out);
