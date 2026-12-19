@@ -21,6 +21,11 @@ All notable changes to this project are listed here. The format follows
   structure does not select a modulator yet (issue 296).
 
 ### Changed
+- CLI: `signal-hook` replaces `ctrlc` (SIGINT and SIGTERM, and SIGHUP on Unix, cancel cleanly; a
+  second signal quits with status 130; the "stopping" line on the first Ctrl-C is no longer
+  printed, as a signal handler may not print), and `serde_json` writes the `--json` lines. The
+  lines are the same except that U+2028 and U+2029 in a path or message are now written raw
+  instead of as `\u2028` and `\u2029` (both are valid JSON).
 - **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
   dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
   API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the

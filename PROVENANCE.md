@@ -34,7 +34,7 @@ Source and licence of every borrowed idea, design method or table.
 | Pink noise filter (seven first-order sections on white noise) | Paul Kellet's "refined" pink noise filter, as published in the music-dsp code archive ([musicdsp.org](https://www.musicdsp.org/en/latest/Filters/76-pink-noise-filter.html)) | Public posting, coefficients only | `crates/dsd-upsample/tests/stability.rs` |
 | Pink noise by 1/√f spectral shaping | Textbook method | Literature | `tools/stability/stab.py` |
 | Same-file test (device and inode, or volume and file index on Windows) | `same-file` crate (A. Gallant) | Unlicense OR MIT | Dependency |
-| Ctrl-C handling in the CLI | `ctrlc` crate | MIT OR Apache-2.0 | Dependency (CLI only) |
+| Signal handling in the CLI | `signal-hook` crate | MIT OR Apache-2.0 | Dependency (CLI only) |
 | DSF/DFF/WAV I/O, DSD64 decimator | `dsd2pcm` crate (sibling repo, MIT OR Apache-2.0), itself ported from scarletbook-pcm 0.7.0 (MIT OR Apache-2.0) | MIT OR Apache-2.0 | Dependency |
 | SHA-256 for the golden-hash tests | `sha2` crate (RustCrypto) | MIT OR Apache-2.0 | Dev-dependency (tests only) |
 | Offline table generation and measurement scripts | NumPy (BSD-3-Clause), SciPy (BSD-3-Clause), [python-deltasigma](https://github.com/ggventurini/python-deltasigma) (BSD-2-Clause), Matplotlib (Matplotlib licence, PSF-based), pinned in `tools/requirements.txt` | As listed | `tools/` only; never linked into the library |
