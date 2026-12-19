@@ -4,7 +4,7 @@ description = "Command-line DSD upconverter"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-rust-version.workspace = true
+rust-version = "1.85"
 repository.workspace = true
 readme = "../../README.md"
 keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
@@ -17,4 +17,5 @@ path = "src/main.rs"
 [dependencies]
 dsd-upsample = { path = "../dsd-upsample", version = "=0.2.0" }
 ctrlc = { version = "3.4", features = ["termination"] }
+clap = { version = "4.6", default-features = false, features = ["std", "error-context"] }
 same-file = "1.0.6"

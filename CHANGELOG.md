@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Changed
+- CLI: the command line is split by clap 4.6 instead of hand-written code. Every option, short
+  flag (`-h`, `-V`) and exit status is kept (usage errors stay 2, with the same help text);
+  `--opt=value` is now also accepted. The CLI crate's MSRV is 1.85 (libraries stay 1.83). The
+  `cli_args` fuzz target is removed with the hand-written splitting it covered.
+
 ### Added
 - C interface: `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`) selects
   the modulator by registry index; the field was `reserved`, so 0 is unchanged and the layout is the same.

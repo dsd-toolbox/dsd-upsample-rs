@@ -35,8 +35,7 @@ item below passes on that tag.
 The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes;
 `convert`: whole conversions from a source that breaks the reader contract, with arbitrary
 settings and declared lengths and at most about 0.19 s of input each, while the file parsers
-are fuzzed in dsd2pcm; `cli_args`: the CLI's argument parser with arbitrary argument vectors in
-both modes, including arguments that are not valid UTF-8; `salvage`: salvage mode on arbitrary
+are fuzzed in dsd2pcm; `salvage`: salvage mode on arbitrary
 file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC files (whole, with
 a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
 run for at least four hours each on the candidate.

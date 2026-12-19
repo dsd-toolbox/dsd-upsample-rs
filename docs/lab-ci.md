@@ -13,7 +13,7 @@ Forgejo, `.github/workflows/` is what GitHub runs (macOS, Windows, release).
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the job `arm64`), then `candidate-gate / verdict` |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
-Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream`, `convert` and `cli_args`,
+Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream` and `convert`,
 four hours each, in parallel), `heap-flat` (100 rounds, three positive controls), `soak`
 (`SOAK_N=1200`), `c-leak` (`tools/c-leak.sh 1000` with a leaking control), `bytes-at-exit` (1, 10
 and 130 conversions under a counting allocator, with a leaking control), `valgrind` (memcheck of
