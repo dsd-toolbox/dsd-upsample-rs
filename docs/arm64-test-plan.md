@@ -3,6 +3,8 @@
 # ARM (aarch64 Linux) test plan
 
 Status (18 Dec 2026): ARM is back, on real ARM hardware only (devsys#1820; this lifts the suspension of 14 Dec). The release check is the job `arm64` of the candidate gate; `arm64.yml` stays by hand, with no nightly schedule. The ARM legs ran on the board since 11 Dec 2026 (`LAB_ARM64` is `true`; the `arm64.yml`
+
+Decision (19 Dec 2026): the `arm64` job is advisory. "Arm testing is slow, it does not hold up a release. But it gets done." The ARM board is slow and runs one job at a time, so it must not set the release pace; results are still required and tracked. `candidate-gate / verdict` is posted when the x86 jobs finish; the job `arm-report` posts `candidate-gate / arm` for the same commit, a red result opens an issue (label `agent: go`), and the `arm-watch` job of `nightly-gate.yml` raises a lab anomaly when a candidate has no ARM status 48 hours after its tag. Release notes say "ARM: tested on hardware" only when the ARM status of that exact commit is green, otherwise "ARM: test pending" or "ARM: known issue #N".
 run on pull request #55 passed). The speed figures await a repeat with the method of
 [measurements](measurements.md) before they are published. This page says per leg what it needs.
 
