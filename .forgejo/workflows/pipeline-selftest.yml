@@ -19,7 +19,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /tmp/st
-          for f in pipeline.py selftest_pipeline.py; do
+          for f in pipeline.py nightly_gate.py selftest_pipeline.py; do
             curl -fsS -H "Authorization: token $TOKEN" -o "/tmp/st/$f" "$API/repos/$REPO/raw/.forgejo/pipeline/$f?ref=$SHA"
           done
           python3 -I -B /tmp/st/selftest_pipeline.py

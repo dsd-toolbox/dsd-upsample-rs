@@ -6,6 +6,8 @@ Status (18 Dec 2026): ARM is back, on real ARM hardware only (devsys#1820; this 
 run on pull request #55 passed). The speed figures await a repeat with the method of
 [measurements](measurements.md) before they are published. This page says per leg what it needs.
 
+Decision (19 Dec 2026): the `arm64` job is advisory. ARM testing is slow, so it does not hold up a release, but it still gets done. The ARM board is slow and runs one job at a time, so it must not set the release pace; results are still required and tracked. `candidate-gate / verdict` is posted when the x86 jobs finish; the job `arm-report` posts `candidate-gate / arm` for the same commit, a red result opens an issue (for the product's developer), and the `arm-watch` job of `nightly-gate.yml` raises a lab anomaly when a candidate has no ARM status 48 hours after its tag. Release notes say "ARM: tested on hardware" only when the ARM status of that exact commit is green, otherwise "ARM: test pending" or "ARM: known issue #N". This is a manual rule: no tool reads the ARM status, so whoever writes the release notes checks `candidate-gate / arm` for the tagged commit.
+
 ## What the test machine is
 
 A Jetson Orin Nano class board: aarch64, 6 cores, 7 GiB of memory, NVMe, RHEL 9.8 (image mode),
