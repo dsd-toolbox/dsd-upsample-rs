@@ -1062,17 +1062,38 @@ pub(crate) enum Chunk {
     Pcm(Vec<f64>),
 }
 
+/// A borrowed input chunk of one channel.
+#[derive(Clone, Copy)]
+pub(crate) enum ChunkRef<'a> {
+    Dsd(&'a [u8]),
+    Pcm(&'a [f64]),
+}
+
+impl Chunk {
+    fn as_ref(&self) -> ChunkRef<'_> {
+        match self {
+            Chunk::Dsd(x) => ChunkRef::Dsd(x),
+            Chunk::Pcm(x) => ChunkRef::Pcm(x),
+        }
+    }
+}
+
 impl FrontStage {
     /// Runs the chunk through the front end and passes the modulator input to `sink` in
     /// blocks of at most `BLOCK` front-end samples, so that every stage's buffer stays in
     /// cache; each stage is a stream, so the blocking does not change the output.
     pub(crate) fn process(&mut self, input: &Chunk, sink: &mut impl FnMut(&[f64])) {
+        self.process_ref(input.as_ref(), sink);
+    }
+
+    /// [`FrontStage::process`] for a borrowed chunk.
+    pub(crate) fn process_ref(&mut self, input: ChunkRef<'_>, sink: &mut impl FnMut(&[f64])) {
         self.front_out.clear();
         match (&mut self.front, input) {
-            (Front::Sb(d), Chunk::Dsd(x)) => d.push(x, &mut self.front_out),
-            (Front::Own(d), Chunk::Dsd(x)) => d.push(x, &mut self.front_out),
-            (Front::Pcm, Chunk::Pcm(x)) => self.front_out.extend_from_slice(x),
-            (Front::Resample(r), Chunk::Pcm(x)) => r.process(x, &mut self.front_out),
+            (Front::Sb(d), ChunkRef::Dsd(x)) => d.push(x, &mut self.front_out),
+            (Front::Own(d), ChunkRef::Dsd(x)) => d.push(x, &mut self.front_out),
+            (Front::Pcm, ChunkRef::Pcm(x)) => self.front_out.extend_from_slice(x),
+            (Front::Resample(r), ChunkRef::Pcm(x)) => r.process(x, &mut self.front_out),
             _ => {}
         }
         let s = self.scale;
@@ -1123,6 +1144,19 @@ impl ModStage {
             self.flushed = true;
         }
         (std::mem::take(&mut self.packer.out), done)
+    }
+
+    /// [`ModStage::end_chunk`] that appends the bytes to `out` and keeps the packer's
+    /// buffer, so that a warmed-up stage does not allocate.
+    pub(crate) fn end_chunk_into(&mut self, out: &mut Vec<u8>) -> bool {
+        let done = self.packer.done();
+        if done && !self.flushed {
+            self.packer.flush_partial();
+            self.flushed = true;
+        }
+        out.extend_from_slice(&self.packer.out);
+        self.packer.out.clear();
+        done
     }
 }
 
@@ -1181,6 +1215,18 @@ pub(crate) struct Built {
 
 /// Validates the settings and builds the stages for `channels` channels of `fmt`.
 pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<Built> {
+    build_range(fmt, channels, 0, channels, opts)
+}
+
+/// Like [`build`], for the `count` channels from index `first` of a stream of `channels`
+/// channels: each channel's dither sequence and room taps come from its index in the whole.
+pub(crate) fn build_range(
+    fmt: InputFormat,
+    channels: u16,
+    first: u16,
+    count: u16,
+    opts: &Options,
+) -> Result<Built> {
     let (gain, mult, table, limit) = check_dsd(opts)?;
     let fout = BASE * mult;
     if mult == 64 && matches!(fmt, InputFormat::Dsd { .. }) {
@@ -1309,10 +1355,15 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
         .sum::<u64>()
         + front_delay.0 * u64::from(fout / front_delay.1)
         + room_delay;
-    let ch = usize::from(channels);
+    if count == 0 || u32::from(first) + u32::from(count) > u32::from(channels) {
+        return Err(Error::InvalidArgument(format!(
+            "{count} channels from channel {first} do not fit a stream of {channels} channels"
+        )));
+    }
+    let ch = usize::from(count);
     let mut fronts = Vec::with_capacity(ch);
     let mut mods = Vec::with_capacity(ch);
-    for c in 0..ch {
+    for c in usize::from(first)..usize::from(first) + ch {
         let (front, scale) = mk_front()?;
         fronts.push(FrontStage {
             front,
