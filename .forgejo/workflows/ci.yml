@@ -82,4 +82,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup default 1.83
-      - run: cargo test --locked --workspace --release
+      # Compiling every target (tests included) proves the MSRV; the tests themselves run on the pinned stable in the `test` job and
+      # musl keeps its own full run. The full release suite here took 9.3 min p50 (52 runner-hours in 14 days, 315 runs).
+      - run: cargo test --locked --workspace --release --no-run
