@@ -417,7 +417,7 @@ pub unsafe extern "C" fn dsdup_registry_entry(
             std::ptr::copy_nonoverlapping(text.as_ptr(), buf.cast::<u8>(), text.len());
             *buf.add(text.len()) = 0;
         }
-        Ok(DSDUP_OK)
+        Ok(())
     })
 }
 
