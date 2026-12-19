@@ -313,6 +313,36 @@ fn double_dash_ends_options() {
     std::fs::remove_dir_all(&d).unwrap();
 }
 
+/// An option's value may start with `-` or `--`: it is the value, not another option.
+#[test]
+fn option_values_may_start_with_a_dash() {
+    let d = scratch("dashvalue");
+    let inp = d.join("in.dsf");
+    assert!(bin()
+        .arg("gen")
+        .arg(&inp)
+        .args(["--seconds", "0.05"])
+        .status()
+        .unwrap()
+        .success());
+    for dir in ["-out", "--out"] {
+        std::fs::create_dir(d.join(dir)).unwrap();
+        let o = bin()
+            .current_dir(&d)
+            .arg(&inp)
+            .args(["--rate", "128", "--out-dir", dir])
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{dir}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(names(&d.join(dir)), [b"in.dsf".to_vec()], "{dir}");
+    }
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
 /// Options of the other mode are refused with a message naming the mode, not ignored.
 #[test]
 fn options_of_the_other_mode_are_refused() {
