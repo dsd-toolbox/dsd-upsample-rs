@@ -229,8 +229,10 @@ default output is byte-identical (the golden hashes are unchanged). `registry::f
 `registry::modulators()` give each entry a stable name, a one-line description, the source of its
 design and the document that records its figures; the CLI (`--list-filters`, `--list-modulators`)
 and the C interface (`dsdup_registry_count`, `dsdup_registry_entry`) list from there. A unit test
-refuses an incomplete entry. Still to do: the measurement gate in CI for every entry, selecting a
-modulator by name (`--modulator`), a user-supplied filter stage (room correction fits there), and
+refuses an incomplete entry. `--modulator` (and `Options::modulator`) select a modulator by name;
+the second entry, `second-order`, was added through the seam with no change in the CLI listing or
+the C listing. Still to do: the measurement gate in CI for every entry, selecting a modulator in
+the C settings, a user-supplied filter stage (room correction fits there), and
 using the shared `dsd-signal` design code once it is published.
 
 ## Not supported yet

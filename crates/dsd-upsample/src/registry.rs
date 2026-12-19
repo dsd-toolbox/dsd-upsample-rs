@@ -111,13 +111,75 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 1] = [Entry {
-    kind: Kind::Modulator,
-    name: "crfb",
-    description: "cascade of resonators with distributed feedback, order 5 to 8 (default)",
-    source: "Schreier and Temes, Understanding Delta-Sigma Data Converters, 2005 (PROVENANCE.md)",
-    figures: "docs/measurements-dsd.md",
-}];
+const MODULATORS: [Entry; 2] = [
+    Entry {
+        kind: Kind::Modulator,
+        name: "crfb",
+        description: "cascade of resonators with distributed feedback, order 5 to 8 (default)",
+        source: "Schreier and Temes, Understanding Delta-Sigma Data Converters, 2005 (PROVENANCE.md)",
+        figures: "docs/measurements-dsd.md",
+    },
+    Entry {
+        kind: Kind::Modulator,
+        name: "second-order",
+        description: "two integrators, noise transfer function (1 - z^-1)^2; stable at a higher input level, more in-band noise; the order option does not apply",
+        source: "Candy, IEEE Trans. Commun. 33(3), 1985 (PROVENANCE.md)",
+        figures: "docs/quality/modulators.md",
+    },
+];
+
+/// A selectable modulator: one per entry of [`modulators`], in the same order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ModulatorKind {
+    /// Cascade of resonators with distributed feedback (the default).
+    #[default]
+    Crfb,
+    /// Second-order modulator.
+    SecondOrder,
+}
+
+impl ModulatorKind {
+    /// Every kind, the default first; the same order as [`modulators`].
+    pub const ALL: [ModulatorKind; 2] = [ModulatorKind::Crfb, ModulatorKind::SecondOrder];
+
+    /// The registry name.
+    pub fn name(self) -> &'static str {
+        match self {
+            ModulatorKind::Crfb => "crfb",
+            ModulatorKind::SecondOrder => "second-order",
+        }
+    }
+
+    /// The kind with this name (ASCII case ignored), or `None`.
+    pub fn from_name(name: &str) -> Option<ModulatorKind> {
+        ModulatorKind::ALL
+            .into_iter()
+            .find(|k| k.name().eq_ignore_ascii_case(name))
+    }
+}
+
+impl std::fmt::Display for ModulatorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl std::str::FromStr for ModulatorKind {
+    type Err = crate::Error;
+    fn from_str(s: &str) -> Result<ModulatorKind, crate::Error> {
+        ModulatorKind::from_name(s).ok_or_else(|| {
+            crate::Error::InvalidArgument(format!(
+                "modulator {s}: {}",
+                modulators()
+                    .iter()
+                    .map(|e| e.name)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })
+    }
+}
 
 /// The registered filters, the default first.
 pub fn filters() -> &'static [Entry] {
@@ -168,7 +230,76 @@ mod tests {
         let names: Vec<&str> = filters().iter().map(|e| e.name).collect();
         let presets: Vec<&str> = crate::FilterPreset::ALL.iter().map(|f| f.name()).collect();
         assert_eq!(names, presets);
-        assert_eq!(modulators()[0].name, "crfb");
+        let kinds: Vec<&str> = modulators().iter().map(|e| e.name).collect();
+        let named: Vec<&str> = ModulatorKind::ALL.iter().map(|k| k.name()).collect();
+        assert_eq!(kinds, named);
+        for k in ModulatorKind::ALL {
+            assert_eq!(k.name().parse::<ModulatorKind>().unwrap(), k);
+        }
+        assert!("none".parse::<ModulatorKind>().is_err());
+    }
+
+    /// The second-order modulator is the unscaled loop of the test-signal generator, with
+    /// states scaled by powers of two: the same bits.
+    #[test]
+    fn second_order_matches_the_unscaled_loop() {
+        let u: Vec<f64> = (0..20_000)
+            .map(|i| 0.45 * (f64::from(i) * 0.013).sin())
+            .collect();
+        let (mut x1, mut x2) = (0.0f64, 0.0f64);
+        let mut want = Vec::new();
+        for &s in &u {
+            let bit = x2 >= 0.0;
+            let v = if bit { 1.0 } else { -1.0 };
+            x1 += s - v;
+            x2 += x1 - v;
+            want.push(bit);
+        }
+        let mut m = crate::modulator::SecondOrder::new(0.51);
+        let mut got = Vec::new();
+        BitModulator::process(&mut m, &u, &mut got);
+        assert_eq!(got, want);
+        assert_eq!(BitModulator::counters(&m), Counters::default());
+    }
+
+    /// Registration gate (in-repository part): the second-order modulator never clips a
+    /// state or resets on hot, ultrasonic and stepped input at the default input limit, and
+    /// reset returns it to its start.
+    #[test]
+    fn second_order_is_stable_on_hot_and_ultrasonic_input() {
+        let n = 400_000;
+        let signals: Vec<Vec<f64>> = vec![
+            (0..n)
+                .map(|i| 0.51 * (f64::from(i) * 0.0009).sin())
+                .collect(),
+            (0..n)
+                .map(|i| if (i / 32) % 2 == 0 { 0.51 } else { -0.51 })
+                .collect(),
+            (0..n)
+                .map(|i| if (i / 4) % 2 == 0 { 0.51 } else { -0.51 })
+                .collect(),
+            (0..n)
+                .map(|i| if (i / 20_000) % 2 == 0 { 0.51 } else { -0.51 })
+                .collect(),
+            (0..n).map(|_| 2.0).collect(),
+        ];
+        for (k, u) in signals.iter().enumerate() {
+            let mut m = crate::modulator::SecondOrder::new(0.51);
+            let mut bits = Vec::new();
+            BitModulator::process(&mut m, u, &mut bits);
+            let c = BitModulator::counters(&m);
+            if k < 4 {
+                assert_eq!((c.clipped, c.resets), (0, 0), "signal {k}: {c:?}");
+            }
+            assert_eq!(bits.len(), n as usize);
+        }
+        let mut m = crate::modulator::SecondOrder::new(0.51);
+        let u = vec![0.3; 1000];
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        BitModulator::process(&mut m, &u, &mut a);
+        BitModulator::reset(&mut m);
+        BitModulator::process(&mut m, &u, &mut b);
+        assert_eq!(a, b);
     }
 
     #[test]

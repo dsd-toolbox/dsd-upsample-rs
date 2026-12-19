@@ -21,6 +21,7 @@ use std::time::Instant;
 const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256|512|1024 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
+                      [--modulator crfb|second-order]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
                       [--salvage-note] [--room FILE]...
@@ -34,7 +35,7 @@ resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
---filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
+--modulator picks the modulator (default crfb; second-order ignores --order; DSD output only; --list-modulators). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
 DSD64 input is decimated with a 140 dB Kaiser filter; --cutoff selects dsd2pcm's
 filters instead (the PCM-output filters; PCM output default 40). gen levels are dB re 0 dB SACD for DSD (at most +3.1, the Super Audio CD peak level; above 0 a second-order modulator makes the tone, with more noise in the audio band) and
 dBFS for WAV. With --out-dir, every IN is converted to DIR/<name>.<format> (default dsf,

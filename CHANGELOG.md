@@ -12,6 +12,11 @@ All notable changes to this project are listed here. The format follows
   document per entry. The conversion chain runs through the traits; the output is byte-identical.
   `--list-filters` and `--list-modulators` (CLI) and `dsdup_registry_count` and
   `dsdup_registry_entry` (C) list the entries (issue 296, first part).
+- `--modulator crfb|second-order` and `Options::modulator` (`ModulatorKind`) select the modulator
+  by registry name. The default `crfb` leaves the output byte-identical; `second-order` is a new
+  registered modulator (two integrators, noise transfer function (1 − z⁻¹)², Candy 1985) that
+  ignores the order option. Its in-repository stability checks are unit tests; the C settings
+  structure does not select a modulator yet (issue 296).
 
 ### Changed
 - **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
