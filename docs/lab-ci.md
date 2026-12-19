@@ -23,6 +23,12 @@ the 130-conversion run, with a leaking control), `hour-run` (item 2, batch round
 against the candidate), `perf` (the candidate against the previous release on a quiet host) and
 `verdict`. The scripts are in `tools/gate/`.
 
+## Documentation-only pull requests
+
+A `changes` job in the pull request workflow lists the files of the pull request. When every file is a
+Markdown file under `docs/` (not `docs/quality/` or `docs/options.md`, which tests and gate scripts read),
+`test`, `musl` and `msrv` are skipped. Any other change, a push to main, or a listing that fails runs all jobs.
+
 ## Not run by the workflow
 
 Item 3 (real music: the library is not on the runners), item 4 for macOS and Windows (virtual
