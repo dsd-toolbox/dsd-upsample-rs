@@ -1381,28 +1381,52 @@ mod tests {
     }
 
     /// A free from the output callback during finish: no further callback, DSDUP_OK, and
-    /// out_samples is not written.
-    #[test]
-    fn no_callback_after_free_in_finish() {
-        let cases = [
-            (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
-            (DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128),
-            (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
-            (DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64),
-        ];
-        // Under Miri (about 1,000 times slower) one DSD and one PCM case: they reach the same
-        // unsafe blocks (push_dsd, push_pcm, finish, free inside the callback) as the four.
-        #[cfg(miri)]
-        let cases = [cases[1], cases[3]];
-        for (kind, rate, out) in cases {
-            let (calls, _, r, n) = finish_with(false, kind, rate, out);
+    /// out_samples is not written. Each long conversion is its own test so a full Miri run
+    /// can put them in different jobs. The two short conversions run only outside Miri;
+    /// they hit the same unsafe blocks.
+    fn assert_no_callback(free: bool, kind: u32, rate: u32, out: u32) {
+        let (calls, after, r, n) = finish_with(free, kind, rate, out);
+        if free {
+            assert_eq!((calls, after, r, n), (1, 0, DSDUP_OK, 12345));
+        } else {
             assert_eq!(r, DSDUP_OK);
             assert_ne!(n, 12345);
             eprintln!("kind {kind} rate {rate} out {out}: finish emits {calls} time(s)");
             assert!(calls >= 1);
-            let (calls, after, r, n) = finish_with(true, kind, rate, out);
-            assert_eq!((calls, after, r, n), (1, 0, DSDUP_OK, 12345));
         }
+    }
+
+    /// DSD 2.8 MHz to DSD256, and PCM 44.1 kHz to DSD256.
+    #[cfg(not(miri))]
+    #[test]
+    fn no_callback_native_only_cases() {
+        for (kind, rate, out) in [
+            (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
+            (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
+        ] {
+            assert_no_callback(false, kind, rate, out);
+            assert_no_callback(true, kind, rate, out);
+        }
+    }
+
+    #[test]
+    fn no_callback_dsd128_finish() {
+        assert_no_callback(false, DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128);
+    }
+
+    #[test]
+    fn no_callback_dsd128_free() {
+        assert_no_callback(true, DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128);
+    }
+
+    #[test]
+    fn no_callback_pcm352_finish() {
+        assert_no_callback(false, DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64);
+    }
+
+    #[test]
+    fn no_callback_pcm352_free() {
+        assert_no_callback(true, DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64);
     }
 
     /// What the output callback sees when it queries its own stream.
