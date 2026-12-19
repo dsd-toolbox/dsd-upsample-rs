@@ -444,7 +444,8 @@ fn bad_options_are_errors() {
 /// Converting a file onto itself (same path, or a hard link) is refused and leaves it intact.
 #[test]
 fn output_onto_input_is_refused() {
-    let dir = std::env::temp_dir().join(format!("dsdup-same-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("in.dsf");
     let bytes = dsd_input(64, &sine(-6.0, 0.01));
@@ -737,7 +738,8 @@ fn unequal_channel_lengths_are_an_error() {
 #[test]
 fn file_output_container_and_tags() {
     use dsd_upsample::{convert_file_to, Container, FileOutput};
-    let dir = std::env::temp_dir().join(format!("dsdup-tags-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 0.01))).unwrap();
@@ -786,7 +788,8 @@ fn file_output_container_and_tags() {
 #[test]
 fn pcm_output_progress_and_cancel() {
     use dsd_upsample::dsd2pcm::PcmRate;
-    let dir = std::env::temp_dir().join(format!("dsdup-pcmcancel-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 1.0))).unwrap();
@@ -905,8 +908,8 @@ fn input_mean_measures_the_dc_offset() {
 /// output).
 #[test]
 fn zero_sample_header_with_data_is_refused() {
-    let d = std::env::temp_dir().join(format!("dsdup-zero-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
+    let _guard = tempfile::tempdir().unwrap();
+    let d = _guard.path().to_path_buf();
     std::fs::create_dir_all(&d).unwrap();
     let mut bad = dsd_input(64, &sine(-6.0, 0.1));
     bad[64..72].copy_from_slice(&0u64.to_le_bytes());

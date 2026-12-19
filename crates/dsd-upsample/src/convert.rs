@@ -1788,11 +1788,13 @@ mod file_tests {
 
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("dsdup-unit-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let t = tempfile::Builder::new()
+            .prefix(&format!("dsdup-{name}-"))
+            .tempdir()
+            .unwrap();
+        let d = t.path().to_path_buf();
+        (t, d)
     }
 
     #[test]
@@ -1814,7 +1816,7 @@ mod file_tests {
     #[cfg(unix)]
     #[test]
     fn same_file_sees_links() {
-        let d = scratch("same");
+        let (_guard, d) = scratch("same");
         let a = d.join("a.dsf");
         std::fs::write(&a, b"x").unwrap();
         let hard = d.join("hard.dsf");
@@ -1836,7 +1838,7 @@ mod file_tests {
     /// (overflow checks) or passed on as a seek's I/O error.
     #[test]
     fn dsf_data_len_refuses_overflowing_fmt_size() {
-        let d = scratch("fmtsize");
+        let (_guard, d) = scratch("fmtsize");
         let f = d.join("bad.dsf");
         let mut h = vec![0u8; 92];
         h[..4].copy_from_slice(b"DSD ");
@@ -1865,7 +1867,7 @@ mod file_tests {
     /// existing one and leaves both files as they were.
     #[test]
     fn claim_then_rename_never_replaces() {
-        let d = scratch("claim");
+        let (_guard, d) = scratch("claim");
         let (tmp, out) = (d.join("t.part1.dsf"), d.join("t.dsf"));
         std::fs::write(&tmp, b"new").unwrap();
         std::fs::write(&out, b"old").unwrap();
@@ -2147,7 +2149,8 @@ mod channel_mask {
             v.extend_from_slice(&[0u8; 64]);
             v
         }
-        let dir = std::env::temp_dir().join(format!("dsdup-patch-ids-{}", std::process::id()));
+        let _guard = tempfile::tempdir().unwrap();
+        let dir = _guard.path().to_path_buf();
         std::fs::create_dir_all(&dir).unwrap();
         let run = |name: &str, bytes: &[u8], ctype: Option<u32>| -> Vec<u8> {
             let path = dir.join(name);
