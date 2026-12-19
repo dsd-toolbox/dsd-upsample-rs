@@ -68,7 +68,7 @@ impl Stream {
 
     /// Modulator counters per channel so far.
     pub fn counters(&self) -> Vec<Counters> {
-        self.mods.iter().map(|m| m.modulator.counters).collect()
+        self.mods.iter().map(|m| m.modulator.counters()).collect()
     }
 
     fn check(&self, n: usize, lens: impl Iterator<Item = usize>) -> Result<usize> {

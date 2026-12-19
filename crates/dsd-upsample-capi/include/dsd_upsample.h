@@ -183,6 +183,14 @@ typedef struct dsdup_stream dsdup_stream;
 /* Library version, e.g. "0.1.0". Static; never free. */
 const char *dsdup_version(void);
 
+/* The registered filters (kind 0) or modulators (kind 1): the count, or -1 for another
+ * kind. A new entry in the library shows here without a change in the caller. */
+int32_t dsdup_registry_count(uint32_t kind);
+
+/* Entry `index` of the list as "name<TAB>description", NUL-terminated, in `buf` of `cap`
+ * bytes. Returns DSDUP_OK, or an error code (kind or index out of range, buffer too small). */
+int32_t dsdup_registry_entry(uint32_t kind, uint32_t index, char *buf, size_t cap);
+
 /* The message of the last error on this thread, or "" if none. Valid until the next call
  * into the library on this thread. */
 const char *dsdup_last_error(void);

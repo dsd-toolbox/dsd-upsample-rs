@@ -22,6 +22,7 @@ use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::io::{open_input, DsdWrite, Input};
 use crate::modulator::{Counters, Modulator};
 use crate::preset::FilterPreset;
+use crate::registry::{BitModulator, RateFilter};
 use crate::resample_table;
 use crate::room::{Convolver, Room};
 use crate::tables;
@@ -1020,7 +1021,7 @@ impl Packer {
 pub(crate) struct FrontStage {
     front: Front,
     scale: f64,
-    interps: Vec<Interpolator>,
+    interps: Vec<Box<dyn RateFilter>>,
     dither: Option<SplitMix>,
     /// Room filter: applied before the interpolator with this index.
     room: Option<(usize, Convolver)>,
@@ -1031,7 +1032,9 @@ pub(crate) struct FrontStage {
 
 /// One channel's modulator and bit packer.
 pub(crate) struct ModStage {
-    pub(crate) modulator: Modulator,
+    pub(crate) modulator: Box<dyn BitModulator>,
+    /// The modulator's bits of one block, before packing.
+    bits: Vec<bool>,
     pub(crate) packer: Packer,
     pub(crate) flushed: bool,
 }
@@ -1087,8 +1090,11 @@ impl FrontStage {
 
 impl ModStage {
     pub(crate) fn process(&mut self, u: &[f64]) {
-        let p = &mut self.packer;
-        self.modulator.run(u, &mut |bit| p.put(bit));
+        self.bits.clear();
+        self.modulator.process(u, &mut self.bits);
+        for &bit in &self.bits {
+            self.packer.put(bit);
+        }
     }
 
     /// Ends a chunk: flushes the last partial byte once the output is complete, and
@@ -1294,7 +1300,10 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
         fronts.push(FrontStage {
             front,
             scale,
-            interps: plan.iter().map(|t| Interpolator::new(t)).collect(),
+            interps: plan
+                .iter()
+                .map(|t| Box::new(Interpolator::new(t)) as Box<dyn RateFilter>)
+                .collect(),
             dither: opts
                 .dither
                 .then_some(SplitMix(0x5EED_0000_0000_0000 ^ c as u64)),
@@ -1306,7 +1315,8 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
             b: Vec::new(),
         });
         mods.push(ModStage {
-            modulator: Modulator::new(table, limit).for_rate(mult),
+            modulator: Box::new(Modulator::new(table, limit).for_rate(mult)),
+            bits: Vec::new(),
             packer: Packer {
                 skip: delay,
                 left: u64::MAX,
@@ -1620,7 +1630,7 @@ fn run_serial(
             tick.written(out[0].len())?;
         }
         if done {
-            return Ok(mods.iter().map(|m| m.modulator.counters).collect());
+            return Ok(mods.iter().map(|m| m.modulator.counters()).collect());
         }
     }
 }
@@ -1684,7 +1694,7 @@ fn run_pipelined(
                         }
                     }
                 }
-                m.modulator.counters
+                m.modulator.counters()
             }));
             to_front.push(tx_in);
             from_mod.push(rx_out);

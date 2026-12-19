@@ -39,6 +39,7 @@ at `include/` and the linker at `lib/` yourself.
   stream (NULL is ignored).
 - Status codes, with a message from `dsdup_last_error()`.
 - `dsdup_version()` returns the library's version string (static; never free it).
+- `dsdup_registry_count(kind)` and `dsdup_registry_entry(kind, index, buf, cap)` list the registered filters (`kind` 0) and modulators (`kind` 1) as `name<TAB>description`; a new entry in the library shows up without a change in the caller.
 
 ## Ownership and threading
 

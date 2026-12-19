@@ -119,6 +119,15 @@ int main(int argc, char **argv) {
     }
     char out[4096];
     printf("dsd-upsample %s, ABI %d\n", dsdup_version(), DSDUP_ABI_VERSION);
+    {
+        char ent[256];
+        CHECK(dsdup_registry_count(0) >= 1 && dsdup_registry_count(1) >= 1);
+        CHECK(dsdup_registry_count(2) == -1);
+        CHECK(dsdup_registry_entry(0, 0, ent, sizeof ent) == DSDUP_OK && strncmp(ent, "linear\t", 7) == 0);
+        CHECK(dsdup_registry_entry(1, 0, ent, sizeof ent) == DSDUP_OK && strncmp(ent, "crfb\t", 5) == 0);
+        CHECK(dsdup_registry_entry(0, 99, ent, sizeof ent) != DSDUP_OK);
+        CHECK(dsdup_registry_entry(0, 0, ent, 4) != DSDUP_OK);
+    }
 
     /* settings */
     dsdup_settings s;

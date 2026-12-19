@@ -372,6 +372,55 @@ pub extern "C" fn dsdup_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
 }
 
+fn registry_list(kind: u32) -> Result<&'static [dsd_upsample::registry::Entry], Fail> {
+    match kind {
+        0 => Ok(dsd_upsample::registry::filters()),
+        1 => Ok(dsd_upsample::registry::modulators()),
+        _ => Err(invalid(format!(
+            "kind {kind}: 0 (filters) or 1 (modulators)"
+        ))),
+    }
+}
+
+/// The number of registered filters (`kind` 0) or modulators (`kind` 1), or -1 for another
+/// kind.
+#[no_mangle]
+pub extern "C" fn dsdup_registry_count(kind: u32) -> i32 {
+    registry_list(kind).map_or(-1, |l| l.len() as i32)
+}
+
+/// Writes entry `index` of the list to `buf` (`cap` bytes) as `name`, a tab and the
+/// one-line description, NUL-terminated, and returns `DSDUP_OK`; an error code if `kind`
+/// or `index` is out of range or `buf` is too small.
+///
+/// # Safety
+/// `buf` is writable for `cap` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_registry_entry(
+    kind: u32,
+    index: u32,
+    buf: *mut c_char,
+    cap: usize,
+) -> i32 {
+    guard(|| {
+        let list = registry_list(kind)?;
+        let e = list
+            .get(index as usize)
+            .ok_or_else(|| invalid(format!("index {index} is out of range")))?;
+        let text = format!("{}\t{}", e.name, e.description);
+        if buf.is_null() || text.len() >= cap {
+            return Err(invalid("buffer is missing or too small".to_string()));
+        }
+        // SAFETY: `buf` is writable for `cap` bytes (caller contract) and
+        // `text.len() + 1 <= cap`.
+        unsafe {
+            std::ptr::copy_nonoverlapping(text.as_ptr(), buf.cast::<u8>(), text.len());
+            *buf.add(text.len()) = 0;
+        }
+        Ok(DSDUP_OK)
+    })
+}
+
 /// The last error on this thread.
 #[no_mangle]
 pub extern "C" fn dsdup_last_error() -> *const c_char {
