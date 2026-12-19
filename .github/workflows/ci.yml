@@ -134,5 +134,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 -m pip install --user zizmor==1.33.1
-      - run: zizmor --offline .github/workflows
+      - run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows
