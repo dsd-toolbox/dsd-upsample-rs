@@ -9,7 +9,7 @@ check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs he
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, and a 100-iteration AddressSanitizer loop. See [CI](ci.md). |
+| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the job `arm64`), then `candidate-gate / verdict` |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
@@ -53,7 +53,7 @@ read the status themselves.
 `lab-gate` and `lab-perf` run the image built from `.forgejo/gate.Containerfile`: rustup with the
 pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgrind, musl, Python with
 NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`, `build`, `doc`,
-`miri-short`, `fuzz-smoke`, `msrv`, `musl` and `asan` in `ci.yml`), so a pull request or a push to the default
+`miri-short`, `fuzz-smoke`, `msrv`, `musl`, `asan` and `deny` in `ci.yml`), so a pull request or a push to the default
 branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
 workflow. `lab-perf` has one slot: performance jobs never overlap.
 

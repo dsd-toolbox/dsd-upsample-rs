@@ -131,3 +131,26 @@ jobs:
       - run: cargo test --locked --workspace --lib --bins "$FEATURES"
         env:
           FEATURES: ${{ matrix.features }}
+  # Licences (permissive only), RustSec advisories, bans and sources: deny.toml, for the
+  # workspace and the fuzz workspace.
+  deny:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+      - run: cargo install --locked cargo-deny --version 0.19.9
+      - run: cargo deny --locked check
+      - run: cargo deny --locked --manifest-path fuzz/Cargo.toml check
+  # zizmor audits the workflows themselves.
+  zizmor:
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows

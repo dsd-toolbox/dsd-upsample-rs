@@ -28,6 +28,7 @@ skips the Rust jobs. The documentation job still runs the Python checks and the 
 | `msrv` | `cargo check` of every target on Rust 1.83 |
 | `musl` | the dynamic musl library link check (the test suite is skipped) |
 | `asan` | the C leak loop, 100 iterations, under AddressSanitizer |
+| `deny` | `cargo deny` for this workspace and for `fuzz/` |
 
 Each of those jobs stops itself after 20 minutes. The one that should take the longest is
 `test`: about 6 minutes when the build is warm, and longer on a cold build. The debug tests
@@ -42,7 +43,7 @@ well under six hours.
 
 | Workflow | What |
 |---|---|
-| `ci.yml` | format, clippy, debug and release tests, heap-flat, the C smoke test and the 100-iteration leak loop, on Linux x86_64, Linux aarch64, macOS and Windows; the full musl suite; docs; Rust 1.83 runs the full release tests |
+| `ci.yml` | format, clippy, debug and release tests, heap-flat, the C smoke test and the 100-iteration leak loop, on Linux x86_64, Linux aarch64, macOS and Windows; the full musl suite; docs; Rust 1.83 runs the full release tests; `cargo deny`; zizmor on these workflows |
 | `ci.yml` (`features`) | library and binary tests once with `--all-features` and once with `--no-default-features` |
 | `miri.yml` | full Miri of the C interface tests, five jobs at once |
 | `fuzz.yml` | every fuzz target, 300 seconds on a push, 1800 seconds on the nightly schedule |
@@ -105,11 +106,13 @@ minutes, and the leak loop 2 minutes 5 seconds.
 
 ## After this change
 
-A code pull request starts 9 jobs in `ci.yml` plus the same five one-job workflows: 14 jobs,
+A code pull request starts 10 jobs in `ci.yml` plus the same five one-job workflows: 15 jobs,
 all of them short. The 26 minute test job and the 70 minute Miri job are no longer on the
 pull request. The expected run of the longest job is about 6 to 9 minutes, until this
 change's own runs measure it. Machines should also free up sooner, because a job no longer
-sits for an hour. Those new figures are estimates until the runs land.
+sits for an hour. Those new figures are estimates until the runs land. The `deny` job is the
+licence and advisory check that already runs on the default branch; a docs-only pull request
+skips it with the other Rust jobs.
 
 ## Choosing a tier for a new check
 

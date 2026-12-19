@@ -179,3 +179,14 @@ jobs:
       - run: rustup default "$RUST_STABLE"
       - name: C interface leak loop (AddressSanitizer, 100 iterations)
         run: CARGO_FLAGS=--locked tools/c-leak.sh 100
+  deny:
+    needs: [changes]
+    if: needs.changes.outputs.code != 'false'
+    runs-on: lab-container
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v cargo-deny >/dev/null || cargo install --locked cargo-deny --version 0.19.9
+      - run: cargo deny --locked check
+      - run: cargo deny --locked --manifest-path fuzz/Cargo.toml check
