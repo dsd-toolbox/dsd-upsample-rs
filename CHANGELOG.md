@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Added
+- The seam for selectable filters and modulators: the `RateFilter` and `BitModulator` traits and
+  a registry (`dsd_upsample::registry`) with a stable name, description, source and figures
+  document per entry. The conversion chain runs through the traits; the output is byte-identical.
+  `--list-filters` and `--list-modulators` (CLI) and `dsdup_registry_count` and
+  `dsdup_registry_entry` (C) list the entries (issue 296, first part).
+
 ### Changed
 - **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
   dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own

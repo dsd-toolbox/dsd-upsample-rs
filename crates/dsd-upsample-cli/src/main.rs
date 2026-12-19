@@ -61,7 +61,8 @@ length, reason) and, with --json, in the done event (damaged, gaps); exit status
 file was converted with damage. Formats without checksums (DSF, DFF, WAV) show no damage in the
 middle of the data. --salvage-note (DSF output) also writes a `salvage` note into the tag of a
 damaged file: gap count, missing samples and the first gap; a tag carried over from a DSF input is kept
-as it is, without the note. --help (-h) prints this text, --version (-V) the version.
+as it is, without the note. --help (-h) prints this text, --version (-V) the version, --list-filters and
+--list-modulators the registered filters and modulators (name, description).
 
 Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file failed),
 2 a usage error (the command line is invalid; nothing was converted), 3 converted with
@@ -719,6 +720,17 @@ fn main() -> ExitCode {
     if before_end(&args).any(|a| a == "--version" || a == "-V") {
         println!("dsd-upsample {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    for (flag, list) in [
+        ("--list-filters", dsd_upsample::registry::filters()),
+        ("--list-modulators", dsd_upsample::registry::modulators()),
+    ] {
+        if before_end(&args).any(|a| a == flag) {
+            for e in list {
+                println!("{}\t{}", e.name, e.description);
+            }
+            return ExitCode::SUCCESS;
+        }
     }
     if before_end(&args).any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");

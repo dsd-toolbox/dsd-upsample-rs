@@ -17,6 +17,7 @@ pub mod id3;
 pub mod io;
 pub mod modulator;
 pub mod preset;
+pub mod registry;
 #[rustfmt::skip]
 mod preset_tables;
 pub mod salvage;
