@@ -7,6 +7,10 @@ spec = importlib.util.spec_from_file_location("pipeline", pathlib.Path(__file__)
 pl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pl)
 
+ng_spec = importlib.util.spec_from_file_location("nightly_gate", pathlib.Path(__file__).with_name("nightly_gate.py"))
+ng = importlib.util.module_from_spec(ng_spec)
+ng_spec.loader.exec_module(ng)
+
 HEAD, OLD = "a" * 40, "b" * 40
 
 
@@ -17,6 +21,45 @@ def review(user, state, commit):
 def want(reviews, reviewers=("a", "b"), author="c", asked=()):
     done = pl.approvers(pl.latest_reviews(reviews), HEAD, author, list(reviewers))
     return [u for u in reviewers if u != author and u not in asked and u not in done]
+
+
+def job(name, state):
+    return {"name": name, "conclusion": state}
+
+
+class NightlyArmAdvisory(unittest.TestCase):
+    RUN_FAILED = {"id": 1, "conclusion": "failure"}
+
+    def test_arm_failure_with_green_verdict_files_nothing(self):
+        jobs = {"jobs": [job("verdict", "success"), job("arm64", "failure")]}
+        self.assertEqual(ng.gate_result(self.RUN_FAILED, jobs), "pass")
+        self.assertEqual(ng.decide(ng.gate_result(self.RUN_FAILED, jobs), True), "none")
+
+    def test_arm_pending_with_green_verdict_files_nothing(self):
+        jobs = [job("verdict", "success"), {"name": "arm64", "status": "waiting"}]
+        self.assertEqual(ng.gate_result({"id": 1, "status": "running"}, jobs), "pass")
+
+    def test_red_verdict_files_one(self):
+        jobs = [job("verdict", "failure"), job("arm64", "success")]
+        self.assertEqual(ng.decide(ng.gate_result(self.RUN_FAILED, jobs), True), "red")
+
+    def test_verdict_not_finished_is_not_judged(self):
+        jobs = [{"name": "verdict", "status": "running"}, job("arm64", "failure")]
+        self.assertIsNone(ng.gate_result(self.RUN_FAILED, jobs))
+
+    def test_unreadable_jobs_fall_back_to_run(self):
+        self.assertEqual(ng.gate_result(self.RUN_FAILED, None), "fail")
+
+    def test_old_candidates_are_not_flagged(self):
+        now = ng._epoch("2026-12-20T06:47:00+00:00")
+        tags = [{"name": n, "commit": {"sha": n, "created": "2026-12-14T10:00:00+01:00"}} for n in ("v0.2.0-rc3", "v0.2.0-rc2", "v0.2.0-rc1")] * 20
+        self.assertEqual(ng.arm_overdue(tags, lambda sha: [], now), [])
+
+    def test_new_candidate_without_arm_is_flagged_once_old_enough(self):
+        tags = [{"name": "v0.3.0-rc1", "commit": {"sha": "s1", "created": "2026-12-20T00:00:00Z"}}, {"name": "v0.3.0", "commit": {"sha": "s2", "created": "2026-12-20T00:00:00Z"}}]
+        self.assertEqual(ng.arm_overdue(tags, lambda sha: [], ng._epoch("2026-12-21T00:00:00Z")), [])
+        self.assertEqual(ng.arm_overdue(tags, lambda sha: [], ng._epoch("2026-12-22T01:00:00Z")), [("v0.3.0-rc1", "s1")])
+        self.assertEqual(ng.arm_overdue(tags, lambda sha: [{"context": "candidate-gate / arm"}], ng._epoch("2026-12-22T01:00:00Z")), [])
 
 
 class Selftest(unittest.TestCase):
