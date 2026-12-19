@@ -80,7 +80,7 @@ apart). `dsdup_settings` (56 bytes; 48 bytes up to and including `band` in the f
 library still accepts: the fields after `band` read as their defaults) has `uint32_t band` (the modulator's noise-shaping band:
 0 = `DSDUP_BAND_AUDIO`, the default that `dsdup_settings_init` writes and the only band of
 this release; 1 is reserved for a later release; every value but 0 is refused with
-`DSDUP_ERR_INVALID_ARGUMENT`), then `uint32_t filter` (the audio-band filter, `DSDUP_FILTER_LINEAR` 0 by default, `DSDUP_FILTER_MINIMUM` 1, `DSDUP_FILTER_APODIZING` 2, `DSDUP_FILTER_LONG` 3: see the [user guide](user-guide.md#filter-presets); a preset needs DSD output and no cutoff) and `uint32_t reserved` (must be 0), and `dsdup_report`
+`DSDUP_ERR_INVALID_ARGUMENT`), then `uint32_t filter` (the audio-band filter, `DSDUP_FILTER_LINEAR` 0 by default, `DSDUP_FILTER_MINIMUM` 1, `DSDUP_FILTER_APODIZING` 2, `DSDUP_FILTER_LONG` 3: see the [user guide](user-guide.md#filter-presets); a preset needs DSD output and no cutoff) and `uint32_t modulator` (`DSDUP_MODULATOR_CRFB` 0 by default, `DSDUP_MODULATOR_SECOND_ORDER` 1: the index in the modulator registry; a second-order modulator needs DSD output and ignores `order`), and `dsdup_report`
 (224 bytes) has `uint32_t reserved` after `channels`. Code that fills `dsdup_settings` by
 hand must zero it (`memset`) first, which selects the defaults of fields it does not know. The library always writes 0 to the
 report's `reserved`. The Rust side checks the sizes and offsets at compile time, and the

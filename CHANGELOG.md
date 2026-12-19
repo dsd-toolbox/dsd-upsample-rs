@@ -7,6 +7,8 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- C interface: `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`) selects
+  the modulator by registry index; the field was `reserved`, so 0 is unchanged and the layout is the same.
 - The seam for selectable filters and modulators: the `RateFilter` and `BitModulator` traits and
   a registry (`dsd_upsample::registry`) with a stable name, description, source and figures
   document per entry. The conversion chain runs through the traits; the output is byte-identical.
