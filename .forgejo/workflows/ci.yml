@@ -137,3 +137,12 @@ jobs:
       # Compiling every target (tests included) proves the MSRV; the tests themselves run on the pinned stable in the `test` job and
       # musl keeps its own full run. The full release suite here took 9.3 min p50 (52 runner-hours in 14 days, 315 runs).
       - run: cargo test --locked --workspace --release --no-run
+  deny:
+    runs-on: lab-container
+    container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v cargo-deny >/dev/null || cargo install --locked cargo-deny --version 0.19.9
+      - run: cargo deny --locked check
+      - run: cargo deny --locked --manifest-path fuzz/Cargo.toml check

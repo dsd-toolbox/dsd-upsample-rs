@@ -115,3 +115,23 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.83 --profile minimal && rustup default 1.83
       - run: cargo test --locked --workspace --release
+  # Licences (permissive only), RustSec advisories, bans and sources: deny.toml, for the
+  # workspace and the fuzz workspace.
+  deny:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - run: cargo install --locked cargo-deny --version 0.19.9
+      - run: cargo deny --locked check
+      - run: cargo deny --locked --manifest-path fuzz/Cargo.toml check
+  # zizmor audits the workflows themselves.
+  zizmor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows
