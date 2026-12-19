@@ -13,7 +13,6 @@
 pub mod convert;
 pub mod error;
 mod filters;
-pub mod id3;
 pub mod io;
 pub mod modulator;
 pub mod preset;
@@ -30,8 +29,8 @@ pub mod testsignal;
 
 pub use convert::{
     accepted_orders, cancelled, convert, convert_file, convert_file_to, convert_file_with,
-    convert_with, is_cancelled, Band, Container, FileOutput, InputFormat, Options, Output,
-    Progress, Report, DEFAULT_GAIN_DB, DEFAULT_INPUT_LIMIT,
+    convert_with, is_cancelled, Band, Container, FileOutput, InputFormat, Options, Output, Report,
+    DEFAULT_GAIN_DB, DEFAULT_INPUT_LIMIT,
 };
 pub use dsd2pcm;
 pub use error::{Error, Result};

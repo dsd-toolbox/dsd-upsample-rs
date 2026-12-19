@@ -13,11 +13,14 @@ use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
 use dsd_upsample::dsd2pcm::PcmRate;
 use dsd_upsample::io::{DsdInfo, DsdRead, DsdWrite};
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{
     convert, convert_file_with, convert_with, is_cancelled, InputFormat, Options, Output, Stream,
 };
-use dsd_upsample::{Error, Input};
 use std::io::Cursor;
+
+mod common;
+use common::Probe;
 
 fn threads() -> usize {
     std::fs::read_dir("/proc/self/task").unwrap().count()
@@ -58,14 +61,16 @@ struct FailingSink {
 }
 
 impl DsdWrite for FailingSink {
-    fn write_bytes(&mut self, _: &[Vec<u8>]) -> dsd_upsample::Result<()> {
+    fn write_bytes(&mut self, _: &[Vec<u8>]) -> dsd_upsample::dsd2pcm::Result<()> {
         if self.left == 0 {
-            return Err(Error::Io(std::io::Error::other("disk full (test)")));
+            return Err(dsd_upsample::dsd2pcm::Error::Io(std::io::Error::other(
+                "disk full (test)",
+            )));
         }
         self.left -= 1;
         Ok(())
     }
-    fn finish(&mut self, _: u64) -> dsd_upsample::Result<()> {
+    fn finish(&mut self, _: u64) -> dsd_upsample::dsd2pcm::Result<()> {
         Ok(())
     }
 }
@@ -77,7 +82,11 @@ impl DsdRead for Short {
     fn info(&self) -> DsdInfo {
         DsdInfo::new(2, 2_822_400, 1 << 30)
     }
-    fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
+    fn read_bytes(
+        &mut self,
+        max: usize,
+        out: &mut [Vec<u8>],
+    ) -> dsd_upsample::dsd2pcm::Result<usize> {
         if self.0 == 0 {
             return Ok(0);
         }
@@ -100,8 +109,8 @@ fn soak_threads_return_and_memory_plateaus() {
         n >= 8,
         "SOAK_N={n}: needs at least 8 conversions (one of each kind)"
     );
-    let dir = std::env::temp_dir().join(format!("dsdup-soak-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let _dir_guard = tempfile::tempdir().unwrap();
+    let dir = _dir_guard.path().to_path_buf();
     let dsf64 = dsf_bytes(64, &sine(2, 0.4, -6.0));
     let dsf128 = dsf_bytes(128, &sine(2, 0.2, -6.0));
     // 44.1 kHz-family input and 48 kHz-family input (through the resampler), in turn
@@ -154,16 +163,9 @@ fn soak_threads_return_and_memory_plateaus() {
             }
             // cancelled part-way through
             4 => {
-                let mut calls = 0;
-                let r = convert_with(
-                    dsd(&dsf64),
-                    &mut sink(),
-                    &o,
-                    Some(&mut |_, _| {
-                        calls += 1;
-                        calls < 2
-                    }),
-                );
+                let mut probe = Probe::cancelling(1);
+                let flag = probe.flag();
+                let r = convert_with(dsd(&dsf64), &mut sink(), &o, &mut probe, &flag);
                 assert!(r.as_ref().is_err_and(is_cancelled), "{r:?}");
             }
             // the sink fails part-way through, then a source that ends early
@@ -194,16 +196,9 @@ fn soak_threads_return_and_memory_plateaus() {
             _ => {
                 let mut po = Options::new(Output::Pcm(PcmRate::Hz176400));
                 po.threads = i % 2 == 0;
-                let mut calls = 0;
-                let r = convert_file_with(
-                    &dsf_path,
-                    &dir.join("out.wav"),
-                    &po,
-                    Some(&mut |_, _| {
-                        calls += 1;
-                        i % 16 != 7 || calls < 2
-                    }),
-                );
+                let mut probe = Probe::hooked(move |n, _| i % 16 == 7 && n >= 2);
+                let flag = probe.flag();
+                let r = convert_file_with(&dsf_path, &dir.join("out.wav"), &po, &mut probe, &flag);
                 assert!(r.is_ok() || r.as_ref().is_err_and(is_cancelled), "{r:?}");
             }
         }
@@ -225,7 +220,6 @@ fn soak_threads_return_and_memory_plateaus() {
         );
         rss.push(rss_kb());
     }
-    std::fs::remove_dir_all(&dir).unwrap();
     let marks: Vec<String> = (1..=10)
         .map(|k| format!("{}", rss[(k * n / 10).max(1) - 1]))
         .collect();

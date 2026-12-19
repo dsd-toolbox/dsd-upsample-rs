@@ -31,7 +31,7 @@ dsd-upsample tone.dsf tone256.dsf --rate 256
 ```
 
 While it runs, the converter writes to a temporary file next to the output,
-`NAME.partN.EXT` (for example `tone256.part1.dsf`), and renames it to the output's name when
+a hidden `.dsd-upsample-XXXXXX.part` file, and renames it to the output's name when
 it has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed:
 no half-written file is left under the output's name, and an existing output is replaced
 only by a complete one. A second Ctrl-C quits at once and may leave the temporary file.
@@ -313,7 +313,7 @@ C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
 - **The output exists already:** it is replaced when the conversion succeeds, unless you
   pass `--no-overwrite`, which also refuses to replace a file that appears while the
   conversion runs.
-- **A `NAME.part1.dsf` file is left over:** the converter was killed (or Ctrl-C was pressed
+- **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed (or Ctrl-C was pressed
   twice) before it could clean up; delete the file.
 - **Interrupted, exit status 130:** Ctrl-C stopped the conversion; unfinished outputs were
   removed.

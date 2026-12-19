@@ -8,12 +8,10 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_dsd-upsample"))
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let d =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn scratch(_name: &str) -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 fn names(dir: &Path) -> Vec<Vec<u8>> {
@@ -48,7 +46,7 @@ fn version() {
 fn latin1_file_names() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
-    let d = scratch("latin1");
+    let (_guard, d) = scratch("latin1");
     let inp = d.join(OsStr::from_bytes(b"caf\xe9.dsf"));
     let st = bin()
         .arg("gen")
@@ -91,7 +89,6 @@ fn latin1_file_names() {
         .unwrap();
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("not valid UTF-8"));
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// Ctrl-C (SIGINT) part-way: exit status 130, no output and no temporary file left, and an
@@ -102,7 +99,7 @@ fn latin1_file_names() {
 #[test]
 fn ctrl_c_removes_the_partial_output() {
     use std::io::BufRead;
-    let d = scratch("sigint");
+    let (_guard, d) = scratch("sigint");
     let inp = d.join("in.dsf");
     let st = bin()
         .arg("gen")
@@ -158,7 +155,6 @@ fn ctrl_c_removes_the_partial_output() {
         assert_eq!(names(&od), want);
         assert_eq!(names(&d), vec![b"in.dsf".to_vec(), b"out".to_vec()]);
     }
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// `--help` and `-h` print the usage (with the exit statuses) on stdout and succeed,
@@ -183,7 +179,7 @@ fn help() {
 /// Exit statuses: 2 for a usage error (nothing converted), 1 for a conversion or I/O error.
 #[test]
 fn exit_statuses() {
-    let d = scratch("exit");
+    let (_guard, d) = scratch("exit");
     let inp = d.join("in.dsf");
     assert!(bin()
         .arg("gen")
@@ -266,14 +262,13 @@ fn exit_statuses() {
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(0));
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// `--` ends the options: file names starting with `-` (even `--`) work after it, and
 /// `--help` or `--version` after it are file names.
 #[test]
 fn double_dash_ends_options() {
-    let d = scratch("dashdash");
+    let (_guard, d) = scratch("dashdash");
     let st = bin()
         .current_dir(&d)
         .args(["gen", "--seconds", "0.05", "--", "-in.dsf"])
@@ -310,13 +305,12 @@ fn double_dash_ends_options() {
     );
     assert!(o.stdout.is_empty());
     assert!(String::from_utf8_lossy(&o.stderr).contains(".dsf, .dff or .wav"));
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// Options of the other mode are refused with a message naming the mode, not ignored.
 #[test]
 fn options_of_the_other_mode_are_refused() {
-    let d = scratch("modes");
+    let (_guard, d) = scratch("modes");
     let inp = d.join("in.dsf");
     assert!(bin()
         .arg("gen")
@@ -368,7 +362,6 @@ fn options_of_the_other_mode_are_refused() {
         assert!(String::from_utf8_lossy(&o.stderr).contains(msg), "{args:?}");
         assert!(!file.exists(), "{args:?}");
     }
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// Generates a DSD64 test tone with `gen`.
@@ -398,7 +391,7 @@ fn json_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 /// convert to an empty file without a word).
 #[test]
 fn zero_sample_header_is_refused() {
-    let d = scratch("zero");
+    let (_guard, d) = scratch("zero");
     let inp = d.join("in.dsf");
     gen_tone(&inp, "-6", "0.1");
     let mut b = std::fs::read(&inp).unwrap();
@@ -419,14 +412,13 @@ fn zero_sample_header_is_refused() {
         "{err}"
     );
     assert_eq!(names(&d), [b"in.dsf".to_vec()]);
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// `--json` done events carry the output length and the limiter, clip, reset and clamp
 /// totals, and a warning when a large share of the samples was limited.
 #[test]
 fn json_done_events_carry_the_counters() {
-    let d = scratch("json");
+    let (_guard, d) = scratch("json");
     let (quiet, loud) = (d.join("quiet.dsf"), d.join("loud.dsf"));
     gen_tone(&quiet, "-20", "0.1");
     gen_tone(&loud, "0", "0.1");
@@ -477,14 +469,13 @@ fn json_done_events_carry_the_counters() {
         "{w}"
     );
     assert!(!w.contains("DC offset"), "{w}");
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// A source with a large DC offset (the input mean) gets a warning naming it, on stderr in
 /// single-file mode; the output is converted unchanged.
 #[test]
 fn dc_offset_warning() {
-    let d = scratch("dc");
+    let (_guard, d) = scratch("dc");
     // Channel 0: a first-order sigma-delta stream of -0.71 DC plus a 1 kHz tone.
     let n = 2_822_400 / 10 / 8 * 8;
     let mut ch = vec![vec![0u8; n / 8]; 2];
@@ -522,7 +513,6 @@ fn dc_offset_warning() {
             && err.contains("DC offset (mean -0.71 of full scale on channel 0)"),
         "{err}"
     );
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// A mono 64-bit float WAV at 88.2 kHz: 0.2 s of a 1 kHz tone at -20 dBFS, with `burst`
@@ -550,7 +540,7 @@ fn wav_with_burst(path: &Path, burst: usize) {
 /// with none gets no such line, and batch mode adds a total.
 #[test]
 fn limited_samples_are_reported_however_few() {
-    let d = scratch("limited");
+    let (_guard, d) = scratch("limited");
     let (clean, loud) = (d.join("clean.wav"), d.join("loud.wav"));
     wav_with_burst(&clean, 0);
     wav_with_burst(&loud, 40);
@@ -618,14 +608,13 @@ fn limited_samples_are_reported_however_few() {
         .unwrap();
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success() && !err.contains("limited: "), "{err}");
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// `--salvage`: a truncated input is refused without it (exit 1) and converted with it, with
 /// the gap on stderr and exit status 3; a whole input is converted as usual (exit 0).
 #[test]
 fn salvage_exit_status_and_report() {
-    let d = scratch("salvage");
+    let (_guard, d) = scratch("salvage");
     let whole = d.join("whole.dsf");
     gen_tone(&whole, "-20", "0.3");
     let bytes = std::fs::read(&whole).unwrap();
@@ -721,7 +710,6 @@ fn salvage_exit_status_and_report() {
         w.contains("\"damaged\":false") && w.contains("\"gaps\":[]"),
         "{w}"
     );
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 /// `--salvage-note`: refused (usage error, exit 2) without `--salvage`; with it, a damaged
@@ -732,7 +720,7 @@ fn salvage_note_needs_salvage_and_reaches_the_tag() {
         bytes.windows(needle.len()).any(|w| w == needle)
     }
     const NOTE: &[u8] = b"damaged input converted in salvage mode";
-    let d = scratch("salvage-note");
+    let (_guard, d) = scratch("salvage-note");
     let whole = d.join("whole.dsf");
     gen_tone(&whole, "-20", "0.3");
     let bytes = std::fs::read(&whole).unwrap();
@@ -779,5 +767,4 @@ fn salvage_note_needs_salvage_and_reaches_the_tag() {
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(!has(&std::fs::read(&ok).unwrap(), NOTE));
-    std::fs::remove_dir_all(&d).unwrap();
 }

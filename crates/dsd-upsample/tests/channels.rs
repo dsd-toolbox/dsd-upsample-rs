@@ -70,7 +70,7 @@ fn stream(
 ) -> (Vec<Vec<u8>>, Vec<Counters>) {
     let mut st = Stream::new(fmt, which.len() as u16, o).unwrap();
     let mut out = vec![Vec::new(); which.len()];
-    let mut emit = |b: &[Vec<u8>]| -> dsd_upsample::Result<()> {
+    let mut emit = |b: &[Vec<u8>]| -> dsd_upsample::dsd2pcm::Result<()> {
         for (o, x) in out.iter_mut().zip(b) {
             o.extend_from_slice(x);
         }

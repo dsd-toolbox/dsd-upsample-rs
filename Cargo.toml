@@ -9,6 +9,16 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.83"
 repository = "https://github.com/dsd-toolbox/dsd-upsample-rs"
 
+# Every dependency version in one place; the crates say `x.workspace = true`.
+[workspace.dependencies]
+dsd2pcm = "0.3.0"
+same-file = "1.0.6"
+tempfile = "3"
+sha2 = "0.10"
+signal-hook = { version = "0.4.6", default-features = false }
+serde = { version = "1", default-features = false }
+serde_json = "1"
+
 [profile.release]
 codegen-units = 1
 lto = "thin"

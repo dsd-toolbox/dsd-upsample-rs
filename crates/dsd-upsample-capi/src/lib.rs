@@ -15,6 +15,7 @@
 #![allow(clippy::missing_safety_doc)]
 
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
+use dsd_upsample::dsd2pcm::progress::FnProgress;
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
     convert_file_to, is_cancelled, Band, Error, FileOutput, FilterPreset, Gap, GapReason,
@@ -534,6 +535,23 @@ pub unsafe extern "C" fn dsdup_convert_file_salvage_sized(
     })
 }
 
+/// The C user pointer, moved into the progress closure: it is only handed back to the
+/// caller's callback, on the thread that called the conversion (the done count is set there
+/// only); the library never dereferences it.
+struct UserData(*mut c_void);
+
+// SAFETY: as above: never dereferenced here, passed back on the calling thread only.
+unsafe impl Send for UserData {}
+// SAFETY: as above.
+unsafe impl Sync for UserData {}
+
+impl UserData {
+    /// A method, so that the closure captures the whole struct and not the raw pointer.
+    fn get(&self) -> *mut c_void {
+        self.0
+    }
+}
+
 /// The conversion behind both file entry points; returns the gaps (empty without salvage).
 ///
 /// # Safety
@@ -572,12 +590,14 @@ unsafe fn convert_file_impl(
         no_overwrite: st.no_overwrite != 0,
         ..FileOutput::default()
     };
-    let mut cb = |done: u64, total: u64| match progress {
+    let user = UserData(user);
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut cb = FnProgress::new(&cancel, move |done: u64, total: u64| match progress {
         // SAFETY: a caller-supplied C function with this signature.
-        Some(f) => unsafe { f(user, done, total) != 0 },
+        Some(f) => unsafe { f(user.get(), done, total) != 0 },
         None => true,
-    };
-    let rep = convert_file_to(&inp, &out, &o, &file, Some(&mut cb))?;
+    });
+    let rep = convert_file_to(&inp, &out, &o, &file, &mut cb, &cancel)?;
     if !report.is_null() {
         let mut r = DsdupReport {
             in_rate: rep.in_rate,

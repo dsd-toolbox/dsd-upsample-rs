@@ -95,10 +95,9 @@ mod tests {
     }
 
     fn tempfile_less_bad_input() -> Error {
-        let p = std::env::temp_dir().join(format!("dsdup-err-{}.bin", std::process::id()));
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("bad.bin");
         std::fs::write(&p, b"xxxxxxxx").unwrap();
-        let e = dsd2pcm::open_input(&p).unwrap_err();
-        let _ = std::fs::remove_file(&p);
-        e.into()
+        dsd2pcm::open_input(&p).unwrap_err().into()
     }
 }

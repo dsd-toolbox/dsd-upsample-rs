@@ -28,7 +28,7 @@ is always the 147/160 filter of [resampler design](resampler-design.md) (stopban
 at the new rate's Nyquist frequency, ripple within ±5e-12 dB), and every option below applies after it as for the 44.1 kHz
 family.
 
-Every output is written to a temporary `NAME.partN.EXT` next to it and renamed when the
+Every output is written to a hidden temporary `.dsd-upsample-XXXXXX.part` file next to it and renamed when the
 conversion succeeds; a failure or Ctrl-C removes it.
 
 | Exit status | Meaning |

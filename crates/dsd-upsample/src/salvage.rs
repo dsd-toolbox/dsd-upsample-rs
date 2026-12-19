@@ -82,7 +82,7 @@ impl DsdRead for CapDsd {
     fn info(&self) -> DsdInfo {
         self.info
     }
-    fn read_bytes(&mut self, max_bytes: usize, out: &mut [Vec<u8>]) -> Result<usize> {
+    fn read_bytes(&mut self, max_bytes: usize, out: &mut [Vec<u8>]) -> dsd2pcm::Result<usize> {
         if self.left == 0 {
             return Ok(0);
         }
@@ -111,7 +111,7 @@ impl PcmRead for CapPcm {
     fn info(&self) -> PcmInfo {
         self.info
     }
-    fn read_frames(&mut self, max_frames: usize, out: &mut [Vec<f64>]) -> Result<usize> {
+    fn read_frames(&mut self, max_frames: usize, out: &mut [Vec<f64>]) -> dsd2pcm::Result<usize> {
         if self.left == 0 {
             return Ok(0);
         }

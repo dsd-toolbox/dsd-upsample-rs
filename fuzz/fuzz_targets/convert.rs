@@ -18,7 +18,7 @@ mod common;
 use common::Bytes;
 use dsd_upsample::dsd2pcm::dsf::DsfWriter;
 use dsd_upsample::io::{DsdInfo, DsdRead, PcmInfo, PcmRead};
-use dsd_upsample::{Error, Input};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, InputFormat};
 use std::io::Cursor;
 
@@ -53,7 +53,7 @@ impl DsdRead for Src {
     fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
         let Some(op) = self.next() else { return Ok(0) };
         if op == 0xEE {
-            return Err(Error::Format("fuzz".into()));
+            return Err(dsd_upsample::dsd2pcm::Error::format(dsd_upsample::dsd2pcm::FormatErrorKind::Malformed, "fuzz"));
         }
         let n = (usize::from(op) * 37).min(max).min(self.budget);
         self.budget -= n;
@@ -72,7 +72,7 @@ impl PcmRead for Src {
     fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
         let Some(op) = self.next() else { return Ok(0) };
         if op == 0xEE {
-            return Err(Error::Format("fuzz".into()));
+            return Err(dsd_upsample::dsd2pcm::Error::format(dsd_upsample::dsd2pcm::FormatErrorKind::Malformed, "fuzz"));
         }
         let n = (usize::from(op) * 11).min(max).min(self.budget);
         self.budget -= n;

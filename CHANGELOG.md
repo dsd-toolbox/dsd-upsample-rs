@@ -25,6 +25,29 @@ All notable changes to this project are listed here. The format follows
   what dsd2pcm 0.1 used by default. One copy of dsd2pcm 0.2 now serves this crate and the
   programs that build on it; its readers take DSD128 and DSD256 files and carry its salvage fixes.
 
+- **Breaking (Rust API; 0.3.0, supersedes the paragraph above where they differ):** on dsd2pcm
+  0.3 (whose `DsdWrite` and `PcmRead` are no longer sealed) the crate's own copies of the
+  stream traits are gone: `dsd_upsample::io::{DsdRead, DsdWrite, PcmRead, DsdInfo, PcmInfo,
+  Input, open_input}` are dsd2pcm's, re-exported. `dsd_upsample::Error` stays the crate's own and
+  converts from dsd2pcm's; a source or sink of your own now returns `dsd2pcm::Result`
+  (`dsd2pcm::Error::format`, `unsupported` and `invalid` build the variants) instead of this
+  crate's. Migration: change the `Result` of your trait methods.
+- **Breaking (Rust API; 0.3.0):** progress and cancellation. `convert_with`, `convert_file_with`
+  and `convert_file_to` take `progress: &mut impl prodash::Progress` and `cancel: &AtomicBool`
+  in place of `Option<Progress>` (the `Progress` callback type is removed). `prodash` is
+  re-exported as `dsd2pcm::prodash`. The progress is initialised with the output samples per
+  channel and set to the samples written after every chunk (DSD output) or block (PCM output);
+  once the flag is set the conversion stops at the next one with `cancelled()`, as the callback
+  returning `false` did. `dsd2pcm::progress::FnProgress` wraps a function for callers that have
+  one; pass `&mut prodash::progress::Discard` and `&AtomicBool::new(false)` for neither.
+- **Breaking (Rust API; 0.3.0):** `dsd_upsample::id3` is removed; the tag writer is
+  `dsd2pcm::id3::write_v24_utf8` (the same function and the same bytes).
+- The temporary output file is made by the `tempfile` crate: `.dsd-upsample-XXXXXX.part` next to
+  the output (it was `NAME.partN.EXT`), with the mode a new file gets; it is removed on an
+  error, a cancel or a panic as before, and the output is replaced or created without
+  replacing (`no_overwrite`) as before. A killed process can still leave the file behind.
+  Output bytes are unchanged: the baseline hashes of 0.2.0 (`tests/baseline_published.rs`) hold.
+
 ### Added
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate

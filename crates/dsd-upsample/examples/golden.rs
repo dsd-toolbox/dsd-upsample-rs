@@ -186,8 +186,8 @@ mod tests {
     /// A file case hashes the DSF that convert_file writes, and a missing file is an error.
     #[test]
     fn file_case_matches_convert_file() {
-        let dir = std::env::temp_dir().join(format!("golden-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let _dir_guard = tempfile::tempdir().unwrap();
+        let dir = _dir_guard.path().to_path_buf();
         let input = dir.join("in.dsf");
         testsignal::write_dsd(&input, 64, &sine(2)).unwrap();
         let (h, n) = file_case(&input, 128, &dir).unwrap();
@@ -196,6 +196,5 @@ mod tests {
         // and a generated tone has none.
         assert_eq!((h, n), (hex(&want), wn));
         assert!(file_case(&dir.join("missing.dsf"), 128, &dir).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -13,6 +13,9 @@ use dsd_upsample::{convert, Options, Output};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
 
+mod common;
+use common::{Discard, Probe, NO};
+
 fn sine(level_db: f64, seconds: f64) -> Sine {
     Sine {
         freq: 1000,
@@ -444,8 +447,8 @@ fn bad_options_are_errors() {
 /// Converting a file onto itself (same path, or a hard link) is refused and leaves it intact.
 #[test]
 fn output_onto_input_is_refused() {
-    let dir = std::env::temp_dir().join(format!("dsdup-same-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let _dir_guard = tempfile::tempdir().unwrap();
+    let dir = _dir_guard.path().to_path_buf();
     let p = dir.join("in.dsf");
     let bytes = dsd_input(64, &sine(-6.0, 0.01));
     std::fs::write(&p, &bytes).unwrap();
@@ -551,7 +554,11 @@ fn short_input_is_an_error_not_endless_silence() {
         fn info(&self) -> dsd_upsample::io::DsdInfo {
             dsd_upsample::io::DsdInfo::new(self.0, 2_822_400, 1 << 40)
         }
-        fn read_bytes(&mut self, _: usize, _: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
+        fn read_bytes(
+            &mut self,
+            _: usize,
+            _: &mut [Vec<u8>],
+        ) -> dsd_upsample::dsd2pcm::Result<usize> {
             Ok(0)
         }
     }
@@ -590,7 +597,11 @@ fn short_source_is_refused_before_any_made_up_output() {
         fn info(&self) -> DsdInfo {
             DsdInfo::new(2, 2_822_400, self.declared)
         }
-        fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
+        fn read_bytes(
+            &mut self,
+            max: usize,
+            out: &mut [Vec<u8>],
+        ) -> dsd_upsample::dsd2pcm::Result<usize> {
             let n = (self.given / 8).min(max as u64) as usize;
             self.given -= 8 * n as u64;
             for o in out.iter_mut() {
@@ -603,7 +614,11 @@ fn short_source_is_refused_before_any_made_up_output() {
         fn info(&self) -> PcmInfo {
             PcmInfo::new(2, self.rate, self.declared)
         }
-        fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
+        fn read_frames(
+            &mut self,
+            max: usize,
+            out: &mut [Vec<f64>],
+        ) -> dsd_upsample::dsd2pcm::Result<usize> {
             let n = self.given.min(max as u64) as usize;
             self.given -= n as u64;
             for o in out.iter_mut() {
@@ -615,11 +630,11 @@ fn short_source_is_refused_before_any_made_up_output() {
     /// Counts the bytes per channel it is given.
     struct Count(u64);
     impl DsdWrite for Count {
-        fn write_bytes(&mut self, data: &[Vec<u8>]) -> dsd_upsample::Result<()> {
+        fn write_bytes(&mut self, data: &[Vec<u8>]) -> dsd_upsample::dsd2pcm::Result<()> {
             self.0 += data[0].len() as u64;
             Ok(())
         }
-        fn finish(&mut self, _: u64) -> dsd_upsample::Result<()> {
+        fn finish(&mut self, _: u64) -> dsd_upsample::dsd2pcm::Result<()> {
             Ok(())
         }
     }
@@ -694,7 +709,11 @@ fn unequal_channel_lengths_are_an_error() {
         fn info(&self) -> DsdInfo {
             DsdInfo::new(2, 2_822_400, 8 * 4096)
         }
-        fn read_bytes(&mut self, _: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
+        fn read_bytes(
+            &mut self,
+            _: usize,
+            out: &mut [Vec<u8>],
+        ) -> dsd_upsample::dsd2pcm::Result<usize> {
             for (c, o) in out.iter_mut().enumerate() {
                 o.extend(std::iter::repeat_n(0x69, self.len(c, 4096)));
             }
@@ -705,7 +724,11 @@ fn unequal_channel_lengths_are_an_error() {
         fn info(&self) -> PcmInfo {
             PcmInfo::new(2, 44_100, 1024)
         }
-        fn read_frames(&mut self, _: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
+        fn read_frames(
+            &mut self,
+            _: usize,
+            out: &mut [Vec<f64>],
+        ) -> dsd_upsample::dsd2pcm::Result<usize> {
             for (c, o) in out.iter_mut().enumerate() {
                 o.extend(std::iter::repeat_n(0.25, self.len(c, 1024)));
             }
@@ -737,8 +760,8 @@ fn unequal_channel_lengths_are_an_error() {
 #[test]
 fn file_output_container_and_tags() {
     use dsd_upsample::{convert_file_to, Container, FileOutput};
-    let dir = std::env::temp_dir().join(format!("dsdup-tags-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let _dir_guard = tempfile::tempdir().unwrap();
+    let dir = _dir_guard.path().to_path_buf();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 0.01))).unwrap();
     let out = dir.join("out.tmp");
@@ -753,7 +776,7 @@ fn file_output_container_and_tags() {
         salvage_note: false,
     };
     let o = Options::new(Output::Dsd { mult: 128 });
-    convert_file_to(&inp, &out, &o, &file, None).unwrap();
+    convert_file_to(&inp, &out, &o, &file, &mut Discard, &NO).unwrap();
     let r = DsfReader::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).unwrap();
     assert_eq!(
         r.metadata(),
@@ -767,7 +790,7 @@ fn file_output_container_and_tags() {
             no_overwrite: false,
             salvage_note: false,
         };
-        assert!(convert_file_to(&inp, &out, &o, &f, None).is_err());
+        assert!(convert_file_to(&inp, &out, &o, &f, &mut Discard, &NO).is_err());
     }
     // no_overwrite: the existing output is refused and left as it was
     let before = std::fs::read(&out).unwrap();
@@ -777,47 +800,32 @@ fn file_output_container_and_tags() {
     };
     let dsf_out = dir.join("out.dsf");
     std::fs::write(&dsf_out, &before).unwrap();
-    assert!(convert_file_to(&inp, &dsf_out, &o, &f, None).is_err());
+    assert!(convert_file_to(&inp, &dsf_out, &o, &f, &mut Discard, &NO).is_err());
     assert_eq!(std::fs::read(&dsf_out).unwrap(), before);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// PCM output reports progress during the conversion and can be cancelled part-way.
 #[test]
 fn pcm_output_progress_and_cancel() {
     use dsd_upsample::dsd2pcm::PcmRate;
-    let dir = std::env::temp_dir().join(format!("dsdup-pcmcancel-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let _dir_guard = tempfile::tempdir().unwrap();
+    let dir = _dir_guard.path().to_path_buf();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 1.0))).unwrap();
     let out = dir.join("out.wav");
     let o = Options::new(Output::Pcm(PcmRate::Hz176400));
-    let mut calls = 0;
-    let rep = dsd_upsample::convert_file_with(
-        &inp,
-        &out,
-        &o,
-        Some(&mut |done, total| {
-            assert!(done <= total);
-            calls += 1;
-            true
-        }),
-    )
-    .unwrap();
-    assert!(calls > 2, "{calls} progress calls");
+    let mut probe = Probe::new();
+    let flag = probe.flag();
+    let rep = dsd_upsample::convert_file_with(&inp, &out, &o, &mut probe, &flag).unwrap();
+    let seen = probe.seen();
+    assert!(seen.len() > 2, "{} progress calls", seen.len());
+    assert!(seen.windows(2).all(|p| p[0] <= p[1]));
+    assert!(seen.iter().all(|&d| Some(d) <= probe.max()));
     assert_eq!(rep.out_rate, 176_400);
-    let mut calls = 0;
-    let r = dsd_upsample::convert_file_with(
-        &inp,
-        &out,
-        &o,
-        Some(&mut |_, _| {
-            calls += 1;
-            calls < 2
-        }),
-    );
+    let mut probe = Probe::cancelling(1);
+    let flag = probe.flag();
+    let r = dsd_upsample::convert_file_with(&inp, &out, &o, &mut probe, &flag);
     assert!(r.as_ref().is_err_and(dsd_upsample::is_cancelled), "{r:?}");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// DSD bytes (MSB first) of a first-order sigma-delta modulation of `x(n)`.
@@ -905,9 +913,8 @@ fn input_mean_measures_the_dc_offset() {
 /// output).
 #[test]
 fn zero_sample_header_with_data_is_refused() {
-    let d = std::env::temp_dir().join(format!("dsdup-zero-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
+    let _d_guard = tempfile::tempdir().unwrap();
+    let d = _d_guard.path().to_path_buf();
     let mut bad = dsd_input(64, &sine(-6.0, 0.1));
     bad[64..72].copy_from_slice(&0u64.to_le_bytes());
     let data = u64::from_le_bytes(bad[84..92].try_into().unwrap()) - 12;
@@ -925,5 +932,4 @@ fn zero_sample_header_with_data_is_refused() {
     std::fs::write(&empty, dsd_input(64, &sine(-6.0, 0.0))).unwrap();
     let rep = dsd_upsample::convert_file(&empty, &out, &opts).unwrap();
     assert_eq!(rep.out_samples, 0);
-    std::fs::remove_dir_all(&d).unwrap();
 }

@@ -16,5 +16,12 @@ path = "src/main.rs"
 
 [dependencies]
 dsd-upsample = { path = "../dsd-upsample", version = "=0.2.0" }
-ctrlc = { version = "3.4", features = ["termination"] }
-same-file = "1.0.6"
+# SIGINT/SIGTERM (SIGHUP on Unix, Ctrl-Break on Windows) set the cancel flag.
+signal-hook.workspace = true
+# The `--json` lines.
+serde.workspace = true
+serde_json.workspace = true
+same-file.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

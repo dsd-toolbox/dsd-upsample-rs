@@ -19,7 +19,7 @@ const FOUT: f64 = 44_100.0 * 128.0;
 struct Collect(Vec<Vec<u8>>);
 
 impl DsdWrite for Collect {
-    fn write_bytes(&mut self, d: &[Vec<u8>]) -> dsd_upsample::Result<()> {
+    fn write_bytes(&mut self, d: &[Vec<u8>]) -> dsd_upsample::dsd2pcm::Result<()> {
         if self.0.is_empty() {
             self.0 = vec![Vec::new(); d.len()];
         }
@@ -28,7 +28,7 @@ impl DsdWrite for Collect {
         }
         Ok(())
     }
-    fn finish(&mut self, _: u64) -> dsd_upsample::Result<()> {
+    fn finish(&mut self, _: u64) -> dsd_upsample::dsd2pcm::Result<()> {
         Ok(())
     }
 }

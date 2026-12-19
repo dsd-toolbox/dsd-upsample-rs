@@ -270,10 +270,10 @@ mod tests {
     struct Null;
 
     impl DsdWrite for Null {
-        fn write_bytes(&mut self, _: &[Vec<u8>]) -> Result<()> {
+        fn write_bytes(&mut self, _: &[Vec<u8>]) -> dsd2pcm::Result<()> {
             Ok(())
         }
-        fn finish(&mut self, _: u64) -> Result<()> {
+        fn finish(&mut self, _: u64) -> dsd2pcm::Result<()> {
             Ok(())
         }
     }
