@@ -44,7 +44,10 @@ jobs:
                           f"{os.environ['API']}/repos/{os.environ['REPO']}/pulls/{os.environ['PR']}/files?limit=50&page={page}",
                           headers={"Authorization": "token " + os.environ["TOKEN"]})
                       batch = json.load(urllib.request.urlopen(req, timeout=30))
-                      names += [f["filename"] for f in batch]
+                      for f in batch:
+                          names.append(f["filename"])
+                          if f.get("previous_filename"):  # a rename: the old path counts too
+                              names.append(f["previous_filename"])
                       if len(batch) < 50:
                           break
                       page += 1
