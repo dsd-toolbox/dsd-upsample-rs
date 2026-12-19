@@ -21,7 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup default "$RUST_STABLE"
+      # The debug test run took 49 of this job's 70 minutes (measured, 14 days of runs, p50 34.5 min): the DSP
+      # tests are slow at opt-level 0. opt-level 2 keeps debug assertions and overflow checks (the point of the
+      # debug run) and compiles the same tests to code about as fast as the release run below.
       - name: make check (format, lints, fast tests in debug, Python unit tests)
+        env: {CARGO_PROFILE_DEV_OPT_LEVEL: "2"}
         run: make check
       - run: cargo test --locked --workspace --release
       - name: Heap-flat test with positive controls
