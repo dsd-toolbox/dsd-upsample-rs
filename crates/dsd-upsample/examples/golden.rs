@@ -186,7 +186,8 @@ mod tests {
     /// A file case hashes the DSF that convert_file writes, and a missing file is an error.
     #[test]
     fn file_case_matches_convert_file() {
-        let dir = std::env::temp_dir().join(format!("golden-test-{}", std::process::id()));
+        let _guard = tempfile::tempdir().unwrap();
+        let dir = _guard.path().to_path_buf();
         std::fs::create_dir_all(&dir).unwrap();
         let input = dir.join("in.dsf");
         testsignal::write_dsd(&input, 64, &sine(2)).unwrap();

@@ -775,8 +775,8 @@ mod tests {
     /// it sets the process-wide cancel flag.
     #[test]
     fn ctrl_c_counts_only_while_converting() {
-        let d = std::env::temp_dir().join(format!("dsdup-cli-unit-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _guard = tempfile::tempdir().unwrap();
+        let d = _guard.path().to_path_buf();
         std::fs::create_dir_all(&d).unwrap();
         let inp = d.join("in.dsf");
         let s = Sine {
