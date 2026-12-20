@@ -16,7 +16,7 @@ same-file = "1.0.6"
 ctrlc = { version = "3.4", features = ["termination"] }
 thiserror = "2"
 sha2 = "0.10"
-tempfile = "3.20"
+tempfile = "3.27"
 dsd-upsample = { path = "crates/dsd-upsample", version = "=0.2.0" }
 
 [profile.release]
