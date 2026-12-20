@@ -25,16 +25,15 @@ fn silent_dsf(path: &Path, samples: u64, pad: u8) {
     w.finish(samples).unwrap();
 }
 
-fn scratch() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dsdup-padding-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn scratch() -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::Builder::new().prefix("dsdup-").tempdir().unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 #[test]
 fn padding_bits_are_not_audio() {
-    let d = scratch();
+    let (_guard, d) = scratch();
     let samples = 8 * 35_280 + 3; // 0.1 s of DSD64 and 3 samples
     let (zero, idle) = (d.join("zero.dsf"), d.join("idle.dsf"));
     silent_dsf(&zero, samples, 0x00);

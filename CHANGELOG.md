@@ -31,6 +31,11 @@ All notable changes to this project are listed here. The format follows
   short room filter and salvage; the `stream` target checks that the output does not depend on
   how the input is split into pushes; a new `capi` target drives the C interface under
   AddressSanitizer; the salvage seeds include DSF and DFF files. No library change.
+- Dependencies: one `[workspace.dependencies]` table holds every version; `deny.toml` now denies two
+  versions of one crate (`multiple-versions = "deny"`). The library error type derives `std::error::Error`
+  with `thiserror` 2 (new runtime dependency; the messages and `source()` are unchanged). Test
+  scratch directories use `tempfile` (dev-dependency, pinned to 3.20: 3.27 pulls `getrandom` 0.4,
+  which needs Rust 1.85). The library MSRV stays 1.83: the msrv job compiles every target on 1.83.
 - **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
   dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
   API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the
