@@ -45,6 +45,7 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 - [Changelog](../CHANGELOG.md)
 - [Security policy](../SECURITY.md): how to report a vulnerability
+- [CI](ci.md): which check runs before a merge, and which runs after
 - [Release process](release.md)
 - [Release test plan](release-test-plan.md): what a release candidate must pass
 - [ARM test plan](arm64-test-plan.md): the aarch64 Linux legs, what they prove and what is not covered
