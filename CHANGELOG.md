@@ -7,6 +7,32 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- C interface: `dsdup_settings.modulator_name` (appended, 32 bytes; `dsdup_settings` grows from 56
+  to 88 bytes, older structs still read) selects a modulator by registry name, for example
+  `second-order`; an unknown name is refused. Empty keeps the `modulator` index. New example
+  `crates/dsd-upsample-capi/examples/modulators.c` lists the registry and picks one.
+
+### Changed
+- Public API, before 1.0 (issue 355): `Options`, `Report`, `FileOutput`, `modulator::Counters`,
+  `Gap` and the enums `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are
+  `#[non_exhaustive]`, so a later field or variant is not a breaking change. Build `Options` and
+  `FileOutput` with `new` or `default` and set fields; build a `Gap` with `Gap::new`; keep a
+  wildcard arm when matching the enums. `modulator::Modulator` and `testsignal` are
+  `#[doc(hidden)]` (internals, not covered by semver). The crate documentation states that the
+  `dsd2pcm` types in the API (`Output::Pcm`, `Options::cutoff`) follow `dsd2pcm`'s versions.
+  Output is unchanged.
+
+### Added
+- New crate `dsd-dsp` (issue 374, step 1): the filter tables, polyphase FIR, decimator, resampler,
+  filter presets and sigma-delta modulators moved out of `dsd-upsample` so that other products can
+  reuse them. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
+  unchanged; the table generators write to `crates/dsd-dsp`. Output is byte-identical (golden
+  hashes unchanged). `FilterPreset` and `ModulatorKind` now parse with `dsd_upsample::DspError`
+  (re-exported from `dsd-dsp`) instead of `dsd_upsample::Error`; the message is the same.
+  The rest of the API tidy-up follows in later steps.
+- `dsd-dsp` step 5 (issue 388): the FFT convolution of the room filter (`dsd_dsp::convolve`: the
+  partitioned overlap-save convolver, its FFT and `peak_gain_db`) moved into the crate. File
+  reading and validation of the filter stay in `dsd_upsample::Room`. Output is byte-identical.
 - `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
   append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
   builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel
@@ -25,6 +51,9 @@ All notable changes to this project are listed here. The format follows
   registered modulator (two integrators, noise transfer function (1 − z⁻¹)², Candy 1985) that
   ignores the order option. Its in-repository stability checks are unit tests; the C settings
   structure does not select a modulator yet (issue 296).
+- The registry measurement gate (`tests/registry_gate.rs`) now also walks every filter (stability,
+  1 kHz and 16 kHz flatness within 0.1 dB, in-band SINAD), and an entry may carry a reasoned
+  `gate_exception` that the gate prints (issue 379). How to add an entry: `docs/design.md`.
 
 ### Changed
 - Fuzzing (issue 353): the shared settings now cover DSD1024, the second-order modulator, a

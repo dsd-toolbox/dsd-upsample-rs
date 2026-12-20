@@ -28,7 +28,7 @@ step C smoke; RUSTUP_TOOLCHAIN=$stable CARGO_FLAGS=--locked tools/c-smoke.sh
 step C leak loop; RUSTUP_TOOLCHAIN=$stable CARGO_FLAGS=--locked tools/c-leak.sh 100
 # --allow-dirty: a working tree under development (CI checks a clean checkout without it).
 step crate licence files
-for c in dsd-upsample dsd-upsample-cli; do
+for c in dsd-dsp dsd-upsample dsd-upsample-cli; do
   list=$(cargo +"$stable" package --locked --allow-dirty --list -p "$c")
   for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
     printf '%s\n' "$list" | grep -qx "$f" || { echo "$c: $f is not in the package" >&2; exit 1; }
@@ -36,7 +36,7 @@ for c in dsd-upsample dsd-upsample-cli; do
   done
 done
 # The C library's crate has the same library name, so the Rust library is documented alone.
-step doc; RUSTDOCFLAGS='-D warnings' cargo +"$stable" doc --locked -p dsd-upsample --no-deps
+step doc; RUSTDOCFLAGS='-D warnings' cargo +"$stable" doc --locked -p dsd-dsp -p dsd-upsample --no-deps
 step quality compare unit tests; python3 -I tools/quality/test_compare.py
 step fuzz build; (cd fuzz && cargo +"$nightly" fuzz build)
 step done; echo "local-ci: all checks passed"

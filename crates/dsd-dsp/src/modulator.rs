@@ -34,6 +34,7 @@ pub const fn reset_run(mult: u32) -> u32 {
 
 /// Overload counters of one channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Counters {
     /// Input samples hard-limited to the stable range.
     pub limited: u64,
@@ -53,6 +54,10 @@ impl Counters {
 }
 
 /// CRFB modulator, orders 5 to 8.
+///
+/// Not part of the supported API: hidden from the documentation and free to change in any
+/// release.
+#[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct Modulator {
     order: usize,
@@ -69,7 +74,9 @@ pub struct Modulator {
 }
 
 impl Modulator {
-    pub(crate) fn new(t: &ModTable, limit: f64) -> Modulator {
+    /// A modulator from a coefficient table, hard-limiting its input to `limit`.
+    #[doc(hidden)]
+    pub fn new(t: &ModTable, limit: f64) -> Modulator {
         let mut m = Modulator {
             order: t.order,
             a: [0.0; 8],
@@ -91,7 +98,7 @@ impl Modulator {
 
     /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
     #[must_use]
-    pub(crate) fn for_rate(mut self, mult: u32) -> Modulator {
+    pub fn for_rate(mut self, mult: u32) -> Modulator {
         self.reset_run = reset_run(mult);
         self
     }
@@ -194,7 +201,8 @@ pub struct SecondOrder {
 }
 
 impl SecondOrder {
-    pub(crate) fn new(limit: f64) -> SecondOrder {
+    /// A second-order modulator, hard-limiting its input to `limit`.
+    pub fn new(limit: f64) -> SecondOrder {
         SecondOrder {
             x1: 0.0,
             x2: 0.0,
@@ -207,7 +215,7 @@ impl SecondOrder {
 
     /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
     #[must_use]
-    pub(crate) fn for_rate(mut self, mult: u32) -> SecondOrder {
+    pub fn for_rate(mut self, mult: u32) -> SecondOrder {
         self.reset_run = reset_run(mult);
         self
     }

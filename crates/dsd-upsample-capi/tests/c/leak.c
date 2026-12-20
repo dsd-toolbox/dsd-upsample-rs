@@ -36,6 +36,22 @@ static int32_t cancel_at(void *u, uint64_t d, uint64_t t) {
     return --*k > 0;
 }
 
+/* Writes a mono 16-bit 44100 Hz WAV impulse response (a few taps); returns 0 on success. */
+static int write_ir(const char *path) {
+    static const int16_t taps[16] = {16000, 4000, 0, 0, 1000, 0, 0, 0, -500, 0, 0, 0, 0, 0, 0, 0};
+    uint32_t data = (uint32_t)sizeof taps, rate = 44100, riff = 36 + data, brate = rate * 2;
+    uint16_t pcm = 1, ch = 1, align = 2, bits = 16;
+    uint32_t fmtlen = 16;
+    FILE *f = fopen(path, "wb");
+    if (!f) return 1;
+    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
+    fwrite(&fmtlen, 4, 1, f); fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f);
+    fwrite(&rate, 4, 1, f); fwrite(&brate, 4, 1, f); fwrite(&align, 2, 1, f);
+    fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
+    fwrite(taps, 1, sizeof taps, f);
+    return fclose(f) != 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 4) { fprintf(stderr, "usage: leak IN.dsf OUTDIR N\n"); return 2; }
     int n = atoi(argv[3]);
@@ -47,6 +63,10 @@ int main(int argc, char **argv) {
     static double pcm[44100];
     for (size_t i = 0; i < 44100; i++) pcm[i] = 0.2 * (double)((int)(i % 200) - 100) / 100.0;
     const double *one[1] = {pcm};
+    char irpath[4096];
+    snprintf(irpath, sizeof irpath, "%s/ir.wav", argv[2]);
+    if (write_ir(irpath)) { fprintf(stderr, "cannot write %s\n", irpath); return 1; }
+    static const double itaps[16] = {1.0, 0.25, 0, 0, 0.0625, 0, 0, 0, -0.03, 0, 0, 0, 0, 0, 0, 0};
     for (int i = 0; i < n; i++) {
         dsdup_settings s;
         dsdup_settings_init(&s, i % 2 ? DSDUP_OUT_DSD128 : DSDUP_OUT_DSD256);
@@ -94,6 +114,42 @@ int main(int argc, char **argv) {
             if (dsdup_stream_finish(fin, &o) != DSDUP_OK) return 1;
         } else {
             free(ow);
+        }
+        /* room filter: from a file and from taps; conversion and stream with it; the
+         * stream keeps its own reference after the handle is freed; error paths */
+        {
+            const char *paths[2] = {irpath, irpath};
+            dsdup_room *rm = NULL, *rt = NULL, *bad = NULL;
+            if (dsdup_room_load(paths, 1, &rm) == DSDUP_OK) {
+                double g;
+                dsdup_room_peak_gain_db(rm, &g);
+                dsdup_report rr;
+                dsdup_convert_file_room(argv[1], out, &s, rm, NULL, NULL, &rr);
+                dsdup_convert_file_room(argv[1], out, &s, rm, i % 2 ? cancel_at : NULL, &k, NULL);
+                dsdup_room_free(rm);
+            }
+            dsdup_room_load(paths, 2, &bad); /* one file per channel */
+            dsdup_room_free(bad);
+            bad = NULL;
+            const char *missing[1] = {"/nonexistent.wav"};
+            dsdup_room_load(missing, 1, &bad);
+            dsdup_room_load(paths, 0, &bad);
+            dsdup_room_load(NULL, 1, &bad);
+            if (dsdup_room_from_taps(44100, 1, 16, itaps, &rt) == DSDUP_OK) {
+                dsdup_stream *rs = NULL;
+                if (dsdup_stream_new_room(&s, rt, DSDUP_IN_PCM, 44100, 1, sink, NULL, &rs) == DSDUP_OK) {
+                    dsdup_room_free(rt); /* before push and finish */
+                    rt = NULL;
+                    dsdup_stream_push_pcm(rs, one, 44100);
+                    uint64_t o; dsdup_stream_finish(rs, &o);
+                    dsdup_stream_free(rs);
+                }
+                dsdup_room_free(rt);
+            }
+            dsdup_room_from_taps(44100, 7, 16, itaps, &bad);
+            dsdup_room_from_taps(48000, 1, 16, itaps, &bad);
+            dsdup_room_from_taps(44100, 1, 0, itaps, &bad);
+            dsdup_room_from_taps(44100, 1, 16, NULL, &bad);
         }
         dsdup_stream_new(&s, 9, 2822400, 2, sink, NULL, &st); /* error path */
     }

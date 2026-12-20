@@ -9,7 +9,7 @@
 use crate::filters::{DecimTable, InterpTable, ModTable, PhaseTable};
 
 /// DSD64 to 352.8 kHz, 664 taps (centre 328), pass 30000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_DSD64: DecimTable = DecimTable {
+pub static DECIM_DSD64: DecimTable = DecimTable {
     in_rate: 2822400,
     ratio: 8,
     center: 328,
@@ -184,7 +184,7 @@ pub(crate) static DECIM_DSD64: DecimTable = DecimTable {
 };
 
 /// DSD128 to 352.8 kHz, 1320 taps (centre 656), pass 30000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_DSD128: DecimTable = DecimTable {
+pub static DECIM_DSD128: DecimTable = DecimTable {
     in_rate: 5644800,
     ratio: 16,
     center: 656,
@@ -523,7 +523,7 @@ pub(crate) static DECIM_DSD128: DecimTable = DecimTable {
 };
 
 /// DSD256 to 352.8 kHz, 2616 taps (centre 1304), pass 30000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_DSD256: DecimTable = DecimTable {
+pub static DECIM_DSD256: DecimTable = DecimTable {
     in_rate: 11289600,
     ratio: 32,
     center: 1304,
@@ -1186,7 +1186,7 @@ pub(crate) static DECIM_DSD256: DecimTable = DecimTable {
 };
 
 /// x2 half-band interpolator to 176400 Hz, delay 19 output samples.
-pub(crate) static HB_176400: InterpTable = InterpTable {
+pub static HB_176400: InterpTable = InterpTable {
     out_rate: 176400,
     delay: 19,
     phases: [
@@ -1210,7 +1210,7 @@ pub(crate) static HB_176400: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 352800 Hz, delay 19 output samples.
-pub(crate) static HB_352800: InterpTable = InterpTable {
+pub static HB_352800: InterpTable = InterpTable {
     out_rate: 352800,
     delay: 19,
     phases: [
@@ -1234,7 +1234,7 @@ pub(crate) static HB_352800: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 705600 Hz, delay 17 output samples.
-pub(crate) static HB_705600: InterpTable = InterpTable {
+pub static HB_705600: InterpTable = InterpTable {
     out_rate: 705600,
     delay: 17,
     phases: [
@@ -1258,7 +1258,7 @@ pub(crate) static HB_705600: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 1411200 Hz, delay 13 output samples.
-pub(crate) static HB_1411200: InterpTable = InterpTable {
+pub static HB_1411200: InterpTable = InterpTable {
     out_rate: 1411200,
     delay: 13,
     phases: [
@@ -1281,7 +1281,7 @@ pub(crate) static HB_1411200: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 2822400 Hz, delay 11 output samples.
-pub(crate) static HB_2822400: InterpTable = InterpTable {
+pub static HB_2822400: InterpTable = InterpTable {
     out_rate: 2822400,
     delay: 11,
     phases: [
@@ -1303,7 +1303,7 @@ pub(crate) static HB_2822400: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 5644800 Hz, delay 11 output samples.
-pub(crate) static HB_5644800: InterpTable = InterpTable {
+pub static HB_5644800: InterpTable = InterpTable {
     out_rate: 5644800,
     delay: 11,
     phases: [
@@ -1325,7 +1325,7 @@ pub(crate) static HB_5644800: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 11289600 Hz, delay 11 output samples.
-pub(crate) static HB_11289600: InterpTable = InterpTable {
+pub static HB_11289600: InterpTable = InterpTable {
     out_rate: 11289600,
     delay: 11,
     phases: [
@@ -1347,7 +1347,7 @@ pub(crate) static HB_11289600: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 22579200 Hz, delay 11 output samples.
-pub(crate) static HB_22579200: InterpTable = InterpTable {
+pub static HB_22579200: InterpTable = InterpTable {
     out_rate: 22579200,
     delay: 11,
     phases: [
@@ -1369,7 +1369,7 @@ pub(crate) static HB_22579200: InterpTable = InterpTable {
 };
 
 /// x2 half-band interpolator to 45158400 Hz, delay 11 output samples.
-pub(crate) static HB_45158400: InterpTable = InterpTable {
+pub static HB_45158400: InterpTable = InterpTable {
     out_rate: 45158400,
     delay: 11,
     phases: [
@@ -1391,7 +1391,7 @@ pub(crate) static HB_45158400: InterpTable = InterpTable {
 };
 
 /// x2 steep interpolator to 88200 Hz, delay 199 output samples.
-pub(crate) static STEEP_44100: InterpTable = InterpTable {
+pub static STEEP_44100: InterpTable = InterpTable {
     out_rate: 88200,
     delay: 199,
     phases: [
@@ -1509,7 +1509,7 @@ pub(crate) static STEEP_44100: InterpTable = InterpTable {
 };
 
 /// x2 steep interpolator to 176400 Hz, delay 199 output samples.
-pub(crate) static STEEP_88200: InterpTable = InterpTable {
+pub static STEEP_88200: InterpTable = InterpTable {
     out_rate: 176400,
     delay: 199,
     phases: [
@@ -1627,7 +1627,7 @@ pub(crate) static STEEP_88200: InterpTable = InterpTable {
 };
 
 /// x2 steep interpolator to 352800 Hz, delay 199 output samples.
-pub(crate) static STEEP_176400: InterpTable = InterpTable {
+pub static STEEP_176400: InterpTable = InterpTable {
     out_rate: 352800,
     delay: 199,
     phases: [
@@ -1745,7 +1745,7 @@ pub(crate) static STEEP_176400: InterpTable = InterpTable {
 };
 
 /// CRFB order 5 for DSD64: OSR 64.000 (band 22050 Hz), H_inf 1.5, max stable input 0.5600.
-pub(crate) static MOD_DSD64_O5: ModTable = ModTable {
+pub static MOD_DSD64_O5: ModTable = ModTable {
     order: 5,
     umax: 0x3fe1eb851eb851ec,
     a: &[
@@ -1766,7 +1766,7 @@ pub(crate) static MOD_DSD64_O5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD64: OSR 64.000 (band 22050 Hz), H_inf 1.5, max stable input 0.5000.
-pub(crate) static MOD_DSD64_O6: ModTable = ModTable {
+pub static MOD_DSD64_O6: ModTable = ModTable {
     order: 6,
     umax: 0x3fe0000000000000,
     a: &[
@@ -1787,7 +1787,7 @@ pub(crate) static MOD_DSD64_O6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD64: OSR 64.000 (band 22050 Hz), H_inf 1.5, max stable input 0.5200.
-pub(crate) static MOD_DSD64_O7: ModTable = ModTable {
+pub static MOD_DSD64_O7: ModTable = ModTable {
     order: 7,
     umax: 0x3fe0a3d70a3d70a4,
     a: &[
@@ -1808,7 +1808,7 @@ pub(crate) static MOD_DSD64_O7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD64: OSR 64.000 (band 22050 Hz), H_inf 1.5, max stable input 0.5133.
-pub(crate) static MOD_DSD64_O8: ModTable = ModTable {
+pub static MOD_DSD64_O8: ModTable = ModTable {
     order: 8,
     umax: 0x3fe06d3a06d3a06d,
     a: &[
@@ -1830,7 +1830,7 @@ pub(crate) static MOD_DSD64_O8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD128: OSR 56.448 (band 50000 Hz), H_inf 1.5, max stable input 0.5600.
-pub(crate) static MOD_DSD128_O5: ModTable = ModTable {
+pub static MOD_DSD128_O5: ModTable = ModTable {
     order: 5,
     umax: 0x3fe1eb851eb851ec,
     a: &[
@@ -1851,7 +1851,7 @@ pub(crate) static MOD_DSD128_O5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD128: OSR 56.448 (band 50000 Hz), H_inf 1.5, max stable input 0.5400.
-pub(crate) static MOD_DSD128_O6: ModTable = ModTable {
+pub static MOD_DSD128_O6: ModTable = ModTable {
     order: 6,
     umax: 0x3fe147ae147ae148,
     a: &[
@@ -1872,7 +1872,7 @@ pub(crate) static MOD_DSD128_O6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD128: OSR 56.448 (band 50000 Hz), H_inf 1.5, max stable input 0.5200.
-pub(crate) static MOD_DSD128_O7: ModTable = ModTable {
+pub static MOD_DSD128_O7: ModTable = ModTable {
     order: 7,
     umax: 0x3fe0a3d70a3d70a4,
     a: &[
@@ -1893,7 +1893,7 @@ pub(crate) static MOD_DSD128_O7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD128: OSR 56.448 (band 50000 Hz), H_inf 1.5, max stable input 0.5000.
-pub(crate) static MOD_DSD128_O8: ModTable = ModTable {
+pub static MOD_DSD128_O8: ModTable = ModTable {
     order: 8,
     umax: 0x3fe0000000000000,
     a: &[
@@ -1915,7 +1915,7 @@ pub(crate) static MOD_DSD128_O8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD256: OSR 70.560 (band 80000 Hz), H_inf 1.5, max stable input 0.5600.
-pub(crate) static MOD_DSD256_O5: ModTable = ModTable {
+pub static MOD_DSD256_O5: ModTable = ModTable {
     order: 5,
     umax: 0x3fe1eb851eb851ec,
     a: &[
@@ -1936,7 +1936,7 @@ pub(crate) static MOD_DSD256_O5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD256: OSR 70.560 (band 80000 Hz), H_inf 1.5, max stable input 0.5200.
-pub(crate) static MOD_DSD256_O6: ModTable = ModTable {
+pub static MOD_DSD256_O6: ModTable = ModTable {
     order: 6,
     umax: 0x3fe0a3d70a3d70a4,
     a: &[
@@ -1957,7 +1957,7 @@ pub(crate) static MOD_DSD256_O6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD256: OSR 70.560 (band 80000 Hz), H_inf 1.5, max stable input 0.5000.
-pub(crate) static MOD_DSD256_O7: ModTable = ModTable {
+pub static MOD_DSD256_O7: ModTable = ModTable {
     order: 7,
     umax: 0x3fe0000000000000,
     a: &[
@@ -1978,7 +1978,7 @@ pub(crate) static MOD_DSD256_O7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD256: OSR 70.560 (band 80000 Hz), H_inf 1.5, max stable input 0.5000.
-pub(crate) static MOD_DSD256_O8: ModTable = ModTable {
+pub static MOD_DSD256_O8: ModTable = ModTable {
     order: 8,
     umax: 0x3fe0000000000000,
     a: &[
@@ -2000,7 +2000,7 @@ pub(crate) static MOD_DSD256_O8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD64, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
-pub(crate) static MOD_DSD64_A5: ModTable = ModTable {
+pub static MOD_DSD64_A5: ModTable = ModTable {
     order: 5,
     umax: 0x0000000000000000,
     a: &[
@@ -2021,7 +2021,7 @@ pub(crate) static MOD_DSD64_A5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD64, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD64_A6: ModTable = ModTable {
+pub static MOD_DSD64_A6: ModTable = ModTable {
     order: 6,
     umax: 0x0000000000000000,
     a: &[
@@ -2042,7 +2042,7 @@ pub(crate) static MOD_DSD64_A6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD64, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD64_A7: ModTable = ModTable {
+pub static MOD_DSD64_A7: ModTable = ModTable {
     order: 7,
     umax: 0x0000000000000000,
     a: &[
@@ -2063,7 +2063,7 @@ pub(crate) static MOD_DSD64_A7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD64, audio band: zeros over 0 to 20000 Hz, H_inf 1.35.
-pub(crate) static MOD_DSD64_A8: ModTable = ModTable {
+pub static MOD_DSD64_A8: ModTable = ModTable {
     order: 8,
     umax: 0x0000000000000000,
     a: &[
@@ -2085,7 +2085,7 @@ pub(crate) static MOD_DSD64_A8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD128, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
-pub(crate) static MOD_DSD128_A5: ModTable = ModTable {
+pub static MOD_DSD128_A5: ModTable = ModTable {
     order: 5,
     umax: 0x0000000000000000,
     a: &[
@@ -2106,7 +2106,7 @@ pub(crate) static MOD_DSD128_A5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD128, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD128_A6: ModTable = ModTable {
+pub static MOD_DSD128_A6: ModTable = ModTable {
     order: 6,
     umax: 0x0000000000000000,
     a: &[
@@ -2127,7 +2127,7 @@ pub(crate) static MOD_DSD128_A6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD128, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD128_A7: ModTable = ModTable {
+pub static MOD_DSD128_A7: ModTable = ModTable {
     order: 7,
     umax: 0x0000000000000000,
     a: &[
@@ -2148,7 +2148,7 @@ pub(crate) static MOD_DSD128_A7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD128, audio band: zeros over 0 to 20000 Hz, H_inf 1.3.
-pub(crate) static MOD_DSD128_A8: ModTable = ModTable {
+pub static MOD_DSD128_A8: ModTable = ModTable {
     order: 8,
     umax: 0x0000000000000000,
     a: &[
@@ -2170,7 +2170,7 @@ pub(crate) static MOD_DSD128_A8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD256, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
-pub(crate) static MOD_DSD256_A5: ModTable = ModTable {
+pub static MOD_DSD256_A5: ModTable = ModTable {
     order: 5,
     umax: 0x0000000000000000,
     a: &[
@@ -2191,7 +2191,7 @@ pub(crate) static MOD_DSD256_A5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD256, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD256_A6: ModTable = ModTable {
+pub static MOD_DSD256_A6: ModTable = ModTable {
     order: 6,
     umax: 0x0000000000000000,
     a: &[
@@ -2212,7 +2212,7 @@ pub(crate) static MOD_DSD256_A6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD256, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD256_A7: ModTable = ModTable {
+pub static MOD_DSD256_A7: ModTable = ModTable {
     order: 7,
     umax: 0x0000000000000000,
     a: &[
@@ -2233,7 +2233,7 @@ pub(crate) static MOD_DSD256_A7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD256, audio band: zeros over 0 to 20000 Hz, H_inf 1.35.
-pub(crate) static MOD_DSD256_A8: ModTable = ModTable {
+pub static MOD_DSD256_A8: ModTable = ModTable {
     order: 8,
     umax: 0x0000000000000000,
     a: &[
@@ -2255,7 +2255,7 @@ pub(crate) static MOD_DSD256_A8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
-pub(crate) static MOD_DSD512_A5: ModTable = ModTable {
+pub static MOD_DSD512_A5: ModTable = ModTable {
     order: 5,
     umax: 0x0000000000000000,
     a: &[
@@ -2276,7 +2276,7 @@ pub(crate) static MOD_DSD512_A5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD512_A6: ModTable = ModTable {
+pub static MOD_DSD512_A6: ModTable = ModTable {
     order: 6,
     umax: 0x0000000000000000,
     a: &[
@@ -2297,7 +2297,7 @@ pub(crate) static MOD_DSD512_A6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD512_A7: ModTable = ModTable {
+pub static MOD_DSD512_A7: ModTable = ModTable {
     order: 7,
     umax: 0x0000000000000000,
     a: &[
@@ -2318,7 +2318,7 @@ pub(crate) static MOD_DSD512_A7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD512, audio band: zeros over 0 to 20000 Hz, H_inf 1.35.
-pub(crate) static MOD_DSD512_A8: ModTable = ModTable {
+pub static MOD_DSD512_A8: ModTable = ModTable {
     order: 8,
     umax: 0x0000000000000000,
     a: &[
@@ -2340,7 +2340,7 @@ pub(crate) static MOD_DSD512_A8: ModTable = ModTable {
 };
 
 /// CRFB order 5 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.38.
-pub(crate) static MOD_DSD1024_A5: ModTable = ModTable {
+pub static MOD_DSD1024_A5: ModTable = ModTable {
     order: 5,
     umax: 0x0000000000000000,
     a: &[
@@ -2361,7 +2361,7 @@ pub(crate) static MOD_DSD1024_A5: ModTable = ModTable {
 };
 
 /// CRFB order 6 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD1024_A6: ModTable = ModTable {
+pub static MOD_DSD1024_A6: ModTable = ModTable {
     order: 6,
     umax: 0x0000000000000000,
     a: &[
@@ -2382,7 +2382,7 @@ pub(crate) static MOD_DSD1024_A6: ModTable = ModTable {
 };
 
 /// CRFB order 7 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.36.
-pub(crate) static MOD_DSD1024_A7: ModTable = ModTable {
+pub static MOD_DSD1024_A7: ModTable = ModTable {
     order: 7,
     umax: 0x0000000000000000,
     a: &[
@@ -2403,7 +2403,7 @@ pub(crate) static MOD_DSD1024_A7: ModTable = ModTable {
 };
 
 /// CRFB order 8 for DSD1024, audio band: zeros over 0 to 20000 Hz, H_inf 1.35.
-pub(crate) static MOD_DSD1024_A8: ModTable = ModTable {
+pub static MOD_DSD1024_A8: ModTable = ModTable {
     order: 8,
     umax: 0x0000000000000000,
     a: &[
@@ -2426,7 +2426,7 @@ pub(crate) static MOD_DSD1024_A8: ModTable = ModTable {
 
 /// Modulator table for a DSD rate multiple (64 to 1024), an order (5..=8) and a
 /// noise-shaping band (`wide`: the zeros spread to 22, 50 or 80 kHz).
-pub(crate) fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'static ModTable> {
+pub fn modulator(rate_mult: u32, order: usize, wide: bool) -> Option<&'static ModTable> {
     match (rate_mult, order, wide) {
         (64, 5, true) => Some(&MOD_DSD64_O5),
         (64, 6, true) => Some(&MOD_DSD64_O6),

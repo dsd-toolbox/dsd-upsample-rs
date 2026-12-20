@@ -24,7 +24,7 @@ use crate::modulator::{Counters, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
-use crate::room::{Convolver, Room};
+use crate::room::Room;
 use crate::tables;
 use crate::{Error, Result};
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
@@ -32,6 +32,7 @@ use dsd2pcm::dff::DffWriter;
 use dsd2pcm::dsf::DsfWriter;
 use dsd2pcm::wav::{WavFormat, WavWriter};
 use dsd2pcm::PcmOptions;
+use dsd_dsp::convolve::Convolver;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,7 @@ const RESAMPLE_DOWN: u32 = 160;
 
 /// What to produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Output {
     /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128, 256, 512 or 1024.
     Dsd {
@@ -67,6 +69,7 @@ pub enum Band {
 
 /// Conversion settings.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Options {
     /// Output kind and rate.
     pub output: Output,
@@ -205,6 +208,7 @@ pub const DEFAULT_GAIN_DB: f64 = -6.0;
 
 /// Result of one conversion.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Report {
     /// Input sample rate (Hz).
     pub in_rate: u32,
@@ -238,6 +242,7 @@ impl Report {
 
 /// Output container, by file extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Container {
     /// DSF.
     Dsf,
@@ -286,6 +291,7 @@ pub fn convert_file(input: &Path, output: &Path, opts: &Options) -> Result<Repor
 
 /// Output file settings beyond [`Options`].
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct FileOutput {
     /// The container; `None`: by the output's extension.
     pub container: Option<Container>,
@@ -1180,6 +1186,7 @@ fn interp_table(out_rate: u32) -> Option<&'static crate::filters::InterpTable> {
 
 /// The format of an input stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InputFormat {
     /// DSD, MSB-first bytes per channel, at `rate` Hz (DSD64, DSD128 or DSD256).
     Dsd {
@@ -1343,7 +1350,12 @@ pub(crate) fn build_range(
                     r.channels()
                 )));
             }
-            Some((at, r.rate(), crate::room::RoomPlan::new(), Arc::clone(r)))
+            Some((
+                at,
+                r.rate(),
+                dsd_dsp::convolve::ConvolverPlan::new(),
+                Arc::clone(r),
+            ))
         }
     };
     let room_delay = room.as_ref().map_or(0, |(_, rate, _, r)| {
@@ -1386,6 +1398,9 @@ pub(crate) fn build_range(
             modulator: match opts.modulator {
                 ModulatorKind::Crfb => Box::new(Modulator::new(table, limit).for_rate(mult)),
                 ModulatorKind::SecondOrder => Box::new(SecondOrder::new(limit).for_rate(mult)),
+                // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
+                // needs an arm here, so an unknown one falls back to the default.
+                _ => Box::new(Modulator::new(table, limit).for_rate(mult)),
             },
             bits: Vec::new(),
             packer: Packer {
