@@ -317,7 +317,7 @@ fn double_dash_ends_options() {
 /// An option's value may start with `-` or `--`: it is the value, not another option.
 #[test]
 fn option_values_may_start_with_a_dash() {
-    let d = scratch("dashvalue");
+    let (_guard, d) = scratch("dashvalue");
     let inp = d.join("in.dsf");
     assert!(bin()
         .arg("gen")
