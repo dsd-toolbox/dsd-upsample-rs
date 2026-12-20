@@ -29,6 +29,7 @@ jobs:
     runs-on: lab-container
     outputs:
       sha: ${{ steps.r.outputs.sha }}
+      is_rc: ${{ steps.r.outputs.is_rc }}
     steps:
       - name: Resolve the tested commit (no repository code is checked out in this job)
         id: r
@@ -43,6 +44,11 @@ jobs:
           [ "${#sha}" = 40 ] || { echo "not a full commit SHA: $sha"; exit 1; }
           echo "tested commit $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # RC-only ARM rule (owner, 20 Dec 2026, docs/arm64-lab.md): the lab ARM jobs run for release candidates only.
+          # is_rc is true when the ref (tag name or dispatch input) is vX.Y.Z-rcN; any other ref (branch, sha, final tag) is false.
+          if printf '%s\n' "$REF" | grep -Eq '^(refs/tags/)?v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$'; then is_rc=true; else is_rc=false; fi
+          echo "is_rc=$is_rc ($REF)"
+          echo "is_rc=$is_rc" >> "$GITHUB_OUTPUT"
   # Forgejo ends a task after 3 hours (server side), so item 1's four hours per target run as two
   # two-hour segments, the second starting from the first's corpus: the same target, four hours in all.
   fuzz-a:
@@ -800,6 +806,7 @@ jobs:
   # Step times are printed in the log and recorded in docs/arm64-test-plan.md.
   arm64:
     runs-on: lab-arm64
+    if: needs.resolve.outputs.is_rc == 'true'
     needs: [resolve, heap-flat, soak, c-leak, bytes-at-exit, valgrind, tsan, quality-low]
     timeout-minutes: 150
     container:
@@ -931,7 +938,7 @@ jobs:
   # Advisory ARM result (owner decision 19 Dec 2026): own commit status, never part of `candidate-gate / verdict`.
   arm-report:
     runs-on: lab-container
-    if: always()
+    if: always() && needs.resolve.outputs.is_rc == 'true'
     needs: [resolve, arm64]
     steps:
       - name: ARM status
