@@ -10,6 +10,17 @@
 //! fixed order without fused multiply-add, so the output bytes are the same on every
 //! platform and build profile.
 //!
+//! # Real-time rule
+//!
+//! After construction, a process call of a stage ([`filters`] interpolator, decimator and
+//! resampler, [`convolve::Convolver`], the [`modulator`]s, [`dither`]) does not allocate once
+//! its history and the caller's output buffer have reached their working size: all tables
+//! and scratch space are made in `new`, and a call only appends to the caller's `Vec` (the
+//! caller reserves capacity; a call that outgrows it reallocates in the caller's buffer, not
+//! in the stage). A new process path must keep this: no `Vec::push` or `resize` on a stage's
+//! own storage, no `Box`, no `String`. `tests/no_alloc.rs` counts allocations with a global
+//! allocator and fails when a process call allocates.
+//!
 //! The crate is being split out of dsd-upsample (issue 374). Items marked
 //! `#[doc(hidden)]` are used by dsd-upsample and are not yet a stable interface.
 #![forbid(unsafe_code)]
