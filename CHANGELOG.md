@@ -31,6 +31,11 @@ All notable changes to this project are listed here. The format follows
   short room filter and salvage; the `stream` target checks that the output does not depend on
   how the input is split into pushes; a new `capi` target drives the C interface under
   AddressSanitizer; the salvage seeds include DSF and DFF files. No library change.
+- CLI: `signal-hook` replaces `ctrlc` (SIGINT and SIGTERM, and SIGHUP on Unix, cancel cleanly; a
+  second signal quits with status 130; the "stopping" line on the first Ctrl-C is no longer
+  printed, as a signal handler may not print), and `serde_json` writes the `--json` lines. The
+  lines are the same except that U+2028 and U+2029 in a path or message are now written raw
+  instead of as `\u2028` and `\u2029` (both are valid JSON).
 - Dependencies: one `[workspace.dependencies]` table holds every version; `deny.toml` now denies two
   versions of one crate (`multiple-versions = "deny"`). The library error type derives `std::error::Error`
   with `thiserror` 2 (new runtime dependency; the messages and `source()` are unchanged). Test

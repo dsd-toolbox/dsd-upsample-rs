@@ -1,17 +1,17 @@
-# ThreadSanitizer on the CLI batch workers, after merge and on a nightly schedule.
-# The AddressSanitizer leak loop of 100 iterations stays in ci.yml (it took about two
-# minutes, so it is not split). The candidate gate still runs the longer leak loop.
-# See docs/ci.md.
+# ThreadSanitizer on the CLI batch workers, on a nightly schedule, by hand, and on v* tags.
+# Never runs on push to main or on pull requests. The AddressSanitizer leak loop of 100
+# iterations stays in ci.yml (it took about two minutes, so it is not split). The candidate
+# gate still runs the longer leak loop. See docs/ci.md.
 name: Sanitizers
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 permissions:
   contents: read
 env:
@@ -29,4 +29,5 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           prefix-key: tsan
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       - run: tools/gate/tsan.sh
