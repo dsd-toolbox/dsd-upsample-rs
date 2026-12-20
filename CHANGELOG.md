@@ -29,7 +29,10 @@ All notable changes to this project are listed here. The format follows
   unchanged; the table generators write to `crates/dsd-dsp`. Output is byte-identical (golden
   hashes unchanged). `FilterPreset` and `ModulatorKind` now parse with `dsd_upsample::DspError`
   (re-exported from `dsd-dsp`) instead of `dsd_upsample::Error`; the message is the same.
-  The room filter and the rest of the API tidy-up follow in later steps.
+  The rest of the API tidy-up follows in later steps.
+- `dsd-dsp` step 5 (issue 388): the FFT convolution of the room filter (`dsd_dsp::convolve`: the
+  partitioned overlap-save convolver, its FFT and `peak_gain_db`) moved into the crate. File
+  reading and validation of the filter stay in `dsd_upsample::Room`. Output is byte-identical.
 - `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
   append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
   builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel
