@@ -52,7 +52,7 @@ audio band to a frequency between 45 and 110 kHz, the other zeros Legendre-space
 
 ## 2. What was measured
 
-Everything was run on a lab runner with `tools/modulator/metrics.py` (1 kHz tone through the
+Everything was run on a Linux x86-64 machine with `tools/modulator/metrics.py` (1 kHz tone through the
 modulator alone, the analysers of `tools/measure`) and `tools/modulator/hold.py` (16 held
 adversarial signals, 60 s each, a state beyond 1000 in unscaled units counts as a blow-up).
 The default row was re-measured in the same runs and reproduces the
@@ -149,7 +149,7 @@ have; the candidate is fully described by `256:7:1.35:20000+90000`.
 
 ## 6. Reproducing
 
-On a machine with a C compiler, NumPy and SciPy (the figures above ran on a lab runner):
+On a machine with a C compiler, NumPy and SciPy:
 
 ```sh
 python tools/modulator/metrics.py m.jsonl --jobs 8 --cands \
