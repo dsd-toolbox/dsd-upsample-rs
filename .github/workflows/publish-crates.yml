@@ -1,4 +1,4 @@
-# Publishes dsd-upsample and dsd-upsample-cli to crates.io for a release tag that already exists and whose
+# Publishes dsd-dsp, dsd-upsample and dsd-upsample-cli to crates.io for a release tag that already exists and whose
 # own release.yml had no crates.io step (v0.2.0), or to finish a partial publish. Normal releases publish
 # from release.yml. Run by hand from main: Actions, "Publish crates", Run workflow, `tag` = vX.Y.Z.
 # Trusted publishing: crates.io accepts this repository, this file and the environment "crates-io" only. That
@@ -53,7 +53,7 @@ jobs:
       - name: Authenticate with crates.io (trusted publishing)
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9  # v1.0.6
-      - name: Publish dsd-upsample, then dsd-upsample-cli
+      - name: Publish dsd-dsp, dsd-upsample, then dsd-upsample-cli
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
@@ -61,7 +61,7 @@ jobs:
           listed() { # is crate $1 at $ver in the index?
             curl -fsS "https://crates.io/api/v1/crates/$1/$ver" -A "dsd-upsample-release" >/dev/null 2>&1
           }
-          for crate in dsd-upsample dsd-upsample-cli; do
+          for crate in dsd-dsp dsd-upsample dsd-upsample-cli; do
             if listed "$crate"; then echo "$crate $ver is already on crates.io; skipped"; continue; fi
             cargo publish --locked -p "$crate"
             for i in $(seq 1 30); do listed "$crate" && break; sleep 10; done
