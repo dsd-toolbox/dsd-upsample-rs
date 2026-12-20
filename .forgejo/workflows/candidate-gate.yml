@@ -35,6 +35,7 @@ jobs:
         id: r
         env:
           REF: ${{ inputs.ref || github.sha }}
+          TAGREF: ${{ inputs.ref || github.ref }}
           READ: ${{ secrets.GITHUB_TOKEN }}
           API: ${{ github.server_url }}/api/v1
           REPO: ${{ github.repository }}
@@ -44,10 +45,10 @@ jobs:
           [ "${#sha}" = 40 ] || { echo "not a full commit SHA: $sha"; exit 1; }
           echo "tested commit $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          # RC-only ARM rule (owner, 20 Dec 2026, docs/arm64-lab.md): the lab ARM jobs run for release candidates only.
+          # RC-only ARM rule (owner, 20 Dec 2026, docs/arm64-test-plan.md): the lab ARM jobs run for release candidates only.
           # is_rc is true when the ref (tag name or dispatch input) is vX.Y.Z-rcN; any other ref (branch, sha, final tag) is false.
-          if printf '%s\n' "$REF" | grep -Eq '^(refs/tags/)?v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$'; then is_rc=true; else is_rc=false; fi
-          echo "is_rc=$is_rc ($REF)"
+          if printf '%s\n' "$TAGREF" | grep -Eq '^(refs/tags/)?v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$'; then is_rc=true; else is_rc=false; fi
+          echo "is_rc=$is_rc ($TAGREF)"
           echo "is_rc=$is_rc" >> "$GITHUB_OUTPUT"
   # Forgejo ends a task after 3 hours (server side), so item 1's four hours per target run as two
   # two-hour segments, the second starting from the first's corpus: the same target, four hours in all.
