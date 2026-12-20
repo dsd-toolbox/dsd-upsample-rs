@@ -1,16 +1,17 @@
 # Full Miri of the C interface tests, split into five jobs that run side by side.
 # One job was about 70 minutes of execution. The slowest shard is about 15 minutes of tests,
-# plus one compile. Pull requests run only the short subset; see docs/ci.md.
+# plus one compile. Runs nightly, by hand, and on v* tags (never on push to main or on pull
+# requests). Pull requests run only the short subset; see docs/ci.md.
 name: Miri
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 permissions:
   contents: read
 env:
@@ -31,6 +32,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           prefix-key: miri
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       - name: Miri shard
         run: .github/scripts/miri-capi.sh "capi:${SHARD}/5"
         env:
