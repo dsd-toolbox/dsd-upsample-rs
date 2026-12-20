@@ -25,6 +25,7 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 - [Options](options.md): every command-line option
 - [C interface](c-api.md): `libdsd_upsample`
 - [Rust API](https://docs.rs/dsd-upsample) on docs.rs
+- [dsd-dsp for other programs](dsd-dsp-for-consumers.md): module map, version policy and real-time rule of the DSP crate
 
 ## Internals
 
