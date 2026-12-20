@@ -10,7 +10,8 @@ what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: 
 
 | Level | Runs on | Contents | Blocks |
 |---|---|---|---|
-| **Change** | Local CI on the branch (`tools/local-ci.sh`) | `cargo fmt`, `clippy -D warnings`, tests in debug and release on stable and the MSRV, the C smoke test and the C leak loop under AddressSanitizer, the short soak, the heap-flat test and its positive controls, the licence files in the crate packages, `cargo doc`, the quality gate's unit tests, the fuzz build | The merge |
+| **Change** | Pull request CI, the short set in [CI](ci.md). `tools/local-ci.sh` is that set plus the rest of the Linux checks, on one machine | format, clippy, debug tests, a release build, the C smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, docs | The merge |
+| **After merge** | GitHub Actions on the default branch, and a nightly schedule ([CI](ci.md)) | release tests on Linux, macOS and Windows, the full musl suite, full MSRV tests, full Miri, the longer fuzz, ThreadSanitizer | The release tag, via the `github-checks` status |
 | **Release candidate** | `vX.Y.Z-rcN` | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
 | **After the tag** | The published release assets and packages | [Install checks](#install-checks) | Nothing; a failure means a patch release |
 

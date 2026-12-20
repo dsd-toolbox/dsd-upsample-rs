@@ -52,6 +52,12 @@ All notable changes to this project are listed here. The format follows
   identical on every platform. Output without `--room` is unchanged. User guide: how to export a
   filter from REW (#201).
 
+### Fixed
+- `Stream`: an error from the `emit` callback now poisons the stream. The output of that call was
+  dropped, so later pushes and `finish` used to carry on with a gap and a wrong length; they now return
+  an error. In the C interface a non-zero output callback return makes the stream unusable after
+  `DSDUP_ERR_CANCELLED` (free it).
+
 ## 0.2.0 - 2026-12-13
 
 DSD512 and DSD1024 output, filter presets and saved settings, salvage mode for damaged input and several
