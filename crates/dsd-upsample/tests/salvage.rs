@@ -77,11 +77,11 @@ fn dsf_truncated_is_converted_up_to_the_last_whole_block() {
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert_eq!(
         rep.gaps,
-        vec![Gap {
-            position: good_bits,
-            length: declared - good_bits,
-            reason: GapReason::Truncated
-        }]
+        vec![Gap::new(
+            good_bits,
+            declared - good_bits,
+            GapReason::Truncated
+        )]
     );
     assert!(rep.damaged());
 
@@ -186,11 +186,7 @@ fn wav_truncated_reports_the_missing_frames() {
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert_eq!(
         rep.gaps,
-        vec![Gap {
-            position: 20_000,
-            length: 44_100 - 20_000,
-            reason: GapReason::Truncated
-        }]
+        vec![Gap::new(20_000, 44_100 - 20_000, GapReason::Truncated)]
     );
     // the same audio as a plain conversion of the same file
     let plain = d.join("plain.dsf");
@@ -469,11 +465,7 @@ fn flac_corrupt_frame_becomes_silence_of_the_same_length() {
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert_eq!(
         rep.gaps,
-        vec![Gap {
-            position: (5 * BS) as u64,
-            length: BS as u64,
-            reason: GapReason::Corrupt
-        }]
+        vec![Gap::new((5 * BS) as u64, BS as u64, GapReason::Corrupt)]
     );
     assert_eq!(
         std::fs::read(&out).unwrap(),
@@ -490,11 +482,7 @@ fn flac_damaged_header_loses_sync_and_resumes_at_the_next_frame() {
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert_eq!(
         rep.gaps,
-        vec![Gap {
-            position: (7 * BS) as u64,
-            length: BS as u64,
-            reason: GapReason::Corrupt
-        }]
+        vec![Gap::new((7 * BS) as u64, BS as u64, GapReason::Corrupt)]
     );
     assert_eq!(
         std::fs::read(&out).unwrap(),
@@ -512,11 +500,11 @@ fn flac_adjacent_damaged_frames_are_one_gap() {
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert_eq!(
         rep.gaps,
-        vec![Gap {
-            position: (3 * BS) as u64,
-            length: (2 * BS) as u64,
-            reason: GapReason::Corrupt
-        }]
+        vec![Gap::new(
+            (3 * BS) as u64,
+            (2 * BS) as u64,
+            GapReason::Corrupt
+        )]
     );
     assert_eq!(
         std::fs::read(&out).unwrap(),
@@ -535,16 +523,8 @@ fn flac_truncated_in_the_last_frame_and_damaged_before() {
     assert_eq!(
         rep.gaps,
         vec![
-            Gap {
-                position: (2 * BS) as u64,
-                length: BS as u64,
-                reason: GapReason::Corrupt
-            },
-            Gap {
-                position: ((NFRAMES - 1) * BS) as u64,
-                length: BS as u64,
-                reason: GapReason::Truncated
-            }
+            Gap::new((2 * BS) as u64, BS as u64, GapReason::Corrupt),
+            Gap::new(((NFRAMES - 1) * BS) as u64, BS as u64, GapReason::Truncated)
         ]
     );
     let mut want = silenced(2 * BS, 3 * BS);
@@ -667,11 +647,11 @@ fn flac_cut_keeps(name: &str, cut: impl Fn(&[usize]) -> usize, kept: usize) {
     assert!(rep.damaged());
     assert_eq!(
         rep.gaps,
-        vec![Gap {
-            position: (kept * BS) as u64,
-            length: ((NFRAMES - kept) * BS) as u64,
-            reason: GapReason::Truncated
-        }]
+        vec![Gap::new(
+            (kept * BS) as u64,
+            ((NFRAMES - kept) * BS) as u64,
+            GapReason::Truncated
+        )]
     );
     assert_eq!(
         std::fs::read(&out).unwrap(),
@@ -768,22 +748,8 @@ fn flac_fuzz_seeds_are_current_and_salvage_as_designed() {
     let (bs, total) = (SEED_BS as u64, (SEED_FRAMES * SEED_BS) as u64);
     let want = [
         (total, vec![]),
-        (
-            total,
-            vec![Gap {
-                position: 3 * bs,
-                length: bs,
-                reason: GapReason::Corrupt,
-            }],
-        ),
-        (
-            6 * bs,
-            vec![Gap {
-                position: 6 * bs,
-                length: 2 * bs,
-                reason: GapReason::Truncated,
-            }],
-        ),
+        (total, vec![Gap::new(3 * bs, bs, GapReason::Corrupt)]),
+        (6 * bs, vec![Gap::new(6 * bs, 2 * bs, GapReason::Truncated)]),
     ];
     let fuzz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz");
     for ((name, bytes), want) in seeds().into_iter().zip(want) {
@@ -875,11 +841,7 @@ fn flac_every_cut_keeps_exactly_the_whole_frames() {
             assert_eq!(got, None, "cut {cut}");
             continue;
         }
-        let gap = Gap {
-            position: whole * bs,
-            length: total - whole * bs,
-            reason: GapReason::Truncated,
-        };
+        let gap = Gap::new(whole * bs, total - whole * bs, GapReason::Truncated);
         assert_eq!(got, Some((whole * bs, vec![gap])), "cut {cut}");
     }
     assert_eq!(salvaged_pcm(&full), Some((total, vec![])));
@@ -912,10 +874,8 @@ fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
         let rep = convert_file_to(src, &out, &opts(true), &file, None).unwrap();
         (tag_of(&out), rep)
     };
-    let on = FileOutput {
-        salvage_note: true,
-        ..FileOutput::default()
-    };
+    let mut on = FileOutput::default();
+    on.salvage_note = true;
     // off: no tag; on: the note alone
     assert_eq!(run("off.dsf", FileOutput::default(), &inp).0, None);
     let n = ("salvage".to_string(), note);
@@ -927,11 +887,9 @@ fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
     );
     // with --tag values: appended after them
     let mut tags = vec![("title".to_string(), "T".to_string())];
-    let with = FileOutput {
-        tags: tags.clone(),
-        salvage_note: true,
-        ..FileOutput::default()
-    };
+    let mut with = FileOutput::default();
+    with.tags = tags.clone();
+    with.salvage_note = true;
     tags.push(n);
     assert_eq!(
         run("tags.dsf", with, &inp).0,
