@@ -1616,4 +1616,211 @@ mod tests {
             assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
         }
     }
+
+    /// The room-filter entry points with good and bad arguments and the peak gain.
+    /// No files; runs under Miri.
+    #[test]
+    fn room_from_taps_and_peak() {
+        let taps = [1.0f64, 0.25, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0];
+        let two: Vec<f64> = taps.iter().chain(taps.iter()).copied().collect();
+        let mut room: *mut DsdupRoom = std::ptr::NonNull::dangling().as_ptr();
+        // SAFETY (all calls below): pointers are NULL, or valid for the sizes passed.
+        unsafe {
+            // NULL out pointer; NULL taps (the out pointer is cleared).
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, taps.as_ptr(), std::ptr::null_mut()),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, std::ptr::null(), &mut room),
+                DSDUP_ERR_NULL
+            );
+            assert!(room.is_null());
+            // Channel counts 0 and 7, taps 0 and too many, rate, non-finite, all zeros.
+            for ch in [0u32, 7] {
+                assert_eq!(
+                    dsdup_room_from_taps(44_100, ch, 1, two.as_ptr(), &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            for frames in [0usize, dsd_upsample::room::MAX_TAPS + 1] {
+                assert_eq!(
+                    dsdup_room_from_taps(44_100, 1, frames, two.as_ptr(), &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            assert_eq!(
+                dsdup_room_from_taps(48_000, 1, 8, taps.as_ptr(), &mut room),
+                DSDUP_ERR_INVALID_ARGUMENT
+            );
+            for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let mut t = taps;
+                t[3] = bad;
+                assert_eq!(
+                    dsdup_room_from_taps(44_100, 1, 8, t.as_ptr(), &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            let zeros = [0.0f64; 8];
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, zeros.as_ptr(), &mut room),
+                DSDUP_ERR_INVALID_ARGUMENT
+            );
+            assert!(room.is_null());
+
+            // Good: mono and stereo.
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, taps.as_ptr(), &mut room),
+                DSDUP_OK
+            );
+            assert!(!room.is_null());
+            dsdup_room_free(room);
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 2, 8, two.as_ptr(), &mut room),
+                DSDUP_OK
+            );
+
+            // Peak gain: NULL arguments, then the value.
+            let mut g = 1234.0f64;
+            assert_eq!(
+                dsdup_room_peak_gain_db(std::ptr::null(), &mut g),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(
+                dsdup_room_peak_gain_db(room, std::ptr::null_mut()),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(g, 1234.0);
+            assert_eq!(dsdup_room_peak_gain_db(room, &mut g), DSDUP_OK);
+            assert!(g.is_finite() && g > 0.0, "peak gain {g}");
+
+            dsdup_room_free(room);
+        }
+    }
+
+    /// A stream made with a room keeps its own reference after `dsdup_room_free`. Not run
+    /// under Miri: a stream's filter design is too slow there (as for the short
+    /// conversions above); the room entry points are run by the test before it.
+    #[cfg(not(miri))]
+    #[test]
+    fn room_stream_outlives_room_handle() {
+        let taps = [1.0f64, 0.25, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0];
+        let two: Vec<f64> = taps.iter().chain(taps.iter()).copied().collect();
+        let mut room: *mut DsdupRoom = std::ptr::null_mut();
+        // SAFETY (all calls below): pointers are NULL, or valid for the sizes passed.
+        unsafe {
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 2, 8, two.as_ptr(), &mut room),
+                DSDUP_OK
+            );
+            // A stream with the room; free the room before pushing and finishing.
+            let s = settings(DSDUP_OUT_DSD256);
+            let mut st = std::ptr::null_mut();
+            assert_eq!(
+                dsdup_stream_new_room(
+                    &s,
+                    room,
+                    DSDUP_IN_PCM,
+                    44_100,
+                    2,
+                    Some(count),
+                    std::ptr::null_mut(),
+                    &mut st
+                ),
+                DSDUP_OK
+            );
+            assert!(!st.is_null());
+            dsdup_room_free(room);
+            dsdup_room_free(std::ptr::null_mut()); // NULL is ignored
+            let x = [0.1f64; 400];
+            let ch = [x.as_ptr(), x.as_ptr()];
+            let frames = x.len();
+            assert_eq!(dsdup_stream_push_pcm(st, ch.as_ptr(), frames), DSDUP_OK);
+            let mut n = 0u64;
+            assert_eq!(dsdup_stream_finish(st, &mut n), DSDUP_OK);
+            dsdup_stream_free(st);
+
+            // A NULL room means none;
+            // a NULL stream pointer is refused.
+            assert_eq!(
+                dsdup_stream_new_room(
+                    &s,
+                    std::ptr::null(),
+                    DSDUP_IN_PCM,
+                    44_100,
+                    2,
+                    Some(count),
+                    std::ptr::null_mut(),
+                    &mut st
+                ),
+                DSDUP_OK
+            );
+            dsdup_stream_free(st);
+            assert_eq!(
+                dsdup_stream_new_room(
+                    &s,
+                    std::ptr::null(),
+                    DSDUP_IN_PCM,
+                    44_100,
+                    2,
+                    Some(count),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut()
+                ),
+                DSDUP_ERR_NULL
+            );
+        }
+    }
+
+    /// `dsdup_room_load` and `dsdup_convert_file_room_sized` argument checks that need no
+    /// file (the file paths run in `tests/c/leak.c` under AddressSanitizer).
+    #[test]
+    fn room_load_and_convert_argument_checks() {
+        let mut room: *mut DsdupRoom = std::ptr::NonNull::dangling().as_ptr();
+        let p = c"ir.wav".as_ptr();
+        let two = [p, p];
+        let with_null = [p, std::ptr::null()];
+        // SAFETY: pointers are NULL or valid for the counts passed.
+        unsafe {
+            assert_eq!(
+                dsdup_room_load(two.as_ptr(), 1, std::ptr::null_mut()),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(
+                dsdup_room_load(std::ptr::null(), 1, &mut room),
+                DSDUP_ERR_NULL
+            );
+            assert!(room.is_null());
+            for n in [0usize, DSDUP_MAX_CHANNELS + 1] {
+                assert_eq!(
+                    dsdup_room_load(two.as_ptr(), n, &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            assert_eq!(
+                dsdup_room_load(with_null.as_ptr(), 2, &mut room),
+                DSDUP_ERR_NULL
+            );
+            assert!(room.is_null());
+
+            let s = settings(DSDUP_OUT_DSD128);
+            assert_eq!(
+                dsdup_convert_file_room_sized(
+                    std::ptr::null(),
+                    p,
+                    &s,
+                    std::ptr::null(),
+                    None,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    0
+                ),
+                DSDUP_ERR_NULL
+            );
+        }
+    }
 }
