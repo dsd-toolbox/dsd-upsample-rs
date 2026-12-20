@@ -108,7 +108,8 @@ fn stream(b: &mut Bytes<'_>) {
     let channels = u32::from(b.u8() % 8);
     let mut stop = u8::from(b.u8() % 8 == 0);
     let mut h: *mut DsdupStream = std::ptr::null_mut();
-    let sp = if b.u8() % 32 == 0 { std::ptr::null() } else { s.as_ptr().cast::<DsdupSettings>() };
+    // a buffer too short to hold `struct_size` is not a valid settings pointer: NULL instead
+    let sp = if b.u8() % 32 == 0 || s.len() < 4 { std::ptr::null() } else { s.as_ptr().cast::<DsdupSettings>() };
     // SAFETY: `sp` is NULL or points to `struct_size` readable bytes (the buffer is at
     // least that long); `r` is NULL or live; `stop` outlives the stream; `h` is writable.
     let rc = unsafe {
@@ -166,11 +167,13 @@ fuzz_target!(|data: &[u8]| {
         1 => {
             // The settings reader alone, on a buffer of the size its own header claims.
             let s = settings(&mut b);
+            // a buffer too short to hold `struct_size` is passed as NULL, never dangling
+            let sp = if s.len() < 4 { std::ptr::null() } else { s.as_ptr().cast::<DsdupSettings>() };
             let mut h: *mut DsdupStream = std::ptr::null_mut();
             let mut stop = 0u8;
             // SAFETY: as in `stream`.
             let rc = unsafe {
-                dsdup_stream_new(s.as_ptr().cast(), 0, 2_822_400, 2, Some(sink), (&mut stop as *mut u8).cast(), &mut h)
+                dsdup_stream_new(sp, 0, 2_822_400, 2, Some(sink), (&mut stop as *mut u8).cast(), &mut h)
             };
             if rc == DSDUP_OK {
                 // SAFETY: live, freed once.
