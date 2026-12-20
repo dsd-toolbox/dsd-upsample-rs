@@ -581,6 +581,8 @@ pub unsafe extern "C" fn dsdup_convert_file_salvage_sized(
                 reason: match g.reason {
                     GapReason::Truncated => DSDUP_GAP_TRUNCATED,
                     GapReason::Corrupt => DSDUP_GAP_CORRUPT,
+                    // a reason added later: the C ABI has these two values only
+                    _ => DSDUP_GAP_CORRUPT,
                 },
                 reserved: 0,
             };
@@ -629,10 +631,8 @@ unsafe fn convert_file_impl(
             std::mem::size_of::<DsdupReport>()
         )));
     }
-    let file = FileOutput {
-        no_overwrite: st.no_overwrite != 0,
-        ..FileOutput::default()
-    };
+    let mut file = FileOutput::default();
+    file.no_overwrite = st.no_overwrite != 0;
     let mut cb = |done: u64, total: u64| match progress {
         // SAFETY: a caller-supplied C function with this signature.
         Some(f) => unsafe { f(user, done, total) != 0 },

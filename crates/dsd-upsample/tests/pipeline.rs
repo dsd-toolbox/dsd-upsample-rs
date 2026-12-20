@@ -422,17 +422,20 @@ fn hot_input_is_limited_not_unstable() {
 fn bad_options_are_errors() {
     let input = dsd_input(64, &sine(-6.0, 0.01));
     for o in [
-        Options {
-            order: 4,
-            ..Options::new(Output::Dsd { mult: 256 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.order = 4;
+            o
         },
-        Options {
-            gain_db: 30.0,
-            ..Options::new(Output::Dsd { mult: 256 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.gain_db = 30.0;
+            o
         },
-        Options {
-            input_limit: Some(0.0),
-            ..Options::new(Output::Dsd { mult: 128 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 128 });
+            o.input_limit = Some(0.0);
+            o
         },
         Options::new(Output::Dsd { mult: 2048 }),
     ] {
@@ -479,21 +482,24 @@ fn hostile_options_are_errors() {
         -120.5,
         1e308,
     ] {
-        bad.push(Options {
-            gain_db: g,
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.gain_db = g;
+            o
         });
     }
     for l in [f64::NAN, 0.0, -0.5, 1.000_001, f64::INFINITY] {
-        bad.push(Options {
-            input_limit: Some(l),
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.input_limit = Some(l);
+            o
         });
     }
     for order in [0, 1, 4, 9, usize::MAX] {
-        bad.push(Options {
-            order,
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.order = order;
+            o
         });
     }
     for mult in [0, 1, 32, 127, 2048, 4096, u32::MAX] {
@@ -748,12 +754,9 @@ fn file_output_container_and_tags() {
         ("title".to_string(), "T".to_string()),
         ("SOURCE".to_string(), "x".to_string()),
     ];
-    let file = FileOutput {
-        container: Some(Container::Dsf),
-        tags: tags.clone(),
-        no_overwrite: false,
-        salvage_note: false,
-    };
+    let mut file = FileOutput::default();
+    file.container = Some(Container::Dsf);
+    file.tags = tags.clone();
     let o = Options::new(Output::Dsd { mult: 128 });
     convert_file_to(&inp, &out, &o, &file, None).unwrap();
     let r = DsfReader::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).unwrap();
@@ -763,20 +766,15 @@ fn file_output_container_and_tags() {
     );
     // DFF and WAV output take no tags
     for c in [Container::Dff, Container::Wav] {
-        let f = FileOutput {
-            container: Some(c),
-            tags: tags.clone(),
-            no_overwrite: false,
-            salvage_note: false,
-        };
+        let mut f = FileOutput::default();
+        f.container = Some(c);
+        f.tags = tags.clone();
         assert!(convert_file_to(&inp, &out, &o, &f, None).is_err());
     }
     // no_overwrite: the existing output is refused and left as it was
     let before = std::fs::read(&out).unwrap();
-    let f = FileOutput {
-        no_overwrite: true,
-        ..FileOutput::default()
-    };
+    let mut f = FileOutput::default();
+    f.no_overwrite = true;
     let dsf_out = dir.join("out.dsf");
     std::fs::write(&dsf_out, &before).unwrap();
     assert!(convert_file_to(&inp, &dsf_out, &o, &f, None).is_err());
