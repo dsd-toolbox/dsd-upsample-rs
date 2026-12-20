@@ -174,7 +174,8 @@ def main():
         def put(x):
             fh.write(json.dumps(x) + "\n")
             fh.flush()
-            print({k: (round(v, 1) if isinstance(v, float) else v) for k, v in x.items()}, flush=True)
+            print(json.dumps({k: (round(v, 1) if isinstance(v, float) else v) for k, v in x.items()}),
+                  flush=True)
         for j in mk(speed):  # alone, for the timing
             put(figures(j))
         with Pool(a.jobs) as pool:
