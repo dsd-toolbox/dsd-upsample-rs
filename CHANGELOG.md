@@ -35,6 +35,9 @@ All notable changes to this project are listed here. The format follows
   registered modulator (two integrators, noise transfer function (1 − z⁻¹)², Candy 1985) that
   ignores the order option. Its in-repository stability checks are unit tests; the C settings
   structure does not select a modulator yet (issue 296).
+- The registry measurement gate (`tests/registry_gate.rs`) now also walks every filter (stability,
+  1 kHz and 16 kHz flatness within 0.1 dB, in-band SINAD), and an entry may carry a reasoned
+  `gate_exception` that the gate prints (issue 379). How to add an entry: `docs/design.md`.
 
 ### Changed
 - Fuzzing (issue 353): the shared settings now cover DSD1024, the second-order modulator, a
