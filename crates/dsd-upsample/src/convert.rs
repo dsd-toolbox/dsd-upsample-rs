@@ -1386,6 +1386,9 @@ pub(crate) fn build_range(
             modulator: match opts.modulator {
                 ModulatorKind::Crfb => Box::new(Modulator::new(table, limit).for_rate(mult)),
                 ModulatorKind::SecondOrder => Box::new(SecondOrder::new(limit).for_rate(mult)),
+                // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
+                // needs an arm here, so an unknown one falls back to the default.
+                _ => Box::new(Modulator::new(table, limit).for_rate(mult)),
             },
             bits: Vec::new(),
             packer: Packer {
