@@ -100,7 +100,6 @@ fn command(gen: bool) -> Command {
         .arg(
             Arg::new("pos")
                 .num_args(0..)
-                .allow_hyphen_values(true)
                 .value_parser(value_parser!(OsString)),
         );
     for &k in values {
