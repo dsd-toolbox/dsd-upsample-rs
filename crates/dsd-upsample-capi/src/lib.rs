@@ -1617,11 +1617,10 @@ mod tests {
         }
     }
 
-    /// The room-filter entry points with good and bad arguments, then the handle's
-    /// lifetime: a stream made with a room keeps its own reference after
-    /// `dsdup_room_free`. No files; runs under Miri.
+    /// The room-filter entry points with good and bad arguments and the peak gain.
+    /// No files; runs under Miri.
     #[test]
-    fn room_from_taps_peak_stream_free() {
+    fn room_from_taps_and_peak() {
         let taps = [1.0f64, 0.25, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0];
         let two: Vec<f64> = taps.iter().chain(taps.iter()).copied().collect();
         let mut room: *mut DsdupRoom = std::ptr::NonNull::dangling().as_ptr();
@@ -1698,13 +1697,27 @@ mod tests {
             assert_eq!(dsdup_room_peak_gain_db(room, &mut g), DSDUP_OK);
             assert!(g.is_finite() && g > 0.0, "peak gain {g}");
 
+            dsdup_room_free(room);
+        }
+    }
+
+    /// A stream made with a room keeps its own reference after `dsdup_room_free`. Not run
+    /// under Miri: a stream's filter design is too slow there (as for the short
+    /// conversions above); the room entry points are run by the test before it.
+    #[cfg(not(miri))]
+    #[test]
+    fn room_stream_outlives_room_handle() {
+        let taps = [1.0f64, 0.25, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0];
+        let two: Vec<f64> = taps.iter().chain(taps.iter()).copied().collect();
+        let mut room: *mut DsdupRoom = std::ptr::null_mut();
+        // SAFETY (all calls below): pointers are NULL, or valid for the sizes passed.
+        unsafe {
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 2, 8, two.as_ptr(), &mut room),
+                DSDUP_OK
+            );
             // A stream with the room; free the room before pushing and finishing.
-            // Under Miri: the lowest output rate and few frames; the same unsafe paths.
-            let s = settings(if cfg!(miri) {
-                DSDUP_OUT_DSD64
-            } else {
-                DSDUP_OUT_DSD256
-            });
+            let s = settings(DSDUP_OUT_DSD256);
             let mut st = std::ptr::null_mut();
             assert_eq!(
                 dsdup_stream_new_room(
@@ -1724,7 +1737,7 @@ mod tests {
             dsdup_room_free(std::ptr::null_mut()); // NULL is ignored
             let x = [0.1f64; 400];
             let ch = [x.as_ptr(), x.as_ptr()];
-            let frames = if cfg!(miri) { 16 } else { x.len() };
+            let frames = x.len();
             assert_eq!(dsdup_stream_push_pcm(st, ch.as_ptr(), frames), DSDUP_OK);
             let mut n = 0u64;
             assert_eq!(dsdup_stream_finish(st, &mut n), DSDUP_OK);
