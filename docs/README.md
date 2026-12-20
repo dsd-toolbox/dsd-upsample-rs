@@ -35,6 +35,7 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 - [DSD512 and DSD1024 design note](dsd512-1024-design.md): proposal for the two new output rates and their validation plan
 - [DSD512 and DSD1024 research spike](research/dsd512-dsd1024-spike.md): implementations, papers and what they mean for the design note and its pass limits
 - [Trellis modulator research note](research/trellis.md): a small look-ahead trellis measured against the shipped loop on the acceptance gate; recommendation: no registry entry
+- [A second noise-shaping band](research/second-band.md): candidates for lower ultrasonic noise at DSD128 and DSD256, measured, with a go or no-go
 - [Resampler design](resampler-design.md): the 147/160 filter for 48 kHz-family input, its
   specification and measurements
 - [Measurements](measurements.md): noise floor, distortion, IMD, idle tones, overload, speed,
