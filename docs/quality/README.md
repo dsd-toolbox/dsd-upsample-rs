@@ -15,7 +15,7 @@ modulators.
 ## What is measured
 
 The suite is [`suites/upconverter.toml`](../../suites/upconverter.toml): a dsd-measure suite with
-dsd-measure 0.1.2 pinned in it. The converter is run as a black box through its command line.
+dsd-measure 0.1.4 pinned in it. The converter is run as a black box through its command line.
 Every conversion is measured twice per build:
 
 - **Part (a), equal explicit settings**: the same `--gain -3 --order 6` on both builds, so the
@@ -139,8 +139,8 @@ case counts, the builds' SHA-256 and a run in which the check fails on purpose.
 
 ## Run it
 
-On Linux, with dsd-measure 0.1.2 installed (`pipx install
-git+https://github.com/dsd-toolbox/dsd-measure@v0.1.2`) and the two release binaries:
+On Linux, with dsd-measure 0.1.4 installed (`pipx install
+git+https://github.com/dsd-toolbox/dsd-measure@v0.1.4`, commit `905a155`) and the two release binaries:
 
 ```sh
 tools/quality-compare.sh old/dsd-upsample new/dsd-upsample 0.1.0

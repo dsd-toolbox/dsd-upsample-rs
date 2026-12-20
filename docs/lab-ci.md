@@ -20,7 +20,7 @@ four hours each, in parallel), `heap-flat` (100 rounds, three positive controls)
 and 130 conversions under a counting allocator, with a leaking control), `valgrind` (memcheck of
 the 130-conversion run, with a leaking control), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
-`stability` (item 8), `quality` (item 7, dsd-measure 0.1.2 as the suite pins it, previous release
+`stability` (item 8), `quality` (item 7, dsd-measure 0.1.4 as the suite pins it, previous release
 against the candidate), `perf` (the candidate against the previous release on a quiet host) and
 `verdict`. The scripts are in `tools/gate/`.
 
