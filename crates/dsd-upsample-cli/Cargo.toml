@@ -15,7 +15,10 @@ name = "dsd-upsample"
 path = "src/main.rs"
 
 [dependencies]
-dsd-upsample = { path = "../dsd-upsample", version = "=0.2.0" }
-ctrlc = { version = "3.4", features = ["termination"] }
-clap = { version = "4.6", default-features = false, features = ["std", "error-context"] }
-same-file = "1.0.6"
+dsd-upsample.workspace = true
+ctrlc.workspace = true
+clap.workspace = true
+same-file.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

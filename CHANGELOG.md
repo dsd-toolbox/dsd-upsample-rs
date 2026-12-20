@@ -13,6 +13,12 @@ All notable changes to this project are listed here. The format follows
   `cli_args` fuzz target is removed with the hand-written splitting it covered.
 
 ### Added
+- `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
+  append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
+  builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel
+  stream, dither and room correction included; `Stream::reset` flushes for a seek;
+  `last_push_time` and `worst_push_time` report push durations. Output is unchanged
+  (byte-identical to `push_*` and to file conversion); tests `stream_realtime` and `stream_alloc`.
 - C interface: `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`) selects
   the modulator by registry index; the field was `reserved`, so 0 is unchanged and the layout is the same.
 - The seam for selectable filters and modulators: the `RateFilter` and `BitModulator` traits and
@@ -27,6 +33,11 @@ All notable changes to this project are listed here. The format follows
   structure does not select a modulator yet (issue 296).
 
 ### Changed
+- Dependencies: one `[workspace.dependencies]` table holds every version; `deny.toml` now denies two
+  versions of one crate (`multiple-versions = "deny"`). The library error type derives `std::error::Error`
+  with `thiserror` 2 (new runtime dependency; the messages and `source()` are unchanged). Test
+  scratch directories use `tempfile` (dev-dependency, pinned to 3.20: 3.27 pulls `getrandom` 0.4,
+  which needs Rust 1.85). The library MSRV stays 1.83: the msrv job compiles every target on 1.83.
 - **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
   dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
   API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the
