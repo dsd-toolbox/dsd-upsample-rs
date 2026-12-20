@@ -17,8 +17,8 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 ## Use
 
-- [User guide](user-guide.md): converting files, batch mode, test tones, JSON progress,
-  troubleshooting
+- [User guide](user-guide.md): converting files, batch mode, filter presets, modulators, room
+  correction, salvage mode, test tones, JSON progress, troubleshooting
 
 ## Reference
 
