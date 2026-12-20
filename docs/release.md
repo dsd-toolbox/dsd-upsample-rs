@@ -39,8 +39,8 @@ process shared by all DSD Toolbox projects is in
 3. Check the draft and publish it. The crates need no hand step: the `crates` job of `release.yml`
    runs after `publish` on the same tag, enters the environment `release` and gets a short-lived
    crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts
-   `release.yml` with that environment for both crates; no token is stored in CI). It publishes
-   `dsd-upsample`, waits for the index, then `dsd-upsample-cli`; a version already listed is
+   `release.yml` with that environment for all three crates; no token is stored in CI). It publishes
+   `dsd-dsp`, `dsd-upsample`, then `dsd-upsample-cli`, waiting for each in the index; a version already listed is
    skipped, so re-running the failed job finishes a partial publish. The environment (`release` for
    the `crates` job, `crates-io` for the manual `publish-crates.yml`) needs required reviewers, and
    `publish-crates.yml` refuses a tag whose commit is not an ancestor of `main`. You do not need to wait for

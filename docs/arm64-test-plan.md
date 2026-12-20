@@ -42,7 +42,7 @@ token, which could never have said yes.
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | by hand | no | runner label `lab-arm64` |
 | `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | by hand | no | `lab-arm64` |
-| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | candidate tag, candidate gate by hand | yes: part of `candidate-gate / verdict` | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
+| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | candidate tag, candidate gate by hand | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
@@ -69,7 +69,7 @@ slot). Wide matrix: everything else. Both run nightly or by hand.
 
 The release does not wait for the board, and no workflow reads the ARM legs: the release workflow
 builds and tests the Linux aarch64 files natively on GitHub's ARM runner, together with the other
-files. The ARM check on the board is a job of the candidate gate and so part of its verdict; `test-arm64` and the wide legs of `arm64.yml` are extra checks started by hand.
+files. The ARM check on the board is an advisory job of the candidate gate (posts `candidate-gate / arm`); `test-arm64` and the wide legs of `arm64.yml` are extra checks started by hand.
 
 ## Product specifics
 

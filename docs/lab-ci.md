@@ -2,7 +2,8 @@
 
 # CI on the lab's own runners
 
-The lab's Forgejo server runs the short checks on every push and pull request. On push to the
+The lab's Forgejo server runs the short checks on every pull request, and only `doc` on pushes
+to `main`. On push to the
 default branch, GitHub runs only two short jobs (`check` and `lint`); the full portable suite
 runs on GitHub's nightly schedule, by hand, and (except the duplicated 4-OS matrix) on `v*` tags.
 Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs here.
@@ -10,8 +11,8 @@ Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what r
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
-| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the job `arm64`), then `candidate-gate / verdict` |
+| `ci.yml` | pull requests (`doc` only on push to `main`) | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
+| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the advisory job `arm64`), then `candidate-gate / verdict` |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
 Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream`, `convert` and `cli_args`,

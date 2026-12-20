@@ -15,7 +15,7 @@ flowchart LR
   B["DSD128, DSD256"] -- "byte-LUT Kaiser FIR (30/70 kHz)" --> P
   C["PCM 44.1 to 176.4 kHz"] -- "steep ×2 + half-bands" --> P
   R["PCM 48, 96, 192, 384 kHz"] -- "×147/160 polyphase, then as 44.1 to 352.8 kHz" --> C
-  P["PCM 352.8 kHz"] --> G["gain"] --> H["×2 half-bands"] --> D["TPDF dither (optional)"] --> L["limit"] --> M["CRFB modulator"] --> O["DSD64 (from PCM), DSD128 to DSD1024"]
+  P["PCM 352.8 kHz"] --> G["gain"] --> H["×2 half-bands"] --> D["TPDF dither (optional)"] --> L["limit"] --> M["modulator (CRFB or second-order)"] --> O["DSD64 (from PCM), DSD128 to DSD1024"]
 ```
 
 - **Containers and DSD64 decimation** come from the `dsd2pcm` crate (a crates.io
@@ -58,9 +58,9 @@ flowchart LR
 
 ## Determinism
 
-All filter and modulator coefficients are committed tables (`tables.rs` from
-`tools/gen_tables.py` and `resample_table.rs` from `tools/gen_resampler.py`, stored as f64 bit
-patterns). Two structures are derived from them at start-up without any library maths: the
+All filter and modulator coefficients are committed tables in `dsd-dsp` (`crates/dsd-dsp/src/tables.rs`
+from `tools/gen_tables.py`, `preset_tables.rs` from `tools/gen_filters.py`, and `resample_table.rs`
+from `tools/gen_resampler.py`, stored as f64 bit patterns). Two structures are derived from them at start-up without any library maths: the
 byte lookup tables of the DSD decimator, each entry a sum of eight committed taps with signs
 in a fixed order, and the resampler's 147 polyphase branches, copied from the stored half of
 its taps. The gain factor comes from dsd2pcm's fixed-order `db_to_linear`, test
@@ -69,7 +69,7 @@ order; Rust never contracts to FMA and no target-specific features are enabled. 
 SHA-256 hashes of fixed synthetic conversions are checked in debug and release, and CI
 checks them on Linux x86_64, macOS (arm64) and Windows x64, and on
 `x86_64-unknown-linux-musl` (`tools/musl-check.sh`: the test suite and the golden hashes;
-the C library as a shared object on musl is not covered yet, tracked for 0.1.2).
+the PR CI `musl` job checks linking the C shared library on musl, [CI](ci.md)).
 
 Each channel is converted on its own: without dither, a 1-channel stream fed one channel
 gives the bytes of that channel in a multichannel stream, for DSD and PCM input
@@ -222,7 +222,7 @@ No setting promises identical bytes in later releases.
   [measurements](measurements.md#48-khz-family-input).
 
 ## Seam and registry (issue 296)
-The rate-change stages and the modulator sit behind two traits in `registry.rs`: `RateFilter`
+The rate-change stages and the modulator sit behind two traits in `crates/dsd-dsp/src/registry.rs` (re-exported as `dsd_upsample::registry`): `RateFilter`
 (process a block, keep history) and `BitModulator` (process a block into bits, report overload
 counts, reset). The x2 interpolators and the CRFB modulator are the first implementations; the
 default output is byte-identical (the golden hashes are unchanged). `registry::filters()` and
@@ -230,9 +230,11 @@ default output is byte-identical (the golden hashes are unchanged). `registry::f
 design and the document that records its figures; the CLI (`--list-filters`, `--list-modulators`)
 and the C interface (`dsdup_registry_count`, `dsdup_registry_entry`) list from there. A unit test
 refuses an incomplete entry. `--modulator` (and `Options::modulator`) select a modulator by name;
-the second entry, `second-order`, was added through the seam with no change in the CLI listing or
-the C listing. Still to do: a user-supplied filter stage (room correction fits there), and
-using the shared `dsd-signal` design code once it is published.
+the C interface selects one by registry index (`dsdup_settings.modulator`) or by name
+(`dsdup_settings.modulator_name`). The second entry, `second-order`, was added through the seam
+with no change in the CLI listing or the C listing. Still to do: routing room correction
+(implemented separately via `--room`, `Room`, and `dsdup_room_*`) through a user-supplied
+`RateFilter` stage, and using the shared `dsd-signal` design code once it is published.
 
 ### Adding an entry
 
@@ -246,7 +248,7 @@ name when a limit is missed:
 - every filter: the same stability on squares, a step and a 20 kHz sine from 44.1 and
   352.8 kHz PCM; tones at 1 kHz and 16 kHz within 0.1 dB of each other; the same SINAD floor.
 
-To add an entry: add its `Entry` record in `registry.rs` (name, description, source, figures
+To add an entry: add its `Entry` record in `crates/dsd-dsp/src/registry.rs` (name, description, source, figures
 document), add the selectable kind (`ModulatorKind` or `FilterPreset`, in the same order),
 and run `cargo test`; the gate picks it up with no other change. If the entry cannot meet a
 limit for a reason that is part of its design, set `gate_exception: Some("which limit and
@@ -257,8 +259,9 @@ of [modulator design](modulator-design.md#acceptance-gate); the candidate gate d
 
 ## Not supported yet
 
-Later phases may add DSD512 and DSD1024 output, filter presets, a second noise-shaping band
-with lower ultrasonic noise, and a trellis modulator.
+Later phases may add a second noise-shaping band with lower ultrasonic noise
+([research note](research/second-band.md)), and a trellis modulator. DSD512 and DSD1024 output
+shipped in 0.2.0 and still await dsd-measure validation.
 Speed work (SIMD across channels) must keep the output of a release byte-identical to its
 scalar code on every platform.
 
