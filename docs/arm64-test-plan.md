@@ -44,14 +44,14 @@ token, which could never have said yes.
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | by hand | no | runner label `lab-arm64` |
 | `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | by hand | no | `lab-arm64` |
-| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | candidate tag, candidate gate by hand | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
+| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | release candidates only (`v*-rc*` tags, or candidate-gate dispatch with an RC tag `ref`); not nightly dispatches of `main` | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
 Measured times of the `arm64` job (the job prints `TIME ...` lines and keeps them in the artifact `arm64`): not yet measured; the first candidate-gate run on judy fills this line, and the limit of the job is then set from it. No valgrind, fuzzing, Miri or long soak on ARM (x86 covers them), no emulation, and no wide userland matrix in the gate.
 
 Small set: `test-arm64` and `musl-arm64` (about 15 to 30 minutes of the one
-slot). Wide matrix: everything else. Both run nightly or by hand.
+slot). Wide matrix: everything else. Both run by hand only (`arm64.yml`); the release check (`candidate-gate.yml` `arm64`) runs on release candidates only.
 
 ## Not covered
 
