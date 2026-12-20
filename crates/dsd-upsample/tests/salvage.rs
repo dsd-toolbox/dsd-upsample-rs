@@ -815,11 +815,10 @@ fn dsd_seeds() -> [(&'static str, Vec<u8>); 3] {
     let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 64, None).unwrap();
     testsignal::write_dsd_to(&mut w, 64, &s).unwrap();
     let dsf = w.into_inner().into_inner();
-    let d = scratch("seeds");
+    let (_guard, d) = scratch("seeds");
     let p = d.join("seed.dff");
     testsignal::write_dsd(&p, 64, &s).unwrap();
     let dff = std::fs::read(&p).unwrap();
-    let _ = std::fs::remove_dir_all(&d);
     let dff_cut = dff[..dff.len() / 4 * 3].to_vec();
     [
         ("dsf-clean.dsf", dsf),
