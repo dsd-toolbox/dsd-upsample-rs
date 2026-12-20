@@ -18,7 +18,8 @@ Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream`, `con
 four hours each, in parallel), `heap-flat` (100 rounds, three positive controls), `soak`
 (`SOAK_N=1200`), `c-leak` (`tools/c-leak.sh 1000` with a leaking control), `bytes-at-exit` (1, 10
 and 130 conversions under a counting allocator, with a leaking control), `valgrind` (memcheck of
-the 130-conversion run, with a leaking control), `hour-run` (item 2, batch rounds for an hour),
+the 130-conversion set, run as three shards, each its own valgrind process of 43 or 44
+conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
 `stability` (item 8), `quality` (item 7, dsd-measure 0.1.2 as the suite pins it, previous release
 against the candidate), `perf` (the candidate against the previous release on a quiet host) and

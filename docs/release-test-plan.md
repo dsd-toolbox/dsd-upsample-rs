@@ -62,7 +62,9 @@ must fail it.
   failure paths, hostile files) the live heap equals the baseline to the byte and the threads
   are back.
 - Bytes at exit: the release CLI under a preloaded counting allocator, batch mode with 1, 10
-  and 130 conversions, plus valgrind memcheck on the 130 run; the bytes still allocated at
+  and 130 conversions, plus valgrind memcheck over the 130 conversions, run as three shards (three separate valgrind
+  processes of 43 or 44 conversions each, together covering every file once; the evidence is one
+  log per shard); the bytes still allocated at
   exit do not depend on the number of conversions, and every remaining block is named.
 - ThreadSanitizer (`tools/gate/tsan.sh`): the CLI built with `-Zsanitizer=thread -Zbuild-std`, a multi-file batch and
   batches cancelled by SIGINT; any reported race is red, and a deliberately racing C program must be caught.
