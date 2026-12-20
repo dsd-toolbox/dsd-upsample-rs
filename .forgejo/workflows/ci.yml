@@ -1,4 +1,4 @@
-# Short checks on every push and pull request. Jobs run at the same time; a new push to the
+# Short checks on every pull request (a push of main runs only `doc`). Jobs run at the same time; a new push to the
 # same branch cancels the run that is already going. The long portable checks (full Miri, the
 # long fuzz, ThreadSanitizer, release tests, macOS and Windows) run on GitHub after merge.
 # On a push of main only `doc` (the pipeline and gate self-tests, which GitHub does not run) runs here (devsys#2410).
@@ -23,8 +23,8 @@ jobs:
     # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     if: ${{ github.event_name == 'pull_request' }}
     # A pull request whose every file is Markdown under docs/ (not docs/quality/ or
-    # docs/options.md, which tests and gate scripts read) skips the Rust jobs. Push to main,
-    # anything unreadable and every other change run them. The doc job still runs.
+    # docs/options.md, which tests and gate scripts read) skips the Rust jobs. Anything
+    # unreadable and every other change run them; a push to main does not run this job. The doc job still runs.
     runs-on: pipeline-small
     timeout-minutes: 5
     outputs:
