@@ -34,6 +34,7 @@ pub const fn reset_run(mult: u32) -> u32 {
 
 /// Overload counters of one channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Counters {
     /// Input samples hard-limited to the stable range.
     pub limited: u64,
@@ -53,6 +54,10 @@ impl Counters {
 }
 
 /// CRFB modulator, orders 5 to 8.
+///
+/// Not part of the supported API: hidden from the documentation and free to change in any
+/// release.
+#[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct Modulator {
     order: usize,
