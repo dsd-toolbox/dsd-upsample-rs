@@ -33,8 +33,8 @@ with the default order 6.
   signals at DSD64 and DSD128, where the shipped loop clips on the random-step holds at
   the input limit; at DSD256 only K = 8, D = 16 is clean. Depth 2 (K = 2, D = 4) does not
   hold the loop at all.
-- **Speed: about 14 times the cost of the shipped loop** at K = 4, D = 8 (DSD64, one
-  measurement; more at K = 8, see [Speed](#speed)).
+- **Speed: 9 to 14 times the cost of the shipped loop** at K = 4, D = 8 and 20 to 33 times
+  at K = 8, D = 16 (see [Speed](#speed)).
 - **Recommendation: no registry entry** (see [Recommendation](#recommendation)).
 
 ## What was built
@@ -131,18 +131,20 @@ at DSD64 (4 times rate/64 at the others), which is harsher than any input the ch
 
 ### Speed
 
-Nanoseconds per output bit, best of 3, DC input at 0.3, order 6 (the cost per bit does not
-depend on the rate, only the number of bits does):
+Nanoseconds per output bit, best of 3, DC input at 0.3, order 6, modulator alone, one run
+on a shared CI machine (the plain figure moved from 16.6 to 27.2 ns between rates, so the
+ratios carry about ±30 %; an earlier run gave 17.6 ns plain and 244.7 ns for K=4, D=8):
 
-| Config | ns per bit | Against plain |
-|---|--:|--:|
-| plain (shipped recurrence) | 17.6 | 1.0 |
-| K=4, D=8 | 244.7 | 13.9 |
+| Output | plain | K=2, D=4 | K=4, D=8 | K=8, D=16 |
+|---|--:|--:|--:|--:|
+| DSD64 | 27.2 | 117.8 | 252.0 | 541.2 |
+| DSD128 | 16.6 | 105.2 | 228.3 | 495.9 |
+| DSD256 | 19.2 | 116.0 | 238.1 | 625.3 |
 
-**Not yet measured:** K = 2 and K = 8, and the other rates. A run for them (all four configs at
-three rates, `--what speed`) was queued on the CI machine and had not started when this
-note was written; its figures are to be added here. By count the K = 8 trellis does 16 state
-updates per bit against 1, so it is expected near twice the K = 4 cost.
+Against plain that is 4 to 6 times for K=2, 9 to 14 times for K=4 and 20 to 33 times for K=8.
+The cost per bit does not depend on the rate; the bits per second do. At DSD256 the K=8
+trellis costs 625 ns x 11.3 M bits/s, about 7 core-seconds per second of audio, so it could
+not run in real time on one core.
 
 ## Why it does not pay
 
@@ -156,15 +158,15 @@ updates per bit against 1, so it is expected near twice the K = 4 cost.
   trellis' stability gain would matter only for a higher order or a higher limit, which the
   gate does not need today, and which would again cost the in-band noise.
 - The cost grows with K and D. The setting that is stable at every rate (K = 8, D = 16) costs
-  about twice the K = 4 figure above per bit, and the DSD256 modulator already handles
-  four times the bits of DSD64.
+  20 to 33 times the shipped loop per bit: about 7 core-seconds per second of audio at
+  DSD256, so it could not run in real time on one core.
 - A noise-shaped cost is the published route to a SINAD gain; it is the one change that
   could alter this result, and it is outside what this note measured.
 
 ## Recommendation
 
 **No registry entry for a trellis modulator now.** On the gate's measures a K = 8, D = 16
-trellis is 6 to 9 dB worse in SINAD, up to 14 dB worse in ultrasonic noise, and slower than the shipped loop (about 14 times already at K = 4); the one gain, margin on the hold signals, is not something the
+trellis is 6 to 9 dB worse in SINAD, up to 14 dB worse in ultrasonic noise, and slower than the shipped loop (9 to 14 times already at K = 4); the one gain, margin on the hold signals, is not something the
 gate lacks. Keep it under "Not supported yet" in [Design](../design.md).
 
 Reopen only with a cost function weighted by the noise transfer function (so that the
