@@ -1,6 +1,7 @@
 # Short checks on every push and pull request. Jobs run at the same time; a new push to the
 # same branch cancels the run that is already going. The long portable checks (full Miri, the
 # long fuzz, ThreadSanitizer, release tests, macOS and Windows) run on GitHub after merge.
+# On a push of main only `doc` (the pipeline and gate self-tests, which GitHub does not run) runs here (devsys#2410).
 # See docs/ci.md.
 #
 # Runs on label lab-container, in the gate image (.forgejo/gate.Containerfile: rustup with the
@@ -19,6 +20,8 @@ env:
   FUZZ_NIGHTLY: nightly-2026-11-01
 jobs:
   changes:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
+    if: ${{ github.event_name == 'pull_request' }}
     # A pull request whose every file is Markdown under docs/ (not docs/quality/ or
     # docs/options.md, which tests and gate scripts read) skips the Rust jobs. Push to main,
     # anything unreadable and every other change run them. The doc job still runs.
@@ -61,8 +64,9 @@ jobs:
           print("code=" + code)
           PY
   test:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
@@ -75,8 +79,9 @@ jobs:
         env: {CARGO_PROFILE_DEV_OPT_LEVEL: "2"}
         run: make check
   build:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
@@ -122,8 +127,9 @@ jobs:
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
   miri-short:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
@@ -136,8 +142,9 @@ jobs:
         env:
           MIRIFLAGS: -Zmiri-strict-provenance
   fuzz-smoke:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     # 15m leaves headroom for a cold build plus 4 targets x 60s (5m10s measured warm).
@@ -148,8 +155,9 @@ jobs:
       - name: Each fuzz target for 60 seconds
         run: .github/scripts/fuzz-budget.sh 60
   msrv:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
@@ -159,8 +167,9 @@ jobs:
       # Compiling every target on the oldest supported toolchain. The tests run on GitHub.
       - run: cargo check --locked --workspace --all-targets
   musl:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
@@ -170,8 +179,9 @@ jobs:
       - name: musl shared library link check
         run: MUSL_SKIP_TESTS=1 CARGO_FLAGS=--locked tools/musl-check.sh
   asan:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
@@ -181,8 +191,9 @@ jobs:
       - name: C interface leak loop (AddressSanitizer, 100 iterations)
         run: CARGO_FLAGS=--locked tools/c-leak.sh 100
   deny:
+    # devsys#2410: GitHub's ci.yml runs check and lint on a push of main, and test, musl, msrv, features, deny, plus the miri, fuzz and sanitizers workflows, nightly and on v* tags; the candidate gate runs the full set. The lab runs this on pull requests only.
     needs: [changes]
-    if: needs.changes.outputs.code != 'false'
+    if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.code != 'false') }}
     runs-on: lab-container
     container: {image: "${{ vars.LAB_REGISTRY }}/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81"}
     timeout-minutes: 10
