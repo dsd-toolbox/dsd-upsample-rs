@@ -797,14 +797,14 @@ fn flac_fuzz_seeds_are_current_and_salvage_as_designed() {
 
 // ---- DSF and DFF seeds of the salvage fuzz target ---------------------------------------
 
-/// The DSF and DFF seed files of the salvage fuzz target: 0.02 s of a stereo sine at DSD64
-/// (two DSF blocks per channel), whole, and cut after the first block of every channel (DSF)
-/// or three quarters in (DFF).
-fn dsd_seeds() -> [(&'static str, Vec<u8>); 4] {
+/// The DSF and DFF seed files of the salvage fuzz target: 0.004 s of a stereo sine at DSD64
+/// (one DSF block per channel), whole, and for DFF cut three quarters in. A DSF file this short
+/// has no whole block to keep when cut, so there is no cut DSF seed; the fuzzer makes those.
+fn dsd_seeds() -> [(&'static str, Vec<u8>); 3] {
     let s = Sine {
         freq: 1000,
         level_db: -6.0,
-        seconds: 0.02,
+        seconds: 0.004,
         channels: 2,
     };
     let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 64, None).unwrap();
@@ -815,12 +815,9 @@ fn dsd_seeds() -> [(&'static str, Vec<u8>); 4] {
     testsignal::write_dsd(&p, 64, &s).unwrap();
     let dff = std::fs::read(&p).unwrap();
     let _ = std::fs::remove_dir_all(&d);
-    // 92 bytes of DSF header, then blocks of 4096 bytes per channel
-    let dsf_cut = dsf[..92 + 2 * 4096 + 50].to_vec();
     let dff_cut = dff[..dff.len() / 4 * 3].to_vec();
     [
         ("dsf-clean.dsf", dsf),
-        ("dsf-truncated.dsf", dsf_cut),
         ("dff-clean.dff", dff),
         ("dff-truncated.dff", dff_cut),
     ]

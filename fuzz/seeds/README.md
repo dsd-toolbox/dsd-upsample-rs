@@ -11,7 +11,7 @@ By hand: `cargo fuzz run salvage corpus/salvage seeds/salvage`.
   `flac_fuzz_seeds_are_current_and_salvage_as_designed` in
   `crates/dsd-upsample/tests/salvage.rs`, which fails when a file here differs from what it
   generates.
-- `salvage/dsf-*.dsf`, `salvage/dff-*.dff`: 0.02 s of a stereo DSD64 sine, whole and cut. The
+- `salvage/dsf-clean.dsf`, `salvage/dff-*.dff`: 0.004 s of a stereo DSD64 sine, whole (and for DFF cut). The
   test `dsd_fuzz_seeds_are_current_and_salvage_as_designed` in the same file checks them; after
   a change on purpose, `DSDUP_WRITE_SEEDS=1 cargo test -p dsd-upsample --test salvage
   dsd_fuzz_seeds` rewrites them.
