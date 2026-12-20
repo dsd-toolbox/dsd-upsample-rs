@@ -7,6 +7,12 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
+  append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
+  builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel
+  stream, dither and room correction included; `Stream::reset` flushes for a seek;
+  `last_push_time` and `worst_push_time` report push durations. Output is unchanged
+  (byte-identical to `push_*` and to file conversion); tests `stream_realtime` and `stream_alloc`.
 - C interface: `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`) selects
   the modulator by registry index; the field was `reserved`, so 0 is unchanged and the layout is the same.
 - The seam for selectable filters and modulators: the `RateFilter` and `BitModulator` traits and

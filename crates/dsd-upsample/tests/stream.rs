@@ -363,3 +363,25 @@ fn an_emit_error_poisons_the_stream() {
     assert!(st.finish(&mut bad).is_err());
     assert!(st.finish(&mut ok).is_err());
 }
+
+#[test]
+fn a_pcm_emit_error_poisons_the_stream() {
+    let o = Options::new(Output::Dsd { mult: 128 });
+    let x = vec![0.1f64; 4096];
+    let mut st = Stream::new(InputFormat::Pcm { rate: 44_100 }, 1, &o).unwrap();
+    let mut calls = 0;
+    let mut sink = |_: &[Vec<u8>]| {
+        calls += 1;
+        if calls == 2 {
+            return Err(dsd_upsample::Error::InvalidArgument("sink full".into()));
+        }
+        Ok(())
+    };
+    let mut results = Vec::new();
+    for _ in 0..5 {
+        results.push(st.push_pcm(&[&x], &mut sink).is_ok());
+    }
+    assert_eq!(results, [true, false, false, false, false]);
+    assert!(st.finish(&mut sink).is_err());
+    assert!(st.finish_exact(0, &mut sink).is_err());
+}
