@@ -32,6 +32,16 @@ pub enum Error {
 /// Result alias used throughout the crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
+impl From<dsd_dsp::Error> for Error {
+    fn from(e: dsd_dsp::Error) -> Self {
+        match e {
+            dsd_dsp::Error::InvalidArgument(m) => Error::InvalidArgument(m),
+            #[allow(unreachable_patterns)]
+            e => Error::InvalidArgument(e.to_string()),
+        }
+    }
+}
+
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {
         if e.kind() == std::io::ErrorKind::UnexpectedEof {

@@ -69,7 +69,9 @@ pub struct Modulator {
 }
 
 impl Modulator {
-    pub(crate) fn new(t: &ModTable, limit: f64) -> Modulator {
+    /// A modulator from a coefficient table, hard-limiting its input to `limit`.
+    #[doc(hidden)]
+    pub fn new(t: &ModTable, limit: f64) -> Modulator {
         let mut m = Modulator {
             order: t.order,
             a: [0.0; 8],
@@ -91,7 +93,7 @@ impl Modulator {
 
     /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
     #[must_use]
-    pub(crate) fn for_rate(mut self, mult: u32) -> Modulator {
+    pub fn for_rate(mut self, mult: u32) -> Modulator {
         self.reset_run = reset_run(mult);
         self
     }
@@ -194,7 +196,8 @@ pub struct SecondOrder {
 }
 
 impl SecondOrder {
-    pub(crate) fn new(limit: f64) -> SecondOrder {
+    /// A second-order modulator, hard-limiting its input to `limit`.
+    pub fn new(limit: f64) -> SecondOrder {
         SecondOrder {
             x1: 0.0,
             x2: 0.0,
@@ -207,7 +210,7 @@ impl SecondOrder {
 
     /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
     #[must_use]
-    pub(crate) fn for_rate(mut self, mult: u32) -> SecondOrder {
+    pub fn for_rate(mut self, mult: u32) -> SecondOrder {
         self.reset_run = reset_run(mult);
         self
     }
