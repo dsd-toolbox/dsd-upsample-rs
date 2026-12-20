@@ -33,6 +33,7 @@ use dsd2pcm::dsf::DsfWriter;
 use dsd2pcm::wav::{WavFormat, WavWriter};
 use dsd2pcm::PcmOptions;
 use dsd_dsp::convolve::Convolver;
+use dsd_dsp::dither::TpdfDither;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -962,27 +963,6 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     Ok((gain, mult, table, limit))
 }
 
-/// SplitMix64 (Steele, Lea & Flood 2014): a small deterministic generator for dither.
-#[derive(Clone, Debug)]
-struct SplitMix(u64);
-
-impl SplitMix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-    /// Uniform in [0, 1), exact.
-    fn unit(&mut self) -> f64 {
-        (self.next() >> 11) as f64 * (1.0 / 9_007_199_254_740_992.0)
-    }
-}
-
-/// TPDF dither amplitude: one 24-bit LSB of full scale.
-const DITHER_LSB: f64 = 1.0 / 8_388_608.0;
-
 /// Builds one channel's front end and the scale applied to its output.
 type FrontMaker = Box<dyn Fn() -> Result<(Front, f64)>>;
 
@@ -1045,7 +1025,7 @@ pub(crate) struct FrontStage {
     front: Front,
     scale: f64,
     interps: Vec<Box<dyn RateFilter>>,
-    dither: Option<SplitMix>,
+    dither: Option<TpdfDither>,
     /// Room filter: applied before the interpolator with this index.
     room: Option<(usize, Convolver)>,
     front_out: Vec<f64>,
@@ -1122,10 +1102,7 @@ impl FrontStage {
                 continue;
             }
             if let Some(rng) = &mut self.dither {
-                for v in &mut self.a {
-                    let d = (rng.unit() - rng.unit()) * DITHER_LSB;
-                    *v += d;
-                }
+                rng.add_to(&mut self.a);
             }
             sink(&self.a);
         }
@@ -1386,7 +1363,7 @@ pub(crate) fn build_range(
                 .collect(),
             dither: opts
                 .dither
-                .then_some(SplitMix(0x5EED_0000_0000_0000 ^ c as u64)),
+                .then(|| TpdfDither::new(0x5EED_0000_0000_0000 ^ c as u64)),
             room: room
                 .as_ref()
                 .map(|(at, _, rp, r)| (*at, rp.convolver(r.taps(c)))),

@@ -16,6 +16,7 @@
 #![warn(missing_docs)]
 
 pub mod convolve;
+pub mod dither;
 pub mod error;
 #[doc(hidden)]
 #[allow(missing_docs)]
