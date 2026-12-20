@@ -20,6 +20,7 @@ use std::str::FromStr;
 /// resampler stays linear phase, so for those inputs the presets act on the x2 stage after
 /// it. The half-band stages above stay the default's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FilterPreset {
     /// Linear phase: the filters this crate always used. The default.
     #[default]

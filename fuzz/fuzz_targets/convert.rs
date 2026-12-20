@@ -101,6 +101,7 @@ fuzz_target!(|data: &[u8]| {
             let budget = PCM_BUDGET;
             Input::Pcm(Box::new(Src { ch, rate, declared, script, pos: 0, budget }))
         }
+        _ => return,
     };
     let Ok(mut w) = DsfWriter::new(Cursor::new(Vec::new()), ch.max(1), 44_100 * 128, None) else {
         return;

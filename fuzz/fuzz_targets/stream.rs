@@ -41,7 +41,7 @@ fn run(fmt: InputFormat, ch: u16, o: &dsd_upsample::Options, raw: &[u8], sizes: 
                 let c: Vec<&[u8]> = dsd.iter().map(|d| &d[pos..pos + n]).collect();
                 s.push_dsd(&c, &mut emit).ok()?;
             }
-            InputFormat::Pcm { .. } => {
+            _ => {
                 let c: Vec<&[f64]> = pcm.iter().map(|d| &d[pos..pos + n]).collect();
                 s.push_pcm(&c, &mut emit).ok()?;
             }
@@ -100,7 +100,7 @@ fuzz_target!(|data: &[u8]| {
                 let refs: Vec<&[u8]> = chans.iter().map(|c| &c[..]).collect();
                 let _ = s.push_dsd(&refs, &mut emit);
             }
-            InputFormat::Pcm { .. } => {
+            _ => {
                 let x: Vec<f64> = raw
                     .chunks(2)
                     .map(|p| match p {

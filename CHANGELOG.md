@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Changed
+- Public API, before 1.0 (issue 355): `Options`, `Report`, `FileOutput`, `modulator::Counters`,
+  `Gap` and the enums `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are
+  `#[non_exhaustive]`, so a later field or variant is not a breaking change. Build `Options` and
+  `FileOutput` with `new` or `default` and set fields; build a `Gap` with `Gap::new`; keep a
+  wildcard arm when matching the enums. `modulator::Modulator` and `testsignal` are
+  `#[doc(hidden)]` (internals, not covered by semver). The crate documentation states that the
+  `dsd2pcm` types in the API (`Output::Pcm`, `Options::cutoff`) follow `dsd2pcm`'s versions.
+  Output is unchanged.
+
 ### Added
 - New crate `dsd-dsp` (issue 374, step 1): the filter tables, polyphase FIR, decimator, resampler,
   filter presets and sigma-delta modulators moved out of `dsd-upsample` so that other products can
