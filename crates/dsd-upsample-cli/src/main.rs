@@ -258,6 +258,7 @@ fn report_size_warning(rep: &dsd_upsample::Report, output: Output) -> Option<Str
     match output {
         Output::Dsd { .. } => size_warning(rep.out_samples, rep.counters.len()),
         Output::Pcm(_) => None,
+        _ => None,
     }
 }
 
@@ -373,12 +374,11 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     if same_file(inp, out) {
         return Err(usage(format!("output {} is the input file", shown(out))));
     }
-    let file = FileOutput {
-        container: format,
-        tags: a.tags.clone(),
-        no_overwrite: a.flag("--no-overwrite"),
-        salvage_note: a.flag("--salvage-note"),
-    };
+    let mut file = FileOutput::default();
+    file.container = format;
+    file.tags = a.tags.clone();
+    file.no_overwrite = a.flag("--no-overwrite");
+    file.salvage_note = a.flag("--salvage-note");
     let t = Instant::now();
     let mut tick = |_: u64, _: u64| !cancelled();
     let rep = convert_file_to(inp, out, &o, &file, Some(&mut tick)).map_err(run_error)?;
@@ -552,11 +552,9 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some((inp, out)) = jobs.get(i) else { break };
                 let t = Instant::now();
-                let file = FileOutput {
-                    no_overwrite: a.flag("--no-overwrite"),
-                    salvage_note: a.flag("--salvage-note"),
-                    ..FileOutput::default()
-                };
+                let mut file = FileOutput::default();
+                file.no_overwrite = a.flag("--no-overwrite");
+                file.salvage_note = a.flag("--salvage-note");
                 let mut last = 0u64;
                 let mut tick = |done: u64, total: u64| {
                     let pct = (done * 100).checked_div(total).unwrap_or(100);
