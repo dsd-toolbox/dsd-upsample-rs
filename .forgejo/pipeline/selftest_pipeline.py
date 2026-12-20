@@ -98,7 +98,7 @@ class Selftest(unittest.TestCase):
             return {"id": i, "context": "github-checks", "status": state, "description": desc,
                     "creator": {"login": who}}
         acct = "merge-bot"
-        self.assertEqual(pl.github_from_status([st(1, "gitea-actions", "success")], acct), ("absent", []))
+        self.assertEqual(pl.github_from_status([st(1, "gitea-actions", "success")], acct), ("absent", ["gitea-actions"]))
         self.assertEqual(pl.github_from_status([{"id": 1, "context": "github-checks", "status": "success"}], acct),
                          ("absent", []))
         mixed = [st(1, acct, "failure", "red: codeql"), st(2, "gitea-actions", "success")]
