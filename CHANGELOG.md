@@ -7,6 +7,8 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- `docs/dsd-dsp-for-consumers.md`: module map, version policy and real-time rule of `dsd-dsp` for other
+  programs (issue 391).
 - C interface: `dsdup_settings.modulator_name` (appended, 32 bytes; `dsdup_settings` grows from 56
   to 88 bytes, older structs still read) selects a modulator by registry name, for example
   `second-order`; an unknown name is refused. Empty keeps the `modulator` index. New example
