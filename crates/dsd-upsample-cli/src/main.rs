@@ -21,6 +21,7 @@ use std::time::Instant;
 const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256|512|1024 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
+                      [--modulator crfb|second-order]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
                       [--salvage-note] [--room FILE]...
@@ -34,7 +35,7 @@ resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
---filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
+--modulator picks the modulator (default crfb; second-order ignores --order; DSD output only; --list-modulators). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
 DSD64 input is decimated with a 140 dB Kaiser filter; --cutoff selects dsd2pcm's
 filters instead (the PCM-output filters; PCM output default 40). gen levels are dB re 0 dB SACD for DSD (at most +3.1, the Super Audio CD peak level; above 0 a second-order modulator makes the tone, with more noise in the audio band) and
 dBFS for WAV. With --out-dir, every IN is converted to DIR/<name>.<format> (default dsf,
@@ -61,7 +62,8 @@ length, reason) and, with --json, in the done event (damaged, gaps); exit status
 file was converted with damage. Formats without checksums (DSF, DFF, WAV) show no damage in the
 middle of the data. --salvage-note (DSF output) also writes a `salvage` note into the tag of a
 damaged file: gap count, missing samples and the first gap; a tag carried over from a DSF input is kept
-as it is, without the note. --help (-h) prints this text, --version (-V) the version.
+as it is, without the note. --help (-h) prints this text, --version (-V) the version, --list-filters and
+--list-modulators the registered filters and modulators (name, description).
 
 Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file failed),
 2 a usage error (the command line is invalid; nothing was converted), 3 converted with
@@ -89,22 +91,32 @@ fn cancelled() -> bool {
     CANCEL.load(Ordering::Relaxed)
 }
 
-/// The first Ctrl-C cancels cleanly; a second one quits at once (a temporary
-/// `NAME.partN.EXT` file may then stay behind).
+/// The first Ctrl-C cancels cleanly; a second one quits at once with status 130 (a temporary
+/// `NAME.partN.EXT` file may then stay behind). Also SIGTERM and, on Unix, SIGHUP.
 fn install_cancel_handler() {
+    use signal_hook::consts::{SIGINT, SIGTERM};
     static SIGNALS: AtomicUsize = AtomicUsize::new(0);
-    // Without a handler (it can fail only if another one is installed), Ctrl-C keeps its
-    // default effect.
-    let _ = ctrlc::set_handler(|| {
-        if FINISHED.load(Ordering::SeqCst) {
-            return;
-        }
-        if SIGNALS.fetch_add(1, Ordering::SeqCst) > 0 {
-            std::process::exit(130);
-        }
-        CANCEL.store(true, Ordering::SeqCst);
-        eprintln!("dsd-upsample: stopping; press Ctrl-C again to quit at once");
-    });
+    #[cfg(unix)]
+    let signals = [SIGINT, SIGTERM, signal_hook::consts::SIGHUP];
+    #[cfg(not(unix))]
+    let signals = [SIGINT, SIGTERM];
+    for sig in signals {
+        // Without a handler (registration can fail), the signal keeps its default effect.
+        //
+        // SAFETY: the handler only does atomic operations and `low_level::exit`, which are
+        // async-signal-safe.
+        let _ = unsafe {
+            signal_hook::low_level::register(sig, || {
+                if FINISHED.load(Ordering::SeqCst) {
+                    return;
+                }
+                if SIGNALS.fetch_add(1, Ordering::SeqCst) > 0 {
+                    signal_hook::low_level::exit(130);
+                }
+                CANCEL.store(true, Ordering::SeqCst);
+            })
+        };
+    }
 }
 
 /// The report of one conversion, as printed lines.
@@ -152,23 +164,6 @@ fn gap_lines(rep: &dsd_upsample::Report) -> Vec<String> {
             )
         })
         .collect()
-}
-
-/// The gaps as a JSON array.
-fn gaps_json(rep: &dsd_upsample::Report) -> String {
-    let items: Vec<String> = rep
-        .gaps
-        .iter()
-        .map(|g| {
-            format!(
-                "{{\"position\":{},\"length\":{},\"reason\":\"{}\"}}",
-                g.position,
-                g.length,
-                g.reason.as_str()
-            )
-        })
-        .collect();
-    format!("[{}]", items.join(","))
 }
 
 /// Samples limited before the modulator, all channels together.
@@ -408,49 +403,67 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
 enum J<'a> {
     S(&'a str),
     T(&'a str),
-    /// A JSON value already rendered.
-    R(&'a str),
+    /// The gaps of a damaged input.
+    G(&'a [dsd_upsample::Gap]),
     P(&'a Path),
     N(u64),
     B(bool),
 }
 
-/// A JSON string literal. Paths that aren't valid UTF-8 are shown lossily.
-fn json_str(s: &str) -> String {
-    let mut o = String::with_capacity(s.len() + 2);
-    o.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => {
-                o.push_str(&format!("\\u{:04x}", c as u32))
+impl serde::Serialize for J<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        match self {
+            J::S(v) | J::T(v) => s.serialize_str(v),
+            // Paths that aren't valid UTF-8 are shown lossily.
+            J::P(p) => s.serialize_str(&p.to_string_lossy()),
+            J::N(n) => s.serialize_u64(*n),
+            J::B(b) => s.serialize_bool(*b),
+            J::G(gaps) => {
+                let mut seq = s.serialize_seq(Some(gaps.len()))?;
+                for g in *gaps {
+                    seq.serialize_element(&GapJson(g))?;
+                }
+                seq.end()
             }
-            c => o.push(c),
         }
     }
-    o.push('"');
-    o
+}
+
+/// One gap as `{"position":..,"length":..,"reason":".."}`.
+struct GapJson<'a>(&'a dsd_upsample::Gap);
+
+impl serde::Serialize for GapJson<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(3))?;
+        m.serialize_entry("position", &self.0.position)?;
+        m.serialize_entry("length", &self.0.length)?;
+        m.serialize_entry("reason", self.0.reason.as_str())?;
+        m.end()
+    }
+}
+
+/// The fields of one line, in the order given.
+struct Line<'a>(&'a [(&'a str, J<'a>)]);
+
+impl serde::Serialize for Line<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(self.0.len()))?;
+        for (k, v) in self.0 {
+            m.serialize_entry(k, v)?;
+        }
+        m.end()
+    }
 }
 
 /// Prints one JSON object as a line on stdout (one write, so lines from several workers
 /// don't interleave).
 fn emit_json(fields: &[(&str, J<'_>)]) {
     use std::io::Write;
-    let body: Vec<String> = fields
-        .iter()
-        .map(|(k, v)| {
-            let v = match v {
-                J::S(s) | J::T(s) => json_str(s),
-                J::R(s) => (*s).to_string(),
-                J::P(p) => json_str(&p.to_string_lossy()),
-                J::N(n) => n.to_string(),
-                J::B(b) => b.to_string(),
-            };
-            format!("{}:{v}", json_str(k))
-        })
-        .collect();
-    let line = format!("{{{}}}\n", body.join(","));
+    let mut line = serde_json::to_string(&Line(fields)).unwrap_or_default();
+    line.push('\n');
     let _ = std::io::stdout().lock().write_all(line.as_bytes());
 }
 
@@ -568,7 +581,6 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             l.2 += usize::from(limited_total(&rep) > 0);
                         }
                         let warning = limit_warning(&rep);
-                        let gaps = gaps_json(&rep);
                         if rep.damaged() {
                             damaged.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         }
@@ -582,7 +594,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             f.extend(done_fields(&rep));
                             if opts_salvage {
                                 f.push(("damaged", J::B(rep.damaged())));
-                                f.push(("gaps", J::R(&gaps)));
+                                f.push(("gaps", J::G(&rep.gaps)));
                             }
                             if let Some(w) = &warning {
                                 f.push(("warning", J::T(w)));
@@ -720,6 +732,17 @@ fn main() -> ExitCode {
         println!("dsd-upsample {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    for (flag, list) in [
+        ("--list-filters", dsd_upsample::registry::filters()),
+        ("--list-modulators", dsd_upsample::registry::modulators()),
+    ] {
+        if before_end(&args).any(|a| a == flag) {
+            for e in list {
+                println!("{}\t{}", e.name, e.description);
+            }
+            return ExitCode::SUCCESS;
+        }
+    }
     if before_end(&args).any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
@@ -762,8 +785,8 @@ mod tests {
     /// it sets the process-wide cancel flag.
     #[test]
     fn ctrl_c_counts_only_while_converting() {
-        let d = std::env::temp_dir().join(format!("dsdup-cli-unit-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _guard = tempfile::tempdir().unwrap();
+        let d = _guard.path().to_path_buf();
         std::fs::create_dir_all(&d).unwrap();
         let inp = d.join("in.dsf");
         let s = Sine {

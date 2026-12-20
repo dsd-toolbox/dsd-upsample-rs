@@ -46,11 +46,12 @@ fn main() {
 #[cfg(target_os = "linux")]
 mod linux {
     use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-    use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdRead, DsdWrite};
     use dsd_upsample::dsd2pcm::wav::WavFormat;
-    use dsd_upsample::dsd2pcm::{Error, Input, PcmRate};
+    use dsd_upsample::dsd2pcm::PcmRate;
+    use dsd_upsample::io::{DsdInfo, DsdRead, DsdWrite};
     use dsd_upsample::testsignal::{self, Sine};
     use dsd_upsample::{convert, convert_file, convert_file_with, is_cancelled, Options, Output};
+    use dsd_upsample::{Error, Input};
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::io::Cursor;
     use std::path::{Path, PathBuf};
@@ -140,11 +141,7 @@ mod linux {
 
     impl DsdRead for Short {
         fn info(&self) -> DsdInfo {
-            DsdInfo {
-                channels: 2,
-                sample_rate: 11_289_600,
-                samples: 1 << 32,
-            }
+            DsdInfo::new(2, 11_289_600, 1 << 32)
         }
         fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             if self.0 == 0 {

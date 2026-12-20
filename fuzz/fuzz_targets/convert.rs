@@ -17,8 +17,8 @@ use libfuzzer_sys::fuzz_target;
 mod common;
 use common::Bytes;
 use dsd_upsample::dsd2pcm::dsf::DsfWriter;
-use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdRead, PcmInfo, PcmRead};
-use dsd_upsample::dsd2pcm::{Error, Input};
+use dsd_upsample::io::{DsdInfo, DsdRead, PcmInfo, PcmRead};
+use dsd_upsample::{Error, Input};
 use dsd_upsample::{convert, InputFormat};
 use std::io::Cursor;
 
@@ -48,7 +48,7 @@ impl Src {
 
 impl DsdRead for Src {
     fn info(&self) -> DsdInfo {
-        DsdInfo { channels: self.ch, sample_rate: self.rate, samples: self.declared }
+        DsdInfo::new(self.ch, self.rate, self.declared)
     }
     fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
         let Some(op) = self.next() else { return Ok(0) };
@@ -67,7 +67,7 @@ impl DsdRead for Src {
 
 impl PcmRead for Src {
     fn info(&self) -> PcmInfo {
-        PcmInfo { channels: self.ch, sample_rate: self.rate, frames: self.declared }
+        PcmInfo::new(self.ch, self.rate, self.declared)
     }
     fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
         let Some(op) = self.next() else { return Ok(0) };

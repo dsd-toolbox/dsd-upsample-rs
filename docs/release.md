@@ -34,8 +34,8 @@ process shared by all DSD Toolbox projects is in
      signing jobs), checks the sums and the exact list of six files, adds
      build provenance attestations and creates a draft release with the notes from that
      section; it stops if the section is missing, empty or undated. The notes end with a line
-     saying the Linux aarch64 files follow (suspended: no such line while ARM is suspended).
-   `.github/workflows/release-arm.yml` no longer starts on a tag (suspended, see below).
+     saying the Linux aarch64 files follow.
+   The same tag also starts `.github/workflows/release-arm.yml` (see below).
 3. Check the draft and publish it. The crates need no hand step: the `crates` job of `release.yml`
    runs after `publish` on the same tag, enters the environment `release` and gets a short-lived
    crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts
@@ -46,10 +46,7 @@ process shared by all DSD Toolbox projects is in
    `publish-crates.yml` refuses a tag whose commit is not an ancestor of `main`. You do not need to wait for
    the ARM files: the ARM step works on the draft and on the published release.
 
-## Linux aarch64 follows (SUSPENDED)
-
-Suspended by the owner on 14 Dec 2026: `release-arm.yml` and `.forgejo/workflows/arm64.yml` start by hand only, and
-releases carry no aarch64 files. To lift it, revert the change that suspended it. The text below is how it works when lifted.
+## Linux aarch64 follows
 
 Linux aarch64 is built by `release-arm.yml`, on the same tag and commit, apart from
 `release.yml`, so a red ARM job never holds up the other platforms. It runs the same full test
@@ -84,8 +81,8 @@ environment secret; the names are at the top of `release.yml`.
 
 ## Distribution
 
-- **Linux:** the release archives for x86_64 (glibc 2.34 or
-  later; aarch64 archives are suspended), and
+- **Linux:** the release archives for x86_64, and for aarch64 shortly after (glibc 2.34 or
+  later), and
   `cargo install dsd-upsample-cli`.
 - **macOS:** the universal release archive, signed and notarised, and `cargo install`. Never
   an unsigned macOS binary: Gatekeeper holds a quarantined unsigned binary behind a dialog.

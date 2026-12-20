@@ -10,11 +10,13 @@ use dsd_upsample::{convert_file_to, is_cancelled, FileOutput, Options, Output};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dsdup-out-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::Builder::new()
+        .prefix(&format!("dsdup-{name}-"))
+        .tempdir()
+        .unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 /// A DSD64 DSF input of `seconds`, written to `dir/in.dsf`.
@@ -51,7 +53,7 @@ fn opts(threads: bool) -> Options {
 /// A cancel, an error and a panic part-way leave neither the output nor a temporary file.
 #[test]
 fn failure_midway_leaves_no_file_and_no_temp() {
-    let d = scratch("fail");
+    let (_guard, d) = scratch("fail");
     let inp = input(&d, 0.5);
     let out = d.join("out.dsf");
     for threads in [false, true] {
@@ -115,7 +117,7 @@ fn failure_midway_leaves_no_file_and_no_temp() {
 /// An existing output is left as it was by a failed run, and replaced by a successful one.
 #[test]
 fn existing_output_survives_a_failed_run() {
-    let d = scratch("keep");
+    let (_guard, d) = scratch("keep");
     let inp = input(&d, 0.2);
     let out = d.join("out.dsf");
     std::fs::write(&out, b"the good old output").unwrap();
@@ -145,7 +147,7 @@ fn existing_output_survives_a_failed_run() {
 /// A temporary name in use is skipped (N counts up) and left alone.
 #[test]
 fn temporary_names_count_up() {
-    let d = scratch("names");
+    let (_guard, d) = scratch("names");
     let inp = input(&d, 0.1);
     let out = d.join("out.dsf");
     std::fs::write(d.join("out.part1.dsf"), b"someone else's").unwrap();
@@ -174,7 +176,7 @@ fn temporary_names_count_up() {
 /// conversion is not replaced at the end (the race), and no temporary file is left.
 #[test]
 fn no_overwrite_race() {
-    let d = scratch("race");
+    let (_guard, d) = scratch("race");
     let inp = input(&d, 0.2);
     let out = d.join("out.dsf");
     let file = FileOutput {
@@ -233,9 +235,9 @@ fn no_overwrite_race() {
 #[test]
 fn wav_channel_mask_sets_dsf_type() {
     use dsd_upsample::dsd2pcm::dsf::DsfReader;
-    use dsd_upsample::dsd2pcm::io::DsdRead;
     use dsd_upsample::dsd2pcm::wav::{WavFormat, WavWriter};
-    let d = scratch("mask");
+    use dsd_upsample::io::DsdRead;
+    let (_guard, d) = scratch("mask");
     for (mask, want) in [(0x0Fu32, 5u32), (0x33, 4)] {
         let mut w = WavWriter::new(Cursor::new(Vec::new()), WavFormat::I24, 4, 44_100).unwrap();
         w.write_raw(&vec![0u8; 4 * 3 * 4410]).unwrap();
@@ -256,9 +258,9 @@ fn wav_channel_mask_sets_dsf_type() {
 /// A type-5 (3.1) DSF gives a WAV with the 3.1 mask, not the quad mask of four channels.
 #[test]
 fn dsf_31_sets_wav_mask() {
-    use dsd_upsample::dsd2pcm::io::DsdWrite;
     use dsd_upsample::dsd2pcm::wav::WavReader;
-    let d = scratch("wavmask");
+    use dsd_upsample::io::DsdWrite;
+    let (_guard, d) = scratch("wavmask");
     for (ctype, want) in [(5u32, 0x0Fu32), (4, 0x33)] {
         let inp = d.join("in.dsf");
         let f = std::io::BufWriter::new(std::fs::File::create(&inp).unwrap());
@@ -282,8 +284,8 @@ fn dsf_31_sets_wav_mask() {
 /// A type-5 (3.1) DSF written as DFF carries the 3.1 channel IDs; quad keeps its own.
 #[test]
 fn dsf_31_sets_dff_channel_ids() {
-    use dsd_upsample::dsd2pcm::io::DsdWrite;
-    let d = scratch("dffids");
+    use dsd_upsample::io::DsdWrite;
+    let (_guard, d) = scratch("dffids");
     for (ctype, want) in [(5u32, *b"MLFTMRGTC   LFE "), (4, *b"C000C001C002C003")] {
         let inp = d.join("in.dsf");
         let f = std::io::BufWriter::new(std::fs::File::create(&inp).unwrap());
@@ -309,7 +311,7 @@ fn dsf_31_sets_dff_channel_ids() {
 #[test]
 fn wav_31_sets_dff_channel_ids() {
     use dsd_upsample::dsd2pcm::wav::{WavFormat, WavWriter};
-    let d = scratch("wavdff");
+    let (_guard, d) = scratch("wavdff");
     let mut w = WavWriter::new(Cursor::new(Vec::new()), WavFormat::I24, 4, 44_100).unwrap();
     w.write_raw(&vec![0u8; 4 * 3 * 4410]).unwrap();
     w.finish().unwrap();

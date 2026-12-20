@@ -5,20 +5,22 @@
 
 use dsd_upsample::dsd2pcm::dff::DffWriter;
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdRead, DsdWrite};
 use dsd_upsample::dsd2pcm::wav::WavFormat;
-use dsd_upsample::dsd2pcm::{open_input, Input};
+use dsd_upsample::io::{DsdRead, DsdWrite};
 use dsd_upsample::salvage::salvage_with;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert, convert_file, Gap, GapReason, InputFormat, Options, Output, Stream};
+use dsd_upsample::{open_input, Input};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dsdup-salvage-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::Builder::new()
+        .prefix(&format!("dsdup-{name}-"))
+        .tempdir()
+        .unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 fn sine(seconds: f64) -> Sine {
@@ -55,7 +57,7 @@ fn opts(salvage: bool) -> Options {
 
 #[test]
 fn dsf_truncated_is_converted_up_to_the_last_whole_block() {
-    let d = scratch("dsf");
+    let (_guard, d) = scratch("dsf");
     let full = dsf_bytes(0.5);
     let (inp, whole) = (d.join("in.dsf"), d.join("whole.dsf"));
     std::fs::write(&whole, &full).unwrap();
@@ -103,7 +105,7 @@ fn dsf_truncated_is_converted_up_to_the_last_whole_block() {
 
 #[test]
 fn dff_truncated_is_converted_up_to_the_end_of_the_file() {
-    let d = scratch("dff");
+    let (_guard, d) = scratch("dff");
     let whole = d.join("whole.dff");
     testsignal::write_dsd(&whole, 64, &sine(0.5)).unwrap();
     let full = std::fs::read(&whole).unwrap();
@@ -145,7 +147,7 @@ fn dff_truncated_is_converted_up_to_the_end_of_the_file() {
 #[test]
 fn dff_with_unpatched_sizes_is_converted_to_the_end_of_the_file() {
     // a writer interrupted before it patched the sizes leaves them at 0
-    let d = scratch("dff-placeholder");
+    let (_guard, d) = scratch("dff-placeholder");
     let whole = d.join("whole.dff");
     testsignal::write_dsd(&whole, 64, &sine(0.25)).unwrap();
     let mut bytes = std::fs::read(&whole).unwrap();
@@ -172,7 +174,7 @@ fn dff_with_unpatched_sizes_is_converted_to_the_end_of_the_file() {
 
 #[test]
 fn wav_truncated_reports_the_missing_frames() {
-    let d = scratch("wav");
+    let (_guard, d) = scratch("wav");
     let full =
         testsignal::write_wav_to(Cursor::new(Vec::new()), 44_100, WavFormat::I24, &sine(1.0))
             .unwrap()
@@ -199,7 +201,7 @@ fn wav_truncated_reports_the_missing_frames() {
 
 #[test]
 fn a_whole_input_converts_as_without_salvage() {
-    let d = scratch("whole");
+    let (_guard, d) = scratch("whole");
     let inp = d.join("in.dsf");
     std::fs::write(&inp, dsf_bytes(0.2)).unwrap();
     let (a, b) = (d.join("a.dsf"), d.join("b.dsf"));
@@ -212,7 +214,7 @@ fn a_whole_input_converts_as_without_salvage() {
 
 #[test]
 fn nothing_readable_is_an_error() {
-    let d = scratch("none");
+    let (_guard, d) = scratch("none");
     let inp = d.join("in.dsf");
     std::fs::write(&inp, &dsf_bytes(0.2)[..92 + 100]).unwrap();
     let out = d.join("out.dsf");
@@ -238,7 +240,7 @@ fn every_cut_is_bounded_and_consistent() {
     let full = dsf_bytes(0.1);
     let mut dff = Vec::new();
     {
-        let d = scratch("cuts");
+        let (_guard, d) = scratch("cuts");
         let p = d.join("a.dff");
         testsignal::write_dsd(&p, 64, &sine(0.1)).unwrap();
         dff.extend(std::fs::read(&p).unwrap());
@@ -279,7 +281,7 @@ fn clean_output(inp: &Path, out: &Path) -> Vec<u8> {
 
 #[test]
 fn dff_chunk_after_the_audio_is_not_converted_as_audio() {
-    let d = scratch("dff-trailing");
+    let (_guard, d) = scratch("dff-trailing");
     let whole = d.join("whole.dff");
     testsignal::write_dsd(&whole, 64, &sine(0.2)).unwrap();
     let mut bytes = std::fs::read(&whole).unwrap();
@@ -300,7 +302,7 @@ fn dff_chunk_after_the_audio_is_not_converted_as_audio() {
 
 #[test]
 fn dsf_tag_after_the_data_is_not_converted_as_audio() {
-    let d = scratch("dsf-trailing");
+    let (_guard, d) = scratch("dsf-trailing");
     let whole = d.join("whole.dsf");
     std::fs::write(&whole, dsf_bytes(0.2)).unwrap();
     let (_, samples) = dsd_data(&whole);
@@ -326,7 +328,7 @@ fn dsf_tag_after_the_data_is_not_converted_as_audio() {
 
 #[test]
 fn truncated_dsf_declaring_zero_samples_is_refused() {
-    let d = scratch("dsf-zero");
+    let (_guard, d) = scratch("dsf-zero");
     let mut bytes = dsf_bytes(0.2);
     bytes[64..72].copy_from_slice(&0u64.to_le_bytes());
     bytes.truncate(bytes.len() * 6 / 10);
@@ -433,13 +435,16 @@ fn tone(frames: usize) -> Vec<[i16; 2]> {
 
 const NFRAMES: usize = 12;
 
-fn flac_case(name: &str, damage: impl Fn(&mut Vec<u8>, &[usize])) -> (PathBuf, Vec<u8>, PathBuf) {
-    let d = scratch(name);
+fn flac_case(
+    name: &str,
+    damage: impl Fn(&mut Vec<u8>, &[usize]),
+) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (guard, d) = scratch(name);
     let (mut bytes, starts) = flac_bytes(&tone(NFRAMES * BS));
     damage(&mut bytes, &starts);
     let inp = d.join("in.flac");
     std::fs::write(&inp, &bytes).unwrap();
-    (d, bytes, inp)
+    (guard, d, inp)
 }
 
 /// The conversion of a clean FLAC holding `samples`.
@@ -458,7 +463,7 @@ fn silenced(from: usize, to: usize) -> Vec<[i16; 2]> {
 
 #[test]
 fn flac_corrupt_frame_becomes_silence_of_the_same_length() {
-    let (d, _, inp) = flac_case("flac-mid", |b, st| b[st[5] + 100] ^= 0x55);
+    let (_guard, d, inp) = flac_case("flac-mid", |b, st| b[st[5] + 100] ^= 0x55);
     assert!(convert_file(&inp, &d.join("refused.dsf"), &opts(false)).is_err());
     let out = d.join("out.dsf");
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
@@ -478,7 +483,7 @@ fn flac_corrupt_frame_becomes_silence_of_the_same_length() {
 
 #[test]
 fn flac_damaged_header_loses_sync_and_resumes_at_the_next_frame() {
-    let (d, _, inp) = flac_case("flac-hdr", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-hdr", |b, st| {
         b[st[7] + 1] = 0x00; // no sync code any more
     });
     let out = d.join("out.dsf");
@@ -499,7 +504,7 @@ fn flac_damaged_header_loses_sync_and_resumes_at_the_next_frame() {
 
 #[test]
 fn flac_adjacent_damaged_frames_are_one_gap() {
-    let (d, _, inp) = flac_case("flac-adj", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-adj", |b, st| {
         b[st[3] + 50] ^= 0xFF;
         b[st[4] + 3000] ^= 0x01;
     });
@@ -521,7 +526,7 @@ fn flac_adjacent_damaged_frames_are_one_gap() {
 
 #[test]
 fn flac_truncated_in_the_last_frame_and_damaged_before() {
-    let (d, _, inp) = flac_case("flac-cut", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-cut", |b, st| {
         b[st[2] + 10] ^= 0x80;
         b.truncate(st[NFRAMES - 1] + 1000);
     });
@@ -549,7 +554,7 @@ fn flac_truncated_in_the_last_frame_and_damaged_before() {
 
 #[test]
 fn flac_whole_file_converts_as_without_salvage() {
-    let (d, _, inp) = flac_case("flac-whole", |_, _| {});
+    let (_guard, d, inp) = flac_case("flac-whole", |_, _| {});
     let (a, b) = (d.join("a.dsf"), d.join("b.dsf"));
     let ra = convert_file(&inp, &a, &opts(true)).unwrap();
     convert_file(&inp, &b, &opts(false)).unwrap();
@@ -559,7 +564,7 @@ fn flac_whole_file_converts_as_without_salvage() {
 
 #[test]
 fn flac_garbage_after_the_header_is_bounded() {
-    let (d, _, inp) = flac_case("flac-junk", |b, st| {
+    let (_guard, d, inp) = flac_case("flac-junk", |b, st| {
         for (i, x) in b[st[1] + 10..].iter_mut().enumerate() {
             *x = (i * 7 + 3) as u8;
         }
@@ -656,7 +661,7 @@ fn flac_many_tiny_frames_with_a_huge_block_size_cost_bounded_reads() {
 /// A FLAC cut at `cut(frame starts)` bytes keeps its first `kept` frames: the rest is one
 /// truncation gap, and the output is the conversion of a clean file of those frames.
 fn flac_cut_keeps(name: &str, cut: impl Fn(&[usize]) -> usize, kept: usize) {
-    let (d, _, inp) = flac_case(name, |b, st| b.truncate(cut(st)));
+    let (_guard, d, inp) = flac_case(name, |b, st| b.truncate(cut(st)));
     let out = d.join("out.dsf");
     let rep = convert_file(&inp, &out, &opts(true)).unwrap();
     assert!(rep.damaged());
@@ -694,7 +699,7 @@ fn flac_truncated_inside_a_frame_header_keeps_the_frames_before_it() {
 #[test]
 fn flac_truncated_before_the_end_of_its_first_frame_is_an_error() {
     for (name, cut) in [("flac-cut-first", 42 + 9000), ("flac-cut-streaminfo", 30)] {
-        let (d, _, inp) = flac_case(name, |b, _| b.truncate(cut));
+        let (_guard, d, inp) = flac_case(name, |b, _| b.truncate(cut));
         let out = d.join("out.dsf");
         assert!(convert_file(&inp, &out, &opts(true)).is_err(), "{name}");
         assert!(!out.exists(), "{name}");
@@ -795,6 +800,67 @@ fn flac_fuzz_seeds_are_current_and_salvage_as_designed() {
     }
 }
 
+// ---- DSF and DFF seeds of the salvage fuzz target ---------------------------------------
+
+/// The DSF and DFF seed files of the salvage fuzz target: 0.004 s of a stereo sine at DSD64
+/// (one DSF block per channel), whole, and for DFF cut three quarters in. A DSF file this short
+/// has no whole block to keep when cut, so there is no cut DSF seed; the fuzzer makes those.
+fn dsd_seeds() -> [(&'static str, Vec<u8>); 3] {
+    let s = Sine {
+        freq: 1000,
+        level_db: -6.0,
+        seconds: 0.004,
+        channels: 2,
+    };
+    let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 64, None).unwrap();
+    testsignal::write_dsd_to(&mut w, 64, &s).unwrap();
+    let dsf = w.into_inner().into_inner();
+    let (_guard, d) = scratch("seeds");
+    let p = d.join("seed.dff");
+    testsignal::write_dsd(&p, 64, &s).unwrap();
+    let dff = std::fs::read(&p).unwrap();
+    let dff_cut = dff[..dff.len() / 4 * 3].to_vec();
+    [
+        ("dsf-clean.dsf", dsf),
+        ("dff-clean.dff", dff),
+        ("dff-truncated.dff", dff_cut),
+    ]
+}
+
+/// The DSF and DFF seeds are what `dsd_seeds` generates, and salvage reads them as
+/// designed: the whole ones without a gap, the cut ones with one truncation gap. Run with
+/// `DSDUP_WRITE_SEEDS=1` to write them into `fuzz/seeds/salvage` (after a change on purpose).
+#[test]
+fn dsd_fuzz_seeds_are_current_and_salvage_as_designed() {
+    let fuzz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz");
+    for (name, bytes) in dsd_seeds() {
+        let src = bytes.clone();
+        let (inp, gaps) = salvage_with(&mut || Ok(Cursor::new(src.clone()))).expect(name);
+        let Input::Dsd(r) = inp else {
+            panic!("{name}: DSD expected")
+        };
+        assert!(r.info().samples > 0, "{name}");
+        if name.contains("clean") {
+            assert!(gaps.is_empty(), "{name}: {gaps:?}");
+        } else {
+            assert_eq!(gaps.len(), 1, "{name}: {gaps:?}");
+            assert_eq!(gaps[0].reason, GapReason::Truncated, "{name}");
+        }
+        if fuzz.is_dir() {
+            let file = fuzz.join("seeds/salvage").join(name);
+            if std::env::var_os("DSDUP_WRITE_SEEDS").is_some() {
+                std::fs::write(&file, &bytes).unwrap();
+            }
+            assert_eq!(
+                std::fs::read(&file).ok().as_deref(),
+                Some(&bytes[..]),
+                "{} is not the seed this test generates",
+                file.display()
+            );
+        }
+    }
+}
+
 /// A small FLAC cut at every length: never a panic; when it opens, it holds exactly the
 /// whole frames before the cut and reports the rest as one truncation gap.
 #[test]
@@ -825,7 +891,7 @@ fn flac_every_cut_keeps_exactly_the_whole_frames() {
 #[test]
 fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
     use dsd_upsample::{convert_file_to, FileOutput};
-    let d = scratch("note");
+    let (_guard, d) = scratch("note");
     let full = dsf_bytes(0.5);
     let (inp, whole) = (d.join("in.dsf"), d.join("whole.dsf"));
     std::fs::write(&whole, &full).unwrap();

@@ -9,7 +9,8 @@ conclusion.
 
 Releases: [0.1.0](0.1.0.md) (against its previous candidate), [0.1.1](0.1.1.md) (byte
 identity with 0.1.0). [Filter presets](filter-presets.md): the measured figures of the
-minimum-phase, apodizing and long filters.
+minimum-phase, apodizing and long filters. [Modulators](modulators.md): the registered
+modulators.
 
 ## What is measured
 

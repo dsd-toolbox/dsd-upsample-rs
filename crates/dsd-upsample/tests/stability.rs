@@ -25,7 +25,7 @@
 //! See docs/modulator-design.md for the 60 s study and the error each signal leaves in the
 //! audio band.
 
-use dsd_upsample::dsd2pcm::io::DsdWrite;
+use dsd_upsample::io::DsdWrite;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{accepted_orders, Band, InputFormat, Options, Output, Stream};
 

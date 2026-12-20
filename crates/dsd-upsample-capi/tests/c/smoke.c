@@ -119,6 +119,15 @@ int main(int argc, char **argv) {
     }
     char out[4096];
     printf("dsd-upsample %s, ABI %d\n", dsdup_version(), DSDUP_ABI_VERSION);
+    {
+        char ent[256];
+        CHECK(dsdup_registry_count(0) >= 1 && dsdup_registry_count(1) >= 1);
+        CHECK(dsdup_registry_count(2) == -1);
+        CHECK(dsdup_registry_entry(0, 0, ent, sizeof ent) == DSDUP_OK && strncmp(ent, "linear\t", 7) == 0);
+        CHECK(dsdup_registry_entry(1, 0, ent, sizeof ent) == DSDUP_OK && strncmp(ent, "crfb\t", 5) == 0);
+        CHECK(dsdup_registry_entry(0, 99, ent, sizeof ent) != DSDUP_OK);
+        CHECK(dsdup_registry_entry(0, 0, ent, 4) != DSDUP_OK);
+    }
 
     /* settings */
     dsdup_settings s;
@@ -179,6 +188,13 @@ int main(int argc, char **argv) {
         CHECK(rs == NULL);
         CHECK(strstr(dsdup_last_error(), "reserved") != NULL);
         r.band = DSDUP_BAND_AUDIO;
+        /* modulator: a registry index; one past the last is refused */
+        r.modulator = (uint32_t)dsdup_registry_count(1);
+        CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) ==
+              DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(rs == NULL);
+        CHECK(strstr(dsdup_last_error(), "modulator") != NULL);
+        r.modulator = DSDUP_MODULATOR_CRFB;
         CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) == DSDUP_OK);
         CHECK(rs != NULL);
         dsdup_stream_free(rs);

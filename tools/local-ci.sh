@@ -1,16 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# The Change-level checks of docs/release-test-plan.md on one Linux machine, in the order CI
-# runs them: format, lints, tests in debug and release (including the short soak), the
-# heap-flat test with 10 rounds, the MSRV tests, the C smoke test and the C leak loop under
-# AddressSanitizer, the licence files in the crate packages, `cargo doc` without warnings,
-# the quality gate's unit tests (Python 3.11 or later), and the fuzz build.
+# The full Linux set on one machine: format, lints, tests in debug and release (including the
+# short soak), the heap-flat test with 10 rounds, the MSRV tests, the C smoke test and the C
+# leak loop under AddressSanitizer, the licence files in the crate packages, `cargo doc`
+# without warnings, the quality gate's unit tests (Python 3.11 or later), and the fuzz build.
 #
 #   tools/local-ci.sh
 #
-# `make check` is the quick subset (format, lints, debug tests). Needs rustup with the stable toolchain CI pins (RUST_STABLE in .github/workflows/ci.yml,
-# with clippy and rustfmt), 1.83, the nightly FUZZ_NIGHTLY there and cargo-fuzz, and a C
-# compiler, clang and its AddressSanitizer runtime. Stops at the first failure.
+# Pull-request CI runs the short subset (`make check` and the short jobs in
+# .forgejo/workflows/ci.yml). See docs/ci.md. Needs rustup with the stable toolchain CI pins
+# (RUST_STABLE in .github/workflows/ci.yml, with clippy and rustfmt), 1.83, the nightly
+# FUZZ_NIGHTLY there and cargo-fuzz, and a C compiler, clang and its AddressSanitizer runtime.
+# Stops at the first failure.
 set -eu
 cd "$(dirname "$0")/.."
 stable=$(sed -n 's/^  RUST_STABLE: //p' .github/workflows/ci.yml)

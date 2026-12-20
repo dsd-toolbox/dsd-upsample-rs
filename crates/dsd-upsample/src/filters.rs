@@ -144,6 +144,12 @@ impl Interpolator {
     }
 }
 
+impl crate::registry::RateFilter for Interpolator {
+    fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
+        Interpolator::process(self, input, out);
+    }
+}
+
 /// `dst[2n + p] = sum_j taps[j] * x[base + n - j]` for `n < m`, each sum in ascending `j`.
 /// Eight outputs are computed side by side (independent sums, so the order within each sum
 /// is unchanged); this only hides the latency of the dependent additions.

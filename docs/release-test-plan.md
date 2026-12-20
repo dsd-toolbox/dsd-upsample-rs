@@ -4,13 +4,14 @@
 
 CI proves that the code does what its tests say. A release also has to work on real music and
 from the packages people install. This page says what is tested before a release, on what, and
-what blocks it. It covers this repository on Linux x86_64 (aarch64 suspended), macOS and Windows x64.
+what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: the `arm64` job of the candidate gate, on real ARM hardware), macOS and Windows x64.
 
 ## When each level runs
 
 | Level | Runs on | Contents | Blocks |
 |---|---|---|---|
-| **Change** | Local CI on the branch (`tools/local-ci.sh`) | `cargo fmt`, `clippy -D warnings`, tests in debug and release on stable and the MSRV, the C smoke test and the C leak loop under AddressSanitizer, the short soak, the heap-flat test and its positive controls, the licence files in the crate packages, `cargo doc`, the quality gate's unit tests, the fuzz build | The merge |
+| **Change** | Pull request CI, the short set in [CI](ci.md). `tools/local-ci.sh` is that set plus the rest of the Linux checks, on one machine | format, clippy, debug tests, a release build, the C smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, docs | The merge |
+| **After merge** | GitHub Actions: 2 short checks on push to `main`; full suite nightly, by hand, and non-duplicated checks on `v*` tags ([CI](ci.md)) | `check` and `lint` on `main`; cross-OS release tests, `heap-flat`, short soak, full musl suite, full MSRV tests, feature matrix, `cargo deny`, full Miri, longer fuzz, ThreadSanitizer on nightly/dispatch/tags | `github-checks` on `main`; `release.yml`/`release-arm.yml` and `candidate-gate.yml` on release tags |
 | **Release candidate** | `vX.Y.Z-rcN` | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
 | **After the tag** | The published release assets and packages | [Install checks](#install-checks) | Nothing; a failure means a patch release |
 
@@ -32,13 +33,17 @@ item below passes on that tag.
 
 ### 1. Fuzzing
 
-The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes;
+The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes, and for
+odd first bytes the check that the same input in two different splits gives the same bytes;
+`capi`: the C interface's `extern "C"` functions with fuzzed sizes, counts and settings and
+valid buffers, under AddressSanitizer; the settings of every target cover DSD64 to DSD1024,
+both modulators and a short room filter;
 `convert`: whole conversions from a source that breaks the reader contract, with arbitrary
 settings and declared lengths and at most about 0.19 s of input each, while the file parsers
 are fuzzed in dsd2pcm; `cli_args`: the CLI's argument parser with arbitrary argument vectors in
 both modes, including arguments that are not valid UTF-8; `salvage`: salvage mode on arbitrary
-file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC files (whole, with
-a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
+file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC, DSF and DFF files (whole,
+with a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
 run for at least four hours each on the candidate.
 
 - Passes when: no crash, hang (`-timeout=30`), out-of-memory (`-rss_limit_mb=2048`) or leak.

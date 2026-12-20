@@ -18,7 +18,7 @@ use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
     convert_file_to, is_cancelled, Band, Error, FileOutput, FilterPreset, Gap, GapReason,
-    InputFormat, Options, Output, Room, Stream,
+    InputFormat, ModulatorKind, Options, Output, Room, Stream,
 };
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -60,6 +60,11 @@ pub const DSDUP_FILTER_MINIMUM: u32 = 1;
 pub const DSDUP_FILTER_APODIZING: u32 = 2;
 pub const DSDUP_FILTER_LONG: u32 = 3;
 
+/// `DSDUP_MODULATOR_*`: the entries of the modulator registry (`dsdup_registry_entry`, kind 1),
+/// in the same order.
+pub const DSDUP_MODULATOR_CRFB: u32 = 0;
+pub const DSDUP_MODULATOR_SECOND_ORDER: u32 = 1;
+
 pub const DSDUP_MAX_CHANNELS: usize = 6;
 
 /// Size of `dsdup_settings` in ABI 1.0 (up to and including `band`): the smallest struct a
@@ -84,8 +89,9 @@ pub struct DsdupSettings {
     pub band: u32,
     /// `DSDUP_FILTER_*`: the audio-band filter; 0 (linear phase) is the default.
     pub filter: u32,
-    /// Must be 0 (fills the struct's tail, so there is no implicit padding).
-    pub reserved: u32,
+    /// `DSDUP_MODULATOR_*`: the modulator, an index into the modulator registry; 0 (the CRFB
+    /// modulator) is the default. Fills the struct's tail, so there is no implicit padding.
+    pub modulator: u32,
 }
 
 /// `dsdup_counters`.
@@ -148,7 +154,7 @@ const _: () = {
     assert!(offset_of!(DsdupSettings, no_overwrite) == 40);
     assert!(offset_of!(DsdupSettings, band) == 44);
     assert!(offset_of!(DsdupSettings, filter) == 48);
-    assert!(offset_of!(DsdupSettings, reserved) == 52);
+    assert!(offset_of!(DsdupSettings, modulator) == 52);
     assert!(size_of::<DsdupCounters>() == 24);
     assert!(size_of::<DsdupReport>() == 224);
     assert!(size_of::<DsdupReport>() == 4 + 4 + 8 + 8 + 4 + 4 + DSDUP_MAX_CHANNELS * (24 + 8));
@@ -248,7 +254,7 @@ fn defaults(output: u32) -> Result<DsdupSettings, Fail> {
         no_overwrite: 0,
         band: DSDUP_BAND_AUDIO,
         filter: DSDUP_FILTER_LINEAR,
-        reserved: 0,
+        modulator: DSDUP_MODULATOR_CRFB,
     })
 }
 
@@ -327,9 +333,15 @@ fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
         DSDUP_FILTER_LONG => FilterPreset::Long,
         v => return Err(invalid(format!("filter {v}: not a DSDUP_FILTER_* value"))),
     };
-    if s.reserved != 0 {
-        return Err(invalid("settings.reserved must be 0"));
-    }
+    o.modulator = match s.modulator {
+        DSDUP_MODULATOR_CRFB => ModulatorKind::Crfb,
+        DSDUP_MODULATOR_SECOND_ORDER => ModulatorKind::SecondOrder,
+        v => {
+            return Err(invalid(format!(
+                "modulator {v}: not a DSDUP_MODULATOR_* value"
+            )))
+        }
+    };
     o.gain_db = s.gain_db;
     o.input_limit = (s.input_limit != 0.0).then_some(s.input_limit);
     o.dither = s.dither != 0;
@@ -370,6 +382,55 @@ fn counters(c: &Counters) -> DsdupCounters {
 #[no_mangle]
 pub extern "C" fn dsdup_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
+fn registry_list(kind: u32) -> Result<&'static [dsd_upsample::registry::Entry], Fail> {
+    match kind {
+        0 => Ok(dsd_upsample::registry::filters()),
+        1 => Ok(dsd_upsample::registry::modulators()),
+        _ => Err(invalid(format!(
+            "kind {kind}: 0 (filters) or 1 (modulators)"
+        ))),
+    }
+}
+
+/// The number of registered filters (`kind` 0) or modulators (`kind` 1), or -1 for another
+/// kind.
+#[no_mangle]
+pub extern "C" fn dsdup_registry_count(kind: u32) -> i32 {
+    registry_list(kind).map_or(-1, |l| l.len() as i32)
+}
+
+/// Writes entry `index` of the list to `buf` (`cap` bytes) as `name`, a tab and the
+/// one-line description, NUL-terminated, and returns `DSDUP_OK`; an error code if `kind`
+/// or `index` is out of range or `buf` is too small.
+///
+/// # Safety
+/// `buf` is writable for `cap` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_registry_entry(
+    kind: u32,
+    index: u32,
+    buf: *mut c_char,
+    cap: usize,
+) -> i32 {
+    guard(|| {
+        let list = registry_list(kind)?;
+        let e = list
+            .get(index as usize)
+            .ok_or_else(|| invalid(format!("index {index} is out of range")))?;
+        let text = format!("{}\t{}", e.name, e.description);
+        if buf.is_null() || text.len() >= cap {
+            return Err(invalid("buffer is missing or too small".to_string()));
+        }
+        // SAFETY: `buf` is writable for `cap` bytes (caller contract) and
+        // `text.len() + 1 <= cap`.
+        unsafe {
+            std::ptr::copy_nonoverlapping(text.as_ptr(), buf.cast::<u8>(), text.len());
+            *buf.add(text.len()) = 0;
+        }
+        Ok(())
+    })
 }
 
 /// The last error on this thread.
@@ -1320,28 +1381,52 @@ mod tests {
     }
 
     /// A free from the output callback during finish: no further callback, DSDUP_OK, and
-    /// out_samples is not written.
-    #[test]
-    fn no_callback_after_free_in_finish() {
-        let cases = [
-            (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
-            (DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128),
-            (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
-            (DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64),
-        ];
-        // Under Miri (about 1,000 times slower) one DSD and one PCM case: they reach the same
-        // unsafe blocks (push_dsd, push_pcm, finish, free inside the callback) as the four.
-        #[cfg(miri)]
-        let cases = [cases[1], cases[3]];
-        for (kind, rate, out) in cases {
-            let (calls, _, r, n) = finish_with(false, kind, rate, out);
+    /// out_samples is not written. Each long conversion is its own test so a full Miri run
+    /// can put them in different jobs. The two short conversions run only outside Miri;
+    /// they hit the same unsafe blocks.
+    fn assert_no_callback(free: bool, kind: u32, rate: u32, out: u32) {
+        let (calls, after, r, n) = finish_with(free, kind, rate, out);
+        if free {
+            assert_eq!((calls, after, r, n), (1, 0, DSDUP_OK, 12345));
+        } else {
             assert_eq!(r, DSDUP_OK);
             assert_ne!(n, 12345);
             eprintln!("kind {kind} rate {rate} out {out}: finish emits {calls} time(s)");
             assert!(calls >= 1);
-            let (calls, after, r, n) = finish_with(true, kind, rate, out);
-            assert_eq!((calls, after, r, n), (1, 0, DSDUP_OK, 12345));
         }
+    }
+
+    /// DSD 2.8 MHz to DSD256, and PCM 44.1 kHz to DSD256.
+    #[cfg(not(miri))]
+    #[test]
+    fn no_callback_native_only_cases() {
+        for (kind, rate, out) in [
+            (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
+            (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
+        ] {
+            assert_no_callback(false, kind, rate, out);
+            assert_no_callback(true, kind, rate, out);
+        }
+    }
+
+    #[test]
+    fn no_callback_dsd128_finish() {
+        assert_no_callback(false, DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128);
+    }
+
+    #[test]
+    fn no_callback_dsd128_free() {
+        assert_no_callback(true, DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128);
+    }
+
+    #[test]
+    fn no_callback_pcm352_finish() {
+        assert_no_callback(false, DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64);
+    }
+
+    #[test]
+    fn no_callback_pcm352_free() {
+        assert_no_callback(true, DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64);
     }
 
     /// What the output callback sees when it queries its own stream.
@@ -1472,7 +1557,7 @@ mod tests {
         let read = unsafe { super::settings(small.as_ptr().cast()) }
             .map_err(|f| f.0)
             .unwrap();
-        assert_eq!((read.filter, read.reserved), (0, 0));
+        assert_eq!((read.filter, read.modulator), (0, 0));
         assert_eq!(read.output, DSDUP_OUT_DSD128);
         // every byte of the struct is written: garbage and zeros before give the same bytes
         let (mut a, mut z) = ([0xcdu8; OURS], [0u8; OURS]);
@@ -1485,8 +1570,7 @@ mod tests {
         assert_eq!(&a[44..56], &[0; 12]);
     }
 
-    /// `filter`: the four names map to the library's presets; other values and a nonzero
-    /// `reserved` are refused.
+    /// `filter`: the four names map to the library's presets; other values are refused.
     #[test]
     fn filter_values() {
         let mut s = settings(DSDUP_OUT_DSD128);
@@ -1502,8 +1586,22 @@ mod tests {
         }
         s.filter = 4;
         assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
-        s.filter = 0;
-        s.reserved = 1;
+    }
+
+    /// `modulator`: the registry entries map to the library's kinds, in registry order;
+    /// other values are refused.
+    #[test]
+    fn modulator_values() {
+        let mut s = settings(DSDUP_OUT_DSD128);
+        assert_eq!(s.modulator, DSDUP_MODULATOR_CRFB);
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::Crfb));
+        s.modulator = DSDUP_MODULATOR_SECOND_ORDER;
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::SecondOrder));
+        for (i, k) in ModulatorKind::ALL.iter().enumerate() {
+            s.modulator = i as u32;
+            assert!(options_of(&s).is_ok_and(|o| o.modulator == *k));
+        }
+        s.modulator = ModulatorKind::ALL.len() as u32;
         assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
     }
 

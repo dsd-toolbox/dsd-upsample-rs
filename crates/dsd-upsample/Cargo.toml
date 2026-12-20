@@ -11,14 +11,15 @@ keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 
 [dependencies]
-# Stays on 0.1: dsd2pcm 0.2 seals `DsdWrite` and `PcmRead` (this crate and its tests implement
-# both, salvage mode included) and gives its error details no public constructor. Moving to 0.2
-# needs this crate's own stream traits, `Input` and error type first, which changes its public API.
-dsd2pcm = "0.1.2"
-same-file = "1.0.6"
+# Containers and the DSD64 decimator. This crate has its own stream traits, input and error
+# types (src/io.rs, src/error.rs): dsd2pcm 0.2 seals its `DsdWrite` and `PcmRead`.
+dsd2pcm.workspace = true
+same-file.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
-sha2 = "0.10"
+sha2.workspace = true
+tempfile.workspace = true
 
 # Golden hashes for consumers (docs/design.md, "Determinism"); its tests run with `cargo test`.
 [[example]]
