@@ -26,6 +26,9 @@ All notable changes to this project are listed here. The format follows
   Output is unchanged.
 
 ### Added
+- `dsd-dsp` step 7 (issue 390): the crate is published to crates.io with the next release, before
+  `dsd-upsample` (which now depends on it at the exact version); crate README, licence files and
+  NOTICE are in the package. Pre-1.0: items marked `#[doc(hidden)]` are not covered by semver.
 - New crate `dsd-dsp` (issue 374, step 1): the filter tables, polyphase FIR, decimator, resampler,
   filter presets and sigma-delta modulators moved out of `dsd-upsample` so that other products can
   reuse them. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
