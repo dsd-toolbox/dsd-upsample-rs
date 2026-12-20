@@ -1699,7 +1699,12 @@ mod tests {
             assert!(g.is_finite() && g > 0.0, "peak gain {g}");
 
             // A stream with the room; free the room before pushing and finishing.
-            let s = settings(DSDUP_OUT_DSD256);
+            // Under Miri: the lowest output rate and few frames; the same unsafe paths.
+            let s = settings(if cfg!(miri) {
+                DSDUP_OUT_DSD64
+            } else {
+                DSDUP_OUT_DSD256
+            });
             let mut st = std::ptr::null_mut();
             assert_eq!(
                 dsdup_stream_new_room(
@@ -1719,7 +1724,8 @@ mod tests {
             dsdup_room_free(std::ptr::null_mut()); // NULL is ignored
             let x = [0.1f64; 400];
             let ch = [x.as_ptr(), x.as_ptr()];
-            assert_eq!(dsdup_stream_push_pcm(st, ch.as_ptr(), x.len()), DSDUP_OK);
+            let frames = if cfg!(miri) { 16 } else { x.len() };
+            assert_eq!(dsdup_stream_push_pcm(st, ch.as_ptr(), frames), DSDUP_OK);
             let mut n = 0u64;
             assert_eq!(dsdup_stream_finish(st, &mut n), DSDUP_OK);
             dsdup_stream_free(st);
