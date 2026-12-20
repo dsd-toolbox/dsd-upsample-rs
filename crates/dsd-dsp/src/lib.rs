@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod dither;
 pub mod error;
 #[doc(hidden)]
 #[allow(missing_docs)]

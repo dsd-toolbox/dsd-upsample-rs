@@ -13,6 +13,9 @@ All notable changes to this project are listed here. The format follows
   `crates/dsd-upsample-capi/examples/modulators.c` lists the registry and picks one.
 
 ### Changed
+- Internal: the deterministic TPDF dither (SplitMix64) moved into the `dsd-dsp` crate (issue 374,
+  step 4); output bytes and golden hashes are unchanged. There are no PCM noise shapers outside the
+  modulators, which moved earlier.
 - Public API, before 1.0 (issue 355): `Options`, `Report`, `FileOutput`, `modulator::Counters`,
   `Gap` and the enums `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are
   `#[non_exhaustive]`, so a later field or variant is not a breaking change. Build `Options` and
