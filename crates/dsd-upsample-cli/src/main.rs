@@ -491,6 +491,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
         (Some(f @ ("dsf" | "dff")), Output::Dsd { .. }) => f,
         (Some("wav"), Output::Pcm(_)) => "wav",
         (Some(f), _) => return Err(usage(format!("--format {f} does not fit --rate"))),
+        (None, _) => return Err(usage("unsupported output kind")),
     };
     let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::new();
     for inp in &a.pos {
