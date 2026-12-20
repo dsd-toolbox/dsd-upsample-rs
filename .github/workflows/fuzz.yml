@@ -1,0 +1,36 @@
+# Fuzz targets with a time budget. A push to the default branch runs 300 seconds each.
+# The nightly schedule runs 1800 seconds each. A hand start uses the shorter budget.
+# Pull requests run 60 seconds; see docs/ci.md.
+name: Fuzz
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+permissions:
+  contents: read
+env:
+  FUZZ_NIGHTLY: nightly-2026-11-01
+jobs:
+  fuzz:
+    timeout-minutes: 180
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$FUZZ_NIGHTLY" --profile minimal && rustup default "$FUZZ_NIGHTLY"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          workspaces: "fuzz -> fuzz/target"
+      - run: cargo install --locked cargo-fuzz --version 0.13.2
+      - name: Fuzz, nightly budget
+        if: github.event_name == 'schedule'
+        run: .github/scripts/fuzz-budget.sh 1800
+      - name: Fuzz, push budget
+        if: github.event_name != 'schedule'
+        run: .github/scripts/fuzz-budget.sh 300

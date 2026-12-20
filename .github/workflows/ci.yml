@@ -1,14 +1,16 @@
-# Checks on every push and pull request: format, lints, tests in debug and release (the
-# golden hashes) on x86_64 Linux (ubuntu-24.04), aarch64 Linux (ubuntu-24.04-arm, GitHub's ARM runner), macOS (arm64, macos-15) and Windows x64
-# (windows-2025), the heap-flat test (Linux), the C interface smoke test (Linux and macOS)
-# and leak loop (Linux), `cargo doc` without warnings, the licence files in each crate
-# package, the quality gate's unit tests and the fuzz build.
-# tools/local-ci.sh runs the same checks on one Linux machine.
+# Full checks after merge to the default branch, again on a nightly schedule, and by hand.
+# Pull requests are not built here. See docs/ci.md.
+# tools/local-ci.sh reads RUST_STABLE and FUZZ_NIGHTLY from this file (one line each, two-space indent).
 name: CI
 on:
   push:
     branches: [main]
-  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 permissions:
   contents: read
 env:
@@ -21,6 +23,7 @@ defaults:
     shell: bash
 jobs:
   test:
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal -c clippy,rustfmt && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
@@ -53,6 +57,7 @@ jobs:
   # musl: the test suite (golden hashes) on x86_64-unknown-linux-musl, and the C library as
   # a shared object on musl's libc through the C smoke test (tools/musl-check.sh).
   musl:
+    timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -60,14 +65,19 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal -t x86_64-unknown-linux-musl && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          prefix-key: musl
       - run: CARGO_FLAGS=--locked tools/musl-check.sh
   doc:
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       # Each published crate ships the licence texts and NOTICE: copies of the repository's
       # files in the crate's folder (cargo packages nothing from outside it). First in the
       # job: cargo package refuses a working tree that earlier steps have changed.
@@ -93,42 +103,51 @@ jobs:
         run: |
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
-  # The fuzz targets in fuzz/ build (running them is part of the release candidate gate).
-  fuzz-build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install "$FUZZ_NIGHTLY" --profile minimal && rustup default "$FUZZ_NIGHTLY"
-      - run: cargo install --locked cargo-fuzz --version 0.13.2
-      # fuzz/Cargo.lock is committed: fail if it is out of date rather than resolve anew.
-      - run: cargo metadata --locked --format-version 1 >/dev/null
-        working-directory: fuzz
-      - run: cargo fuzz build
-        working-directory: fuzz
   msrv:
+    timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.83 --profile minimal && rustup default 1.83
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - run: cargo test --locked --workspace --release
+  # No feature flags exist yet. Both rows run the library and binary tests (not the slow
+  # integration tests) so a flag added later is tested here without running the suite twice.
+  features:
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["--all-features", "--no-default-features"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+      - run: cargo test --locked --workspace --lib --bins "$FEATURES"
+        env:
+          FEATURES: ${{ matrix.features }}
   # Licences (permissive only), RustSec advisories, bans and sources: deny.toml, for the
   # workspace and the fuzz workspace.
   deny:
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - run: cargo install --locked cargo-deny --version 0.19.9
       - run: cargo deny --locked check
       - run: cargo deny --locked --manifest-path fuzz/Cargo.toml check
   # zizmor audits the workflows themselves.
   zizmor:
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
