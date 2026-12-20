@@ -9,7 +9,7 @@ check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs he
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
+| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check (1.85 for the CLI crate), the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the job `arm64`), then `candidate-gate / verdict` |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 

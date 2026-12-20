@@ -25,7 +25,7 @@ skips the Rust jobs. The documentation job still runs the Python checks and the 
 | `doc` | licence files in the crate packages, `cargo doc`, Python checks, release notes |
 | `miri-short` | Miri on the C interface tests that finish in under a second |
 | `fuzz-smoke` | each fuzz target for 60 seconds |
-| `msrv` | `cargo check` of every target on Rust 1.83 |
+| `msrv` | `cargo check` of every target on Rust 1.83 (the CLI crate on 1.85) |
 | `musl` | the dynamic musl library link check (the test suite is skipped) |
 | `asan` | the C leak loop, 100 iterations, under AddressSanitizer |
 | `deny` | `cargo deny` for this workspace and for `fuzz/` |
@@ -43,7 +43,7 @@ well under six hours.
 
 | Workflow | What |
 |---|---|
-| `ci.yml` | format, clippy, debug and release tests, heap-flat, the C smoke test and the 100-iteration leak loop, on Linux x86_64, Linux aarch64, macOS and Windows; the full musl suite; docs; Rust 1.83 runs the full release tests; `cargo deny`; zizmor on these workflows |
+| `ci.yml` | format, clippy, debug and release tests, heap-flat, the C smoke test and the 100-iteration leak loop, on Linux x86_64, Linux aarch64, macOS and Windows; the full musl suite; docs; Rust 1.83 (1.85 for the CLI crate) runs the full release tests; `cargo deny`; zizmor on these workflows |
 | `ci.yml` (`features`) | library and binary tests once with `--all-features` and once with `--no-default-features` |
 | `miri.yml` | full Miri of the C interface tests, five jobs at once |
 | `fuzz.yml` | every fuzz target, 300 seconds on a push, 1800 seconds on the nightly schedule |
@@ -52,7 +52,7 @@ well under six hours.
 There are no feature flags today. The two feature rows run the same library and binary tests,
 so a flag added later is tested on the default branch without running the slow suite twice.
 The full test suite, including the stability tests, still runs once on each operating system
-and once on Rust 1.83.
+and once on Rust 1.83 (the CLI crate on 1.85).
 
 ### Miri, one job or five
 
