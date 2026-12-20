@@ -23,10 +23,10 @@ fn hex(b: &[u8]) -> String {
         .collect()
 }
 
-fn dir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dsdup-baseline-{}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn dir() -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::Builder::new().prefix("dsdup-").tempdir().unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 fn sine(channels: u16, level_db: f64) -> Sine {
@@ -48,7 +48,7 @@ fn run(d: &Path, input: &Path, ext: &str, opts: &Options, file: &FileOutput) -> 
 }
 
 fn all() -> Vec<(String, String)> {
-    let d = dir();
+    let (_guard, d) = dir();
     let mut v: Vec<(String, String)> = Vec::new();
     let plain = FileOutput::default();
 
