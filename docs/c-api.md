@@ -8,7 +8,7 @@ What the C library offers and where its full reference lives: the header comment
 
 `crates/dsd-upsample-capi` builds `libdsd_upsample`: shared (soname `libdsd_upsample.so.1` on
 Linux) and static, with the header `crates/dsd-upsample-capi/include/dsd_upsample.h`. The
-release archives hold the library and the header; the Linux x86_64 archive also holds a
+release archives hold the library and the header; the Linux archives (x86_64 and aarch64) also hold a
 pkg-config file (`lib/pkgconfig/dsd_upsample.pc`). On macOS and Windows, point the compiler
 at `include/` and the linker at `lib/` yourself.
 
@@ -25,8 +25,14 @@ at `include/` and the linker at `lib/` yourself.
   `DSDUP_DAMAGED` (10, not an error: the output is written) when there are gaps. It is a
   separate function so that the layouts of `dsdup_settings` and `dsdup_report` stay as they
   are. Streams have no salvage mode. See the [user guide](user-guide.md#damaged-input-salvage-mode).
+- Room correction: `dsdup_room_load` (from WAV or FLAC impulse-response files) or
+  `dsdup_room_from_taps`, `dsdup_room_peak_gain_db`, `dsdup_room_free`, `dsdup_convert_file_room`,
+  and `dsdup_stream_new_room` (DSD output; 44.1, 88.2, 176.4 or 352.8 kHz; up to 6 channels and
+  131072 taps).
 - A streaming converter: `dsdup_stream_new`, push DSD (`dsdup_stream_push_dsd`) or PCM
   (`dsdup_stream_push_pcm`), receive DSD through an output callback, `dsdup_stream_finish`.
+  If the output callback returns non-zero, the call returns `DSDUP_ERR_CANCELLED`; that output
+  is lost and the stream is poisoned (every later push or finish returns an error, so free it).
   PCM streams take 44.1, 88.2, 176.4 or 352.8 kHz, or 48, 96, 192 or 384 kHz (resampled
   by 147/160 first; `dsdup_stream_delay` includes the resampler's delay, 182 samples at
   the 44.1 kHz-family rate); other rates return `DSDUP_ERR_UNSUPPORTED`.
@@ -62,6 +68,8 @@ function that fills a struct takes the caller's size:
   `dsdup_settings_init_sized(s, sizeof(dsdup_settings), output)`;
 - `dsdup_convert_file(..., report)` is a macro for
   `dsdup_convert_file_sized(..., report, sizeof(dsdup_report))`.
+- `dsdup_convert_file_room(...)` is a macro for `dsdup_convert_file_room_sized(...)`, passing
+  `sizeof(dsdup_report)` after `report`.
 - `dsdup_convert_file_salvage(...)` is a macro for `dsdup_convert_file_salvage_sized(...)`,
   which takes `sizeof(dsdup_report)` after `report` in the same way.
 
@@ -92,7 +100,8 @@ the size of their own struct.
 
 ## Testing
 
-`tools/c-smoke.sh` builds the library and runs a C test against it (with AddressSanitizer and
+`tools/c-smoke.sh` builds the library and runs a C test and the
+`crates/dsd-upsample-capi/examples/modulators.c` example against it (with AddressSanitizer and
 UBSan when clang is installed). `tools/c-leak.sh` runs a leak loop under AddressSanitizer
 ([results](measurements.md#long-running-use-threads-and-memory)).
 
