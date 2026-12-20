@@ -215,11 +215,13 @@ pub fn write_dsd_counted(sink: &mut dyn DsdWrite, mult: u32, s: &Sine) -> Result
     sink.finish(n)?;
     Ok(match m {
         Gen::Table(m) => m.counters,
-        Gen::Second(m) => Counters {
-            limited: 0,
-            clipped: m.over,
-            resets: 0,
-        },
+        Gen::Second(m) => {
+            // Counters is non-exhaustive in dsd-dsp: no struct expression from here.
+            #[allow(clippy::field_reassign_with_default)]
+            let mut c = Counters::default();
+            c.clipped = m.over;
+            c
+        }
     })
 }
 

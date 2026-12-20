@@ -39,4 +39,9 @@ fi
 $cc -std=c11 -Wall -Wextra -Werror -g \
   -I crates/dsd-upsample-capi/include crates/dsd-upsample-capi/tests/c/smoke.c \
   -L "$work/lib" -ldsd_upsample -Wl,-rpath,"$work/lib" -o "$work/smoke"
+$cc -std=c11 -Wall -Wextra -Werror -g \
+  -I crates/dsd-upsample-capi/include crates/dsd-upsample-capi/examples/modulators.c \
+  -L "$work/lib" -ldsd_upsample -Wl,-rpath,"$work/lib" -o "$work/modulators"
+LD_LIBRARY_PATH="$work/lib" "$work/modulators" | grep -q '^second-order'
+LD_LIBRARY_PATH="$work/lib" "$work/modulators" "$work/in.dsf" "$work/example.dsf"
 LD_LIBRARY_PATH="$work/lib" "$work/smoke" "$work/in.dsf" "$work"

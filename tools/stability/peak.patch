@@ -1,36 +1,19 @@
-diff --git a/crates/dsd-upsample-cli/src/main.rs b/crates/dsd-upsample-cli/src/main.rs
-index cce9f6f..3d2d162 100644
---- a/crates/dsd-upsample-cli/src/main.rs
-+++ b/crates/dsd-upsample-cli/src/main.rs
-@@ -100,6 +100,12 @@ fn report(rep: &dsd_upsample::Report, secs: f64) -> String {
-             k.limited, k.clipped, k.resets
-         );
-     }
-+    s += &format!(
-+        "\n  peak {:.6}",
-+        f64::from_bits(
-+            dsd_upsample::modulator::PEAK_BITS.swap(0, std::sync::atomic::Ordering::Relaxed)
-+        )
-+    );
-     if !rep.pcm_clipped.is_empty() {
-         s += &format!(
-             "\n  samples clamped to 24 bits per channel: {:?}",
-diff --git a/crates/dsd-upsample/src/modulator.rs b/crates/dsd-upsample/src/modulator.rs
-index c948345..a51a025 100644
---- a/crates/dsd-upsample/src/modulator.rs
-+++ b/crates/dsd-upsample/src/modulator.rs
-@@ -19,6 +19,10 @@ pub const STATE_CLIP: f64 = 1.5;
- /// Consecutive samples with clipped states that trigger a reset.
+diff --git a/crates/dsd-dsp/src/modulator.rs b/crates/dsd-dsp/src/modulator.rs
+index 8a0b03f..742aa08 100644
+--- a/crates/dsd-dsp/src/modulator.rs
++++ b/crates/dsd-dsp/src/modulator.rs
+@@ -22,6 +22,10 @@ pub const STATE_CLIP: f64 = 1.5;
+ /// (5.67 microseconds at DSD256; the run at DSD64 and DSD128 is the same count, as before).
  pub const RESET_RUN: u32 = 64;
  
 +/// Measurement build only (tools/stability/peak.patch): the largest |input| any modulator
 +/// has seen, as f64 bits.
 +pub static PEAK_BITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +
- /// Overload counters of one channel.
- #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
- pub struct Counters {
-@@ -89,7 +93,11 @@ impl Modulator {
+ /// The reset run for DSD at `44.1 kHz x mult`: [`RESET_RUN`] up to DSD256, then the same
+ /// time (so it doubles for each doubling of the rate).
+ pub const fn reset_run(mult: u32) -> u32 {
+@@ -118,7 +122,11 @@ impl Modulator {
          let (a, g, b, c) = (self.a, self.g, self.b, self.c);
          let mut x = self.x;
          let lim = self.limit;
@@ -42,7 +25,7 @@ index c948345..a51a025 100644
              // Out of range or not a number: limited (NaN to 0); finite input in range
              // passes unchanged.
              let u = if u0.abs() <= lim {
-@@ -135,6 +143,7 @@ impl Modulator {
+@@ -164,6 +172,7 @@ impl Modulator {
              }
              emit(bit);
          }
@@ -50,3 +33,20 @@ index c948345..a51a025 100644
          self.x = x;
      }
  }
+diff --git a/crates/dsd-upsample-cli/src/main.rs b/crates/dsd-upsample-cli/src/main.rs
+index 16d43f5..3f7ec79 100644
+--- a/crates/dsd-upsample-cli/src/main.rs
++++ b/crates/dsd-upsample-cli/src/main.rs
+@@ -138,6 +138,12 @@ fn report(rep: &dsd_upsample::Report, secs: f64) -> String {
+     if let Some(l) = limited_line(limited_total(rep), limited_of(rep)) {
+         s += &format!("\n  {l}");
+     }
++    s += &format!(
++        "\n  peak {:.6}",
++        f64::from_bits(
++            dsd_upsample::modulator::PEAK_BITS.swap(0, std::sync::atomic::Ordering::Relaxed)
++        )
++    );
+     if !rep.pcm_clipped.is_empty() {
+         s += &format!(
+             "\n  samples clamped to 24 bits per channel: {:?}",

@@ -2,7 +2,7 @@
 
 # CI on the lab's own runners
 
-The lab's Forgejo server runs the short checks on every push and pull request. On push to the
+The lab's Forgejo server runs the short checks on every pull request. On a push to main it runs only `doc`. On push to the
 default branch, GitHub runs only two short jobs (`check` and `lint`); the full portable suite
 runs on GitHub's nightly schedule, by hand, and (except the duplicated 4-OS matrix) on `v*` tags.
 Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs here.
@@ -10,8 +10,8 @@ Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what r
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every push and pull request | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
-| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below (the ARM release check on judy is the job `arm64`), then `candidate-gate / verdict` |
+| `ci.yml` | every pull request; a push to main runs only `doc` | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
+| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict`; the advisory ARM release check on judy (`arm64`) runs on release candidates only (never on nightly dispatches of `main`). With input `dry=true` (`forge dispatch REPO candidate-gate.yml BRANCH --input dry=true`) only the light job `dry` runs and no status is posted: this is the dry run the check `gate-dry-run` asks of a pull request that changes the gate |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
 Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream` and `convert`,
@@ -29,7 +29,7 @@ against the candidate), `perf` (the candidate against the previous release on a 
 A `changes` job in the pull request workflow lists the files of the pull request. When every file is a
 Markdown file under `docs/` (not `docs/quality/` or `docs/options.md`, which tests and gate scripts read),
 the Rust jobs are skipped. The `doc` job still runs its Python checks and the release-notes check.
-Any other change, a push to main, or a listing that fails runs all jobs.
+Any other change, or a listing that fails, runs all jobs. A push to main runs only `doc`: the `changes` job is skipped on push and the other jobs require a pull request.
 
 ## Not run by the workflow
 

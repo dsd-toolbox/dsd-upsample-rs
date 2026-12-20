@@ -63,7 +63,7 @@ jobs:
       # job: cargo package refuses a working tree that earlier steps have changed.
       - name: Crates ship LICENSE-MIT, LICENSE-APACHE and NOTICE
         run: |
-          for c in dsd-upsample dsd-upsample-cli; do
+          for c in dsd-dsp dsd-upsample dsd-upsample-cli; do
             list=$(cargo package --locked --list -p "$c")
             for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
               printf '%s\n' "$list" | grep -qx "$f" || { echo "::error::$c: $f is not in the package"; exit 1; }
@@ -72,7 +72,7 @@ jobs:
             echo "$c: LICENSE-MIT, LICENSE-APACHE and NOTICE packaged"
           done
       # dsd-upsample-capi has the same library name: the Rust library is documented alone.
-      - run: cargo doc --locked -p dsd-upsample --no-deps
+      - run: cargo doc --locked -p dsd-dsp -p dsd-upsample --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
       # The quality gate's explained-change check (tools/quality/compare.py); Python 3.11 or later.
