@@ -231,9 +231,29 @@ design and the document that records its figures; the CLI (`--list-filters`, `--
 and the C interface (`dsdup_registry_count`, `dsdup_registry_entry`) list from there. A unit test
 refuses an incomplete entry. `--modulator` (and `Options::modulator`) select a modulator by name;
 the second entry, `second-order`, was added through the seam with no change in the CLI listing or
-the C listing. Still to do: the measurement gate in CI for every entry, selecting a modulator in
-the C settings, a user-supplied filter stage (room correction fits there), and
+the C listing. Still to do: a user-supplied filter stage (room correction fits there), and
 using the shared `dsd-signal` design code once it is published.
+
+### Adding an entry
+
+The measurement gate is `crates/dsd-upsample/tests/registry_gate.rs`; `cargo test` runs it in
+the pull request job (the long measurements stay in the candidate gate). It walks `registry::modulators()` and `registry::filters()` and fails with the entry's
+name when a limit is missed:
+
+- every modulator: no clipped state and no reset on full-scale squares, a step, a 20 kHz sine
+  and full-scale sines at 100 and 150 kHz; SINAD of a 1 kHz, -6 dBFS sine over 20 Hz to
+  20 kHz at DSD64 of at least 45 dB;
+- every filter: the same stability on squares, a step and a 20 kHz sine from 44.1 and
+  352.8 kHz PCM; tones at 1 kHz and 16 kHz within 0.1 dB of each other; the same SINAD floor.
+
+To add an entry: add its `Entry` record in `registry.rs` (name, description, source, figures
+document), add the selectable kind (`ModulatorKind` or `FilterPreset`, in the same order),
+and run `cargo test`; the gate picks it up with no other change. If the entry cannot meet a
+limit for a reason that is part of its design, set `gate_exception: Some("which limit and
+why")` in its record: the gate prints the reason and skips the entry, and the reason is
+reviewed with the change. Every entry today has `None`. The gate does not check the stop
+band of a filter (the table generator refuses one that misses its limits) or the figures
+of [modulator design](modulator-design.md#acceptance-gate); the candidate gate does.
 
 ## Not supported yet
 

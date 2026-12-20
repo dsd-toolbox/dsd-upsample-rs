@@ -13,6 +13,7 @@ categories = ["multimedia::audio", "multimedia::encoding"]
 [dependencies]
 # Containers and the DSD64 decimator. This crate has its own stream traits, input and error
 # types (src/io.rs, src/error.rs): dsd2pcm 0.2 seals its `DsdWrite` and `PcmRead`.
+dsd-dsp.workspace = true
 dsd2pcm.workspace = true
 same-file.workspace = true
 thiserror.workspace = true

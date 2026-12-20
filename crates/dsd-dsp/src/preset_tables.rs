@@ -125,7 +125,7 @@ static STEEP_MIN_PH1: [u64; 220] = [
 ];
 
 /// x2 steep stage to 88200 Hz, preset minimum.
-pub(crate) static STEEP_MIN_44100: InterpTable = InterpTable {
+pub static STEEP_MIN_44100: InterpTable = InterpTable {
     out_rate: 88200,
     delay: 6,
     phases: [
@@ -135,7 +135,7 @@ pub(crate) static STEEP_MIN_44100: InterpTable = InterpTable {
 };
 
 /// x2 steep stage to 176400 Hz, preset minimum.
-pub(crate) static STEEP_MIN_88200: InterpTable = InterpTable {
+pub static STEEP_MIN_88200: InterpTable = InterpTable {
     out_rate: 176400,
     delay: 6,
     phases: [
@@ -145,7 +145,7 @@ pub(crate) static STEEP_MIN_88200: InterpTable = InterpTable {
 };
 
 /// x2 steep stage to 352800 Hz, preset minimum.
-pub(crate) static STEEP_MIN_176400: InterpTable = InterpTable {
+pub static STEEP_MIN_176400: InterpTable = InterpTable {
     out_rate: 352800,
     delay: 6,
     phases: [
@@ -210,7 +210,7 @@ static STEEP_APO_PH1: [u64; 93] = [
 ];
 
 /// x2 steep stage to 88200 Hz, preset apodizing.
-pub(crate) static STEEP_APO_44100: InterpTable = InterpTable {
+pub static STEEP_APO_44100: InterpTable = InterpTable {
     out_rate: 88200,
     delay: 93,
     phases: [
@@ -220,7 +220,7 @@ pub(crate) static STEEP_APO_44100: InterpTable = InterpTable {
 };
 
 /// x2 steep stage to 176400 Hz, preset apodizing.
-pub(crate) static STEEP_APO_88200: InterpTable = InterpTable {
+pub static STEEP_APO_88200: InterpTable = InterpTable {
     out_rate: 176400,
     delay: 93,
     phases: [
@@ -230,7 +230,7 @@ pub(crate) static STEEP_APO_88200: InterpTable = InterpTable {
 };
 
 /// x2 steep stage to 352800 Hz, preset apodizing.
-pub(crate) static STEEP_APO_176400: InterpTable = InterpTable {
+pub static STEEP_APO_176400: InterpTable = InterpTable {
     out_rate: 352800,
     delay: 93,
     phases: [
@@ -1059,7 +1059,7 @@ static STEEP_LONG_PH1: [u64; 1623] = [
 ];
 
 /// x2 steep stage to 88200 Hz, preset long.
-pub(crate) static STEEP_LONG_44100: InterpTable = InterpTable {
+pub static STEEP_LONG_44100: InterpTable = InterpTable {
     out_rate: 88200,
     delay: 1623,
     phases: [
@@ -1069,7 +1069,7 @@ pub(crate) static STEEP_LONG_44100: InterpTable = InterpTable {
 };
 
 /// x2 steep stage to 176400 Hz, preset long.
-pub(crate) static STEEP_LONG_88200: InterpTable = InterpTable {
+pub static STEEP_LONG_88200: InterpTable = InterpTable {
     out_rate: 176400,
     delay: 1623,
     phases: [
@@ -1079,7 +1079,7 @@ pub(crate) static STEEP_LONG_88200: InterpTable = InterpTable {
 };
 
 /// x2 steep stage to 352800 Hz, preset long.
-pub(crate) static STEEP_LONG_176400: InterpTable = InterpTable {
+pub static STEEP_LONG_176400: InterpTable = InterpTable {
     out_rate: 352800,
     delay: 1623,
     phases: [
@@ -1089,7 +1089,7 @@ pub(crate) static STEEP_LONG_176400: InterpTable = InterpTable {
 };
 
 /// DSD64 to 352.8 kHz, preset minimum: 728 taps (centre 648), pass 30000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_MIN_DSD64: DecimTable = DecimTable {
+pub static DECIM_MIN_DSD64: DecimTable = DecimTable {
     in_rate: 2822400,
     ratio: 8,
     center: 648,
@@ -1280,7 +1280,7 @@ pub(crate) static DECIM_MIN_DSD64: DecimTable = DecimTable {
 };
 
 /// DSD128 to 352.8 kHz, preset minimum: 1440 taps (centre 1280), pass 30000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_MIN_DSD128: DecimTable = DecimTable {
+pub static DECIM_MIN_DSD128: DecimTable = DecimTable {
     in_rate: 5644800,
     ratio: 16,
     center: 1280,
@@ -1649,7 +1649,7 @@ pub(crate) static DECIM_MIN_DSD128: DecimTable = DecimTable {
 };
 
 /// DSD256 to 352.8 kHz, preset minimum: 2872 taps (centre 2552), pass 30000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_MIN_DSD256: DecimTable = DecimTable {
+pub static DECIM_MIN_DSD256: DecimTable = DecimTable {
     in_rate: 11289600,
     ratio: 32,
     center: 2552,
@@ -2376,7 +2376,7 @@ pub(crate) static DECIM_MIN_DSD256: DecimTable = DecimTable {
 };
 
 /// DSD64 to 352.8 kHz, preset apodizing: 536 taps (centre 264), pass 20000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_APO_DSD64: DecimTable = DecimTable {
+pub static DECIM_APO_DSD64: DecimTable = DecimTable {
     in_rate: 2822400,
     ratio: 8,
     center: 264,
@@ -2519,7 +2519,7 @@ pub(crate) static DECIM_APO_DSD64: DecimTable = DecimTable {
 };
 
 /// DSD128 to 352.8 kHz, preset apodizing: 1048 taps (centre 520), pass 20000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_APO_DSD128: DecimTable = DecimTable {
+pub static DECIM_APO_DSD128: DecimTable = DecimTable {
     in_rate: 5644800,
     ratio: 16,
     center: 520,
@@ -2790,7 +2790,7 @@ pub(crate) static DECIM_APO_DSD128: DecimTable = DecimTable {
 };
 
 /// DSD256 to 352.8 kHz, preset apodizing: 2088 taps (centre 1040), pass 20000 Hz, stop 70000 Hz.
-pub(crate) static DECIM_APO_DSD256: DecimTable = DecimTable {
+pub static DECIM_APO_DSD256: DecimTable = DecimTable {
     in_rate: 11289600,
     ratio: 32,
     center: 1040,
@@ -3321,7 +3321,7 @@ pub(crate) static DECIM_APO_DSD256: DecimTable = DecimTable {
 };
 
 /// DSD64 to 352.8 kHz, preset long: 2616 taps (centre 1304), pass 30000 Hz, stop 40000 Hz.
-pub(crate) static DECIM_LONG_DSD64: DecimTable = DecimTable {
+pub static DECIM_LONG_DSD64: DecimTable = DecimTable {
     in_rate: 2822400,
     ratio: 8,
     center: 1304,
@@ -3984,7 +3984,7 @@ pub(crate) static DECIM_LONG_DSD64: DecimTable = DecimTable {
 };
 
 /// DSD128 to 352.8 kHz, preset long: 5208 taps (centre 2600), pass 30000 Hz, stop 40000 Hz.
-pub(crate) static DECIM_LONG_DSD128: DecimTable = DecimTable {
+pub static DECIM_LONG_DSD128: DecimTable = DecimTable {
     in_rate: 5644800,
     ratio: 16,
     center: 2600,
@@ -5295,7 +5295,7 @@ pub(crate) static DECIM_LONG_DSD128: DecimTable = DecimTable {
 };
 
 /// DSD256 to 352.8 kHz, preset long: 10392 taps (centre 5192), pass 30000 Hz, stop 40000 Hz.
-pub(crate) static DECIM_LONG_DSD256: DecimTable = DecimTable {
+pub static DECIM_LONG_DSD256: DecimTable = DecimTable {
     in_rate: 11289600,
     ratio: 32,
     center: 5192,
