@@ -28,7 +28,8 @@ reproduce them.
 
 CI checks the output against golden hashes on Linux x86_64, macOS 15 (arm64) and Windows x64
 (Windows Server 2025), and every release build runs the full test suite on its runner before
-it is packaged; each release is also tested on Windows 11 and macOS in virtual machines. The
+it is packaged; each release is also tested on Windows 11 and macOS in virtual machines.
+Which of those checks run before a merge, and which run after, is [written up here](docs/ci.md). The
 Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
 tested. Windows on ARM once tested on
 ARM64 Windows. The crates are source and may build elsewhere, but this release makes no claims

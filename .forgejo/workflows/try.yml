@@ -2,7 +2,8 @@
 # without waiting for the full per-change CI. Started by hand (workflow_dispatch), for example with
 # `forge try REPO REF -- CMD...`. It is a scratch check, not a replacement for the CI; it holds no secrets.
 # The command reaches the shell through an environment variable, never through the script text.
-# Same label and toolchain as the test job in ci.yml (label lab-gate, rustup default at the pinned stable).
+# Hand dispatch only, on lab-gate (the gate image, rustup default at the pinned stable).
+# Per-change CI uses lab-container with that same image (ci.yml).
 name: try
 on:
   workflow_dispatch:
