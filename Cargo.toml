@@ -15,7 +15,7 @@ dsd2pcm = "0.2.1"
 same-file = "1.0.6"
 ctrlc = { version = "3.4", features = ["termination"] }
 thiserror = "2"
-sha2 = "0.10"
+sha2 = "0.11"
 tempfile = "3.20"
 dsd-upsample = { path = "crates/dsd-upsample", version = "=0.2.0" }
 
