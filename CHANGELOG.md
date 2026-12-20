@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Added
+- C interface: `dsdup_settings.modulator_name` (appended, 32 bytes; `dsdup_settings` grows from 56
+  to 88 bytes, older structs still read) selects a modulator by registry name, for example
+  `second-order`; an unknown name is refused. Empty keeps the `modulator` index. New example
+  `crates/dsd-upsample-capi/examples/modulators.c` lists the registry and picks one.
+
 ### Changed
 - Public API, before 1.0 (issue 355): `Options`, `Report`, `FileOutput`, `modulator::Counters`,
   `Gap` and the enums `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are
