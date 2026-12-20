@@ -2,9 +2,10 @@
 
 # CI on the lab's own runners
 
-The lab's Forgejo server runs the short checks on every push and pull request. The full
-portable checks run on GitHub after merge to the default branch, and again nightly. Which
-check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs here.
+The lab's Forgejo server runs the short checks on every push and pull request. On push to the
+default branch, GitHub runs only two short jobs (`check` and `lint`); the full portable suite
+runs on GitHub's nightly schedule, by hand, and (except the duplicated 4-OS matrix) on `v*` tags.
+Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs here.
 `.github/workflows/` is what GitHub runs.
 
 | Workflow | Trigger | What it runs |
