@@ -116,6 +116,12 @@ typedef struct dsdup_settings {
     uint32_t modulator;    /* DSDUP_MODULATOR_* (default DSDUP_MODULATOR_CRFB): the index of
                               the modulator in dsdup_registry_entry(1, ...). This field was
                               `reserved` (must be 0) before, so 0 is unchanged. */
+    char modulator_name[32]; /* the modulator by registry name (dsdup_registry_entry(1, ...)),
+                                NUL-terminated, at most 31 characters, e.g. "second-order".
+                                Empty (the default) uses `modulator`; a non-empty name wins.
+                                An unknown name is refused with DSDUP_ERR_INVALID_ARGUMENT
+                                (dsdup_last_error names it). Added after ABI 1.0: a struct of
+                                the older, 56-byte layout reads as empty. */
 } dsdup_settings;
 
 /* Overload counters of one channel. Fixed: this struct never grows. */
@@ -159,11 +165,12 @@ typedef struct dsdup_gap {
 #define DSDUP_STATIC_ASSERT_(cond, msg) _Static_assert(cond, msg)
 #endif
 #ifdef DSDUP_STATIC_ASSERT_
-DSDUP_STATIC_ASSERT_(sizeof(dsdup_settings) == 56, "dsdup_settings layout");
+DSDUP_STATIC_ASSERT_(sizeof(dsdup_settings) == 88, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, gain_db) == 16, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, dither) == 32, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, band) == 44, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, filter) == 48, "dsdup_settings layout");
+DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, modulator_name) == 56, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(sizeof(dsdup_counters) == 24, "dsdup_counters layout");
 DSDUP_STATIC_ASSERT_(sizeof(dsdup_report) == 224, "dsdup_report layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, seconds) == 8, "dsdup_report layout");

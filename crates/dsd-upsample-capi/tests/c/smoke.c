@@ -103,6 +103,19 @@ static int32_t on_output_free_owner(void *user, const uint8_t *const *ch, uint32
 }
 
 /* Size of a file, or -1 if it cannot be opened. */
+static int files_equal(const char *pa, const char *pb) {
+    FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
+    int same = fa && fb;
+    while (same) {
+        int ca = fgetc(fa), cb = fgetc(fb);
+        if (ca != cb) same = 0;
+        if (ca == EOF || cb == EOF) break;
+    }
+    if (fa) fclose(fa);
+    if (fb) fclose(fb);
+    return same;
+}
+
 static long file_size(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
@@ -198,6 +211,37 @@ int main(int argc, char **argv) {
         CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) == DSDUP_OK);
         CHECK(rs != NULL);
         dsdup_stream_free(rs);
+    }
+
+    /* modulator by name: every registry entry, chosen by name, gives the same file as the
+     * same entry chosen by index; an unknown or unterminated name is refused */
+    {
+        dsdup_settings r = s;
+        char a[4096], b[4096];
+        snprintf(a, sizeof a, "%s/mod-name.dsf", argv[2]);
+        snprintf(b, sizeof b, "%s/mod-index.dsf", argv[2]);
+        int32_t nm = dsdup_registry_count(1);
+        for (int32_t i = 0; i < nm; i++) {
+            char ent[256];
+            CHECK(dsdup_registry_entry(1, (uint32_t)i, ent, sizeof ent) == DSDUP_OK);
+            char *tab = strchr(ent, '\t');
+            CHECK(tab != NULL);
+            *tab = 0;
+            memset(r.modulator_name, 0, sizeof r.modulator_name);
+            memcpy(r.modulator_name, ent, strlen(ent));
+            r.modulator = 99; /* ignored: the name wins */
+            CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_OK);
+            memset(r.modulator_name, 0, sizeof r.modulator_name);
+            r.modulator = (uint32_t)i;
+            CHECK(dsdup_convert_file(argv[1], b, &r, NULL, NULL, NULL) == DSDUP_OK);
+            CHECK(files_equal(a, b));
+        }
+        strcpy(r.modulator_name, "no-such-modulator");
+        CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(dsdup_last_error(), "modulator_name") != NULL);
+        memset(r.modulator_name, 'x', sizeof r.modulator_name);
+        CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(dsdup_last_error(), "NUL") != NULL);
     }
 
     /* whole file, with progress and report */

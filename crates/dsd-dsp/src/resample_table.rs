@@ -9,7 +9,7 @@ use crate::filters::ResampleTable;
 /// x147/160 prototype: Kaiser, beta 26.5913, 58241 taps (centre 29120), pass to 0.453515 x the output rate,
 /// stop from its Nyquist; ripple -4.7e-12/+3.6e-12 dB, stopband -244.6 dB from the output Nyquist, -256.5 dB from the input's.
 /// First half only (symmetric).
-pub(crate) static RESAMPLE_147: ResampleTable = ResampleTable {
+pub static RESAMPLE_147: ResampleTable = ResampleTable {
     up: 147,
     center: 29120,
     half: &[

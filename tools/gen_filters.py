@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Generate the filter-preset tables: crates/dsd-upsample/src/preset_tables.rs.
+"""Generate the filter-preset tables: crates/dsd-dsp/src/preset_tables.rs.
 
 Needs numpy only (no scipy, no deltasigma): the three non-default filter presets are designed
 here, so `tools/gen_tables.py` and the default tables stay as they are.
@@ -42,7 +42,7 @@ import sys
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_RS = os.path.join(ROOT, "crates", "dsd-upsample", "src", "preset_tables.rs")
+OUT_RS = os.path.join(ROOT, "crates", "dsd-dsp", "src", "preset_tables.rs")
 
 BASE = 44100
 PCM_RATE = 8 * BASE
