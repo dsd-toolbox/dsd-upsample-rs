@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The DSP core of dsd-upsample: filter design tables, polyphase FIR interpolators, the
-//! decimator and the 48 kHz-family resampler, the filter presets, and the one-bit
+//! decimator and the 48 kHz-family resampler, the filter presets, the FFT convolution for a
+//! user filter ([`convolve`]), and the one-bit
 //! sigma-delta modulators with their noise transfer function coefficients. No I/O and no
 //! file formats.
 //!
@@ -15,6 +16,7 @@
 #![warn(missing_docs)]
 
 pub mod dither;
+pub mod convolve;
 pub mod error;
 #[doc(hidden)]
 #[allow(missing_docs)]

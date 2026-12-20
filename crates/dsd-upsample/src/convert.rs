@@ -24,7 +24,7 @@ use crate::modulator::{Counters, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
-use crate::room::{Convolver, Room};
+use crate::room::Room;
 use crate::tables;
 use crate::{Error, Result};
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
@@ -33,6 +33,7 @@ use dsd2pcm::dsf::DsfWriter;
 use dsd2pcm::wav::{WavFormat, WavWriter};
 use dsd2pcm::PcmOptions;
 use dsd_dsp::dither::TpdfDither;
+use dsd_dsp::convolve::Convolver;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -1326,7 +1327,12 @@ pub(crate) fn build_range(
                     r.channels()
                 )));
             }
-            Some((at, r.rate(), crate::room::RoomPlan::new(), Arc::clone(r)))
+            Some((
+                at,
+                r.rate(),
+                dsd_dsp::convolve::ConvolverPlan::new(),
+                Arc::clone(r),
+            ))
         }
     };
     let room_delay = room.as_ref().map_or(0, |(_, rate, _, r)| {
