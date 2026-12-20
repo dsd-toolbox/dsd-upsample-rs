@@ -140,7 +140,7 @@ case counts, the builds' SHA-256 and a run in which the check fails on purpose.
 ## Run it
 
 On Linux, with dsd-measure 0.1.4 installed (`pipx install
-git+https://github.com/dsd-toolbox/dsd-measure@v0.1.4`, commit `905a155`) and the two release binaries:
+git+https://github.com/dsd-toolbox/dsd-measure@905a1551a7fd18b56f79c2f4bfb694d1543d094a`, the pinned commit; tags can move) and the two release binaries:
 
 ```sh
 tools/quality-compare.sh old/dsd-upsample new/dsd-upsample 0.1.0
@@ -167,9 +167,9 @@ machine and run once more with a `--merge` for each. Every device report and nul
 where it ran (host, CPU, wall time, peak memory of its largest process) next to it
 (`NAME.host.json`); the page names the CPUs and `summary.json` keeps the rest.
 
-The gate uses dsd-measure's full profile (the suite's `profile`). With dsd-measure 0.1.2 it needs
+The gate uses dsd-measure's full profile (the suite's `profile`). With dsd-measure 0.1.2 it needed
 more than 20 GB for a single DSD256 conversion (the 60 s stability holds are held in memory
-whole), so `--jobs` is set by memory, not by cores: plan for 24 GB per job. While iterating, run
+whole; the peak with 0.1.4 is not yet measured, the first candidate gate with it writes it to `NAME.host.json`), so `--jobs` is set by memory, not by cores: plan for 24 GB per job. While iterating, run
 `tools/quality-compare.sh --dry-run --profile quick OLD-CLI NEW-CLI VERSION`: both parts for two
 builds take about 30 minutes with `--jobs 8` on a Ryzen AI 9 HX 370 with 12 threads (the
 DSD64-input rows take longest: the reference modulator runs in every test) and stay under 20 GB.
