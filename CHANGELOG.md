@@ -27,6 +27,10 @@ All notable changes to this project are listed here. The format follows
   structure does not select a modulator yet (issue 296).
 
 ### Changed
+- Fuzzing (issue 353): the shared settings now cover DSD1024, the second-order modulator, a
+  short room filter and salvage; the `stream` target checks that the output does not depend on
+  how the input is split into pushes; a new `capi` target drives the C interface under
+  AddressSanitizer; the salvage seeds include DSF and DFF files. No library change.
 - **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
   dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
   API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the
