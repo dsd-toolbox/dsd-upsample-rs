@@ -800,6 +800,67 @@ fn flac_fuzz_seeds_are_current_and_salvage_as_designed() {
     }
 }
 
+// ---- DSF and DFF seeds of the salvage fuzz target ---------------------------------------
+
+/// The DSF and DFF seed files of the salvage fuzz target: 0.004 s of a stereo sine at DSD64
+/// (one DSF block per channel), whole, and for DFF cut three quarters in. A DSF file this short
+/// has no whole block to keep when cut, so there is no cut DSF seed; the fuzzer makes those.
+fn dsd_seeds() -> [(&'static str, Vec<u8>); 3] {
+    let s = Sine {
+        freq: 1000,
+        level_db: -6.0,
+        seconds: 0.004,
+        channels: 2,
+    };
+    let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 64, None).unwrap();
+    testsignal::write_dsd_to(&mut w, 64, &s).unwrap();
+    let dsf = w.into_inner().into_inner();
+    let (_guard, d) = scratch("seeds");
+    let p = d.join("seed.dff");
+    testsignal::write_dsd(&p, 64, &s).unwrap();
+    let dff = std::fs::read(&p).unwrap();
+    let dff_cut = dff[..dff.len() / 4 * 3].to_vec();
+    [
+        ("dsf-clean.dsf", dsf),
+        ("dff-clean.dff", dff),
+        ("dff-truncated.dff", dff_cut),
+    ]
+}
+
+/// The DSF and DFF seeds are what `dsd_seeds` generates, and salvage reads them as
+/// designed: the whole ones without a gap, the cut ones with one truncation gap. Run with
+/// `DSDUP_WRITE_SEEDS=1` to write them into `fuzz/seeds/salvage` (after a change on purpose).
+#[test]
+fn dsd_fuzz_seeds_are_current_and_salvage_as_designed() {
+    let fuzz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz");
+    for (name, bytes) in dsd_seeds() {
+        let src = bytes.clone();
+        let (inp, gaps) = salvage_with(&mut || Ok(Cursor::new(src.clone()))).expect(name);
+        let Input::Dsd(r) = inp else {
+            panic!("{name}: DSD expected")
+        };
+        assert!(r.info().samples > 0, "{name}");
+        if name.contains("clean") {
+            assert!(gaps.is_empty(), "{name}: {gaps:?}");
+        } else {
+            assert_eq!(gaps.len(), 1, "{name}: {gaps:?}");
+            assert_eq!(gaps[0].reason, GapReason::Truncated, "{name}");
+        }
+        if fuzz.is_dir() {
+            let file = fuzz.join("seeds/salvage").join(name);
+            if std::env::var_os("DSDUP_WRITE_SEEDS").is_some() {
+                std::fs::write(&file, &bytes).unwrap();
+            }
+            assert_eq!(
+                std::fs::read(&file).ok().as_deref(),
+                Some(&bytes[..]),
+                "{} is not the seed this test generates",
+                file.display()
+            );
+        }
+    }
+}
+
 /// A small FLAC cut at every length: never a panic; when it opens, it holds exactly the
 /// whole frames before the cut and reports the rest as one truncation gap.
 #[test]
