@@ -11,7 +11,8 @@
 //! An entry is accepted only if it passes [`Entry::check`] (non-empty fields, a stable name
 //! spelled in lower-case ASCII, a recorded source and figures); the unit tests apply it to
 //! every entry, so an incomplete entry does not build. The stability measurement of each
-//! entry (hot and ultrasonic input) is the job of the measurement gate in CI.
+//! entry is the job of the measurement gate (`tests/registry_gate.rs`, run in CI by `cargo test`);
+//! an entry may carry a reasoned [`Entry::gate_exception`], which the gate prints.
 
 use crate::modulator::Counters;
 
@@ -54,6 +55,11 @@ pub struct Entry {
     pub source: &'static str,
     /// Where the measured figures are recorded (a document in this repository).
     pub figures: &'static str,
+    /// A reasoned exception to the measurement gate (`tests/registry_gate.rs`), or `None`.
+    /// An entry that cannot meet a limit of the gate says here which limit and why; the
+    /// gate prints the reason and skips that limit for the entry. Every entry has `None`
+    /// today.
+    pub gate_exception: Option<&'static str>,
 }
 
 impl Entry {
@@ -76,6 +82,11 @@ impl Entry {
         if self.figures.is_empty() {
             return Err("figures: not recorded");
         }
+        if let Some(why) = self.gate_exception {
+            if why.is_empty() || why.contains('\n') {
+                return Err("gate_exception: one non-empty line, or None");
+            }
+        }
         Ok(())
     }
 }
@@ -87,6 +98,7 @@ const FILTERS: [Entry; 4] = [
         description: "linear phase; the filter set of every earlier release (default)",
         source: "Kaiser window design from band edges (PROVENANCE.md)",
         figures: "docs/measurements.md",
+        gate_exception: None,
     },
     Entry {
         kind: Kind::Filter,
@@ -94,6 +106,7 @@ const FILTERS: [Entry; 4] = [
         description: "the default's magnitude response with minimum phase",
         source: "Kaiser window design, minimum-phase conversion (PROVENANCE.md)",
         figures: "docs/quality/filter-presets.md",
+        gate_exception: None,
     },
     Entry {
         kind: Kind::Filter,
@@ -101,6 +114,7 @@ const FILTERS: [Entry; 4] = [
         description: "linear phase, gentle edge flat to 0.4 x the source rate",
         source: "Kaiser window design from band edges (PROVENANCE.md)",
         figures: "docs/quality/filter-presets.md",
+        gate_exception: None,
     },
     Entry {
         kind: Kind::Filter,
@@ -108,6 +122,7 @@ const FILTERS: [Entry; 4] = [
         description: "linear phase, very steep edge, about eight times the taps",
         source: "Kaiser window design from band edges (PROVENANCE.md)",
         figures: "docs/quality/filter-presets.md",
+        gate_exception: None,
     },
 ];
 
@@ -118,6 +133,7 @@ const MODULATORS: [Entry; 2] = [
         description: "cascade of resonators with distributed feedback, order 5 to 8 (default)",
         source: "Schreier and Temes, Understanding Delta-Sigma Data Converters, 2005 (PROVENANCE.md)",
         figures: "docs/measurements-dsd.md",
+        gate_exception: None,
     },
     Entry {
         kind: Kind::Modulator,
@@ -125,6 +141,7 @@ const MODULATORS: [Entry; 2] = [
         description: "two integrators, noise transfer function (1 - z^-1)^2; stable at a higher input level, more in-band noise; the order option does not apply",
         source: "Candy, IEEE Trans. Commun. 33(3), 1985 (PROVENANCE.md)",
         figures: "docs/quality/modulators.md",
+        gate_exception: None,
     },
 ];
 

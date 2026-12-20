@@ -19,16 +19,16 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 
 | Job | Where | Trigger |
 |---|---|---|
-| `changes` | `.forgejo/workflows/ci.yml` | PR, push to `main` (skips Rust jobs on docs-only PRs) |
-| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap, cancel-in-progress) |
-| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
-| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
-| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
-| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR, push to `main` (15m cap; 4m fuzz + cold build headroom) |
-| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
-| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
-| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
-| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
+| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (10m cap, cancel-in-progress) |
+| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (the only lab job left on a push of `main`: the pipeline and gate self-tests have no GitHub twin; devsys#2410) (always runs, 10m cap) |
+| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR (15m cap; 4m fuzz + cold build headroom) |
+| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
 | `published-text`, `fast-lane`, `gate-dry-run`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
 | `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
 | `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
@@ -69,7 +69,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 
 ## Before merge
 
-`.forgejo/workflows/ci.yml` runs on every push to `main` and every pull request. The jobs run at
+`.forgejo/workflows/ci.yml` runs on every pull request, and on every push to `main` only the `doc` job (devsys#2410: GitHub runs the rest on public main). The jobs run at
 the same time, so the wall clock is the slowest job, not the sum. A new push to the same branch
 cancels the run already in progress (`cancel-in-progress: true`).
 
