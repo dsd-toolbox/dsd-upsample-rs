@@ -1,16 +1,20 @@
-# Full checks after merge to the default branch, again on a nightly schedule, and by hand.
+# On push to main, GitHub runs only two short checks (`check` and `lint`) with cancel-in-progress.
+# Cross-OS, musl, MSRV, feature-flag and cargo-deny checks run on the nightly schedule and by hand;
+# the non-duplicated ones (`musl`, `msrv`, `features`, `deny`) also run on `v*` tags (release.yml
+# and release-arm.yml already test Linux x86_64, macOS, Windows and Linux aarch64 on tags).
 # Pull requests are not built here. See docs/ci.md.
 # tools/local-ci.sh reads RUST_STABLE and FUZZ_NIGHTLY from this file (one line each, two-space indent).
 name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 permissions:
   contents: read
 env:
@@ -22,55 +26,29 @@ defaults:
   run:
     shell: bash
 jobs:
-  test:
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        # No Windows on ARM leg: ARM64 Windows is not a release target (untested there).
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+  # Short job 1 of 2 on push to main: format, clippy, workspace build and debug tests.
+  check:
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal -c clippy,rustfmt && rustup default "$RUST_STABLE"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo build --locked --workspace
+      # opt-level 2 keeps debug assertions and overflow checks while running in a few minutes.
       - run: cargo test --locked --workspace
-      - run: cargo test --locked --workspace --release
-      # Live heap back to the baseline byte for byte after every conversion (14 kinds, failure
-      # paths and hostile files included), threads back, and its three positive controls
-      # caught (tests/heap_flat.rs; Linux only: it reads /proc/self). Also part of the runs
-      # above; here with 10 rounds.
-      - name: Heap-flat test with positive controls
-        if: runner.os == 'Linux'
-        run: HEAP_FLAT_N=10 cargo test --locked --release -p dsd-upsample --test heap_flat
-      - name: C interface smoke test
-        if: runner.os != 'Windows'
-        run: CARGO_FLAGS=--locked tools/c-smoke.sh
-      # Sanitizers are not repeated on ARM (x86 covers them).
-      - name: C interface leak loop (AddressSanitizer, LeakSanitizer)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: CARGO_FLAGS=--locked tools/c-leak.sh 100
-  # musl: the test suite (golden hashes) on x86_64-unknown-linux-musl, and the C library as
-  # a shared object on musl's libc through the C smoke test (tools/musl-check.sh).
-  musl:
-    timeout-minutes: 120
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
-      - run: rustup toolchain install "$RUST_STABLE" --profile minimal -t x86_64-unknown-linux-musl && rustup default "$RUST_STABLE"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-        with:
-          prefix-key: musl
-      - run: CARGO_FLAGS=--locked tools/musl-check.sh
-  doc:
-    timeout-minutes: 30
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
+  # Short job 2 of 2 on push to main: crate licence files, rustdoc, Python tests, release notes
+  # and workflow lint (zizmor).
+  lint:
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -78,6 +56,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       # Each published crate ships the licence texts and NOTICE: copies of the repository's
       # files in the crate's folder (cargo packages nothing from outside it). First in the
       # job: cargo package refuses a working tree that earlier steps have changed.
@@ -103,7 +83,63 @@ jobs:
         run: |
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           sh .github/scripts/release-notes.sh --allow-placeholder "$want" > /dev/null
+      # zizmor audits the workflows themselves.
+      - run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows
+  # Full cross-OS suite on nightly schedule and by hand. Skipped on push to main (budget) and on
+  # v* tags (release.yml and release-arm.yml run release tests on all four platforms there, and
+  # the candidate gate runs heap-flat and the 1000-iteration C leak loop before the tag).
+  test:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # No Windows on ARM leg: ARM64 Windows is not a release target (untested there).
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal -c clippy,rustfmt && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --release
+      # Live heap back to the baseline byte for byte after every conversion (14 kinds, failure
+      # paths and hostile files included), threads back, and its three positive controls
+      # caught (tests/heap_flat.rs; Linux only: it reads /proc/self). Also part of the runs
+      # above; here with 10 rounds.
+      - name: Heap-flat test with positive controls
+        if: runner.os == 'Linux'
+        run: HEAP_FLAT_N=10 cargo test --locked --release -p dsd-upsample --test heap_flat
+      - name: C interface smoke test
+        if: runner.os != 'Windows'
+        run: CARGO_FLAGS=--locked tools/c-smoke.sh
+      # Sanitizers are not repeated on ARM (x86 covers them).
+      - name: C interface leak loop (AddressSanitizer, LeakSanitizer)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: CARGO_FLAGS=--locked tools/c-leak.sh 100
+  # musl: the test suite (golden hashes) on x86_64-unknown-linux-musl, and the C library as
+  # a shared object on musl's libc through the C smoke test (tools/musl-check.sh).
+  musl:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal -t x86_64-unknown-linux-musl && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          prefix-key: musl
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+      - run: CARGO_FLAGS=--locked tools/musl-check.sh
   msrv:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
     timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
@@ -112,10 +148,13 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.83 --profile minimal && rustup default 1.83
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       - run: cargo test --locked --workspace --release
   # No feature flags exist yet. Both rows run the library and binary tests (not the slow
   # integration tests) so a flag added later is tested here without running the suite twice.
   features:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     strategy:
@@ -128,12 +167,15 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       - run: cargo test --locked --workspace --lib --bins "$FEATURES"
         env:
           FEATURES: ${{ matrix.features }}
   # Licences (permissive only), RustSec advisories, bans and sources: deny.toml, for the
-  # workspace and the fuzz workspace.
+  # workspace and the fuzz workspace. Also runs before merge on pull-request CI.
   deny:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
@@ -142,15 +184,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       - run: cargo install --locked cargo-deny --version 0.19.9
       - run: cargo deny --locked check
       - run: cargo deny --locked --manifest-path fuzz/Cargo.toml check
-  # zizmor audits the workflows themselves.
-  zizmor:
-    timeout-minutes: 20
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows
