@@ -1642,7 +1642,7 @@ mod tests {
         s.modulator = 99; // ignored while a name is set
         for k in ModulatorKind::ALL {
             set(&mut s, k.name().as_bytes());
-            assert!(options_of(&s).is_ok_and(|o| o.modulator == *k));
+            assert!(options_of(&s).is_ok_and(|o| o.modulator == k));
         }
         set(&mut s, b"nope");
         let e = options_of(&s).unwrap_err();
