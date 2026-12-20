@@ -344,13 +344,13 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
     o.filter = match a.get("filter") {
         Some(f) => f
             .parse()
-            .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?,
+            .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?,
         None => preset.and_then(|p| p.filter).unwrap_or_default(),
     };
     if let Some(m) = a.get("modulator") {
         o.modulator = m
             .parse()
-            .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?;
+            .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?;
     }
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");

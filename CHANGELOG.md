@@ -17,6 +17,13 @@ All notable changes to this project are listed here. The format follows
   Output is unchanged.
 
 ### Added
+- New crate `dsd-dsp` (issue 374, step 1): the filter tables, polyphase FIR, decimator, resampler,
+  filter presets and sigma-delta modulators moved out of `dsd-upsample` so that other products can
+  reuse them. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
+  unchanged; the table generators write to `crates/dsd-dsp`. Output is byte-identical (golden
+  hashes unchanged). `FilterPreset` and `ModulatorKind` now parse with `dsd_upsample::DspError`
+  (re-exported from `dsd-dsp`) instead of `dsd_upsample::Error`; the message is the same.
+  The room filter and the rest of the API tidy-up follow in later steps.
 - `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
   append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
   builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel
