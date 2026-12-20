@@ -33,12 +33,16 @@ item below passes on that tag.
 
 ### 1. Fuzzing
 
-The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes;
+The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes, and for
+odd first bytes the check that the same input in two different splits gives the same bytes;
+`capi`: the C interface's `extern "C"` functions with fuzzed sizes, counts and settings and
+valid buffers, under AddressSanitizer; the settings of every target cover DSD64 to DSD1024,
+both modulators and a short room filter;
 `convert`: whole conversions from a source that breaks the reader contract, with arbitrary
 settings and declared lengths and at most about 0.19 s of input each, while the file parsers
 are fuzzed in dsd2pcm; `salvage`: salvage mode on arbitrary
-file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC files (whole, with
-a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
+file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC, DSF and DFF files (whole,
+with a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
 run for at least four hours each on the candidate.
 
 - Passes when: no crash, hang (`-timeout=30`), out-of-memory (`-rss_limit_mb=2048`) or leak.
