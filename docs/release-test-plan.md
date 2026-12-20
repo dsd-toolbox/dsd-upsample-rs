@@ -11,7 +11,7 @@ what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: 
 | Level | Runs on | Contents | Blocks |
 |---|---|---|---|
 | **Change** | Pull request CI, the short set in [CI](ci.md). `tools/local-ci.sh` is that set plus the rest of the Linux checks, on one machine | format, clippy, debug tests, a release build, the C smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, docs | The merge |
-| **After merge** | GitHub Actions on the default branch, and a nightly schedule ([CI](ci.md)) | release tests on Linux, macOS and Windows, the full musl suite, full MSRV tests, full Miri, the longer fuzz, ThreadSanitizer | The release tag, via the `github-checks` status |
+| **After merge** | GitHub Actions: 2 short checks on push to `main`; full suite nightly, by hand, and non-duplicated checks on `v*` tags ([CI](ci.md)) | `check` and `lint` on `main`; cross-OS release tests, `heap-flat`, short soak, full musl suite, full MSRV tests, feature matrix, `cargo deny`, full Miri, longer fuzz, ThreadSanitizer on nightly/dispatch/tags | `github-checks` on `main`; `release.yml`/`release-arm.yml` and `candidate-gate.yml` on release tags |
 | **Release candidate** | `vX.Y.Z-rcN` | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
 | **After the tag** | The published release assets and packages | [Install checks](#install-checks) | Nothing; a failure means a patch release |
 
