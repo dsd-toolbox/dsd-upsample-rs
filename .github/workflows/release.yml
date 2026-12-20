@@ -14,7 +14,7 @@
 # publish, enter the environment "release" (required reviewers) only on a v* tag push; any
 # other run gives them no environment, so a dry run reads no environment secret. Only the
 # "publish" job can write (contents, attestations). The "crates" job, after publish, pushes
-# the two crates to crates.io by trusted publishing (see its comment); no token is stored.
+# the three crates to crates.io by trusted publishing (see its comment); no token is stored.
 #
 # Signing secrets live in the GitHub environment "release", never in the repository. Names
 # (set by the maintainer):

@@ -18,6 +18,9 @@ All notable changes to this project are listed here. The format follows
   aarch64 release status and advisory ARM gate, exit code 3 and signal behaviour in options and
   user guide, DSD512/DSD1024 measured baseline speed link, JSON `damaged`/`gaps` fields, and
   `lab-ci.md` push trigger).
+- Internal: the deterministic TPDF dither (SplitMix64) moved into the `dsd-dsp` crate (issue 374,
+  step 4); output bytes and golden hashes are unchanged. There are no PCM noise shapers outside the
+  modulators, which moved earlier.
 - Public API, before 1.0 (issue 355): `Options`, `Report`, `FileOutput`, `modulator::Counters`,
   `Gap` and the enums `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are
   `#[non_exhaustive]`, so a later field or variant is not a breaking change. Build `Options` and
@@ -28,13 +31,19 @@ All notable changes to this project are listed here. The format follows
   Output is unchanged.
 
 ### Added
+- `dsd-dsp` step 7 (issue 390): the crate is published to crates.io with the next release, before
+  `dsd-upsample` (which now depends on it at the exact version); crate README, licence files and
+  NOTICE are in the package. Pre-1.0: items marked `#[doc(hidden)]` are not covered by semver.
 - New crate `dsd-dsp` (issue 374, step 1): the filter tables, polyphase FIR, decimator, resampler,
   filter presets and sigma-delta modulators moved out of `dsd-upsample` so that other products can
   reuse them. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
   unchanged; the table generators write to `crates/dsd-dsp`. Output is byte-identical (golden
   hashes unchanged). `FilterPreset` and `ModulatorKind` now parse with `dsd_upsample::DspError`
   (re-exported from `dsd-dsp`) instead of `dsd_upsample::Error`; the message is the same.
-  The room filter and the rest of the API tidy-up follow in later steps.
+  The rest of the API tidy-up follows in later steps.
+- `dsd-dsp` step 5 (issue 388): the FFT convolution of the room filter (`dsd_dsp::convolve`: the
+  partitioned overlap-save convolver, its FFT and `peak_gain_db`) moved into the crate. File
+  reading and validation of the filter stay in `dsd_upsample::Room`. Output is byte-identical.
 - `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
   append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
   builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel

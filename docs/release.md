@@ -8,7 +8,10 @@ process shared by all DSD Toolbox projects is in
 
 ## Making a release
 
-1. CI green on main; `docs/measurements.md` current (`python tools/measure_suite.py`).
+1. CI green on main; `docs/measurements.md` current (`python tools/measure_suite.py`). The three
+   crates (`dsd-dsp`, `dsd-upsample`, `dsd-upsample-cli`) share the workspace version; check that
+   `cargo publish --dry-run -p dsd-dsp` passes and `cargo package -p dsd-dsp --list` shows only
+   sources, tests, README, NOTICE and the licence files.
 2. Bump the workspace version, update `CHANGELOG.md` (the release notes come from it: the
    `## X.Y.Z - YYYY-MM-DD` section, dated, not `LAUNCH-DATE`), tag `vX.Y.Z` and push the
    tag. `.github/workflows/release.yml` then:
@@ -40,7 +43,8 @@ process shared by all DSD Toolbox projects is in
    runs after `publish` on the same tag, enters the environment `release` and gets a short-lived
    crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts
    `release.yml` with that environment for all three crates; no token is stored in CI). It publishes
-   `dsd-dsp`, `dsd-upsample`, then `dsd-upsample-cli`, waiting for each in the index; a version already listed is
+   `dsd-dsp`, waits for the index, then `dsd-upsample`, then `dsd-upsample-cli` (each depends on the
+   one before at the exact release version); a version already listed is
    skipped, so re-running the failed job finishes a partial publish. The environment (`release` for
    the `crates` job, `crates-io` for the manual `publish-crates.yml`) needs required reviewers, and
    `publish-crates.yml` refuses a tag whose commit is not an ancestor of `main`. You do not need to wait for
