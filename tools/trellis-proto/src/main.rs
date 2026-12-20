@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Research prototype for docs/research/trellis.md (issue 380): a CRFB one-bit modulator
+//! whose bit decision is taken by an M-algorithm trellis (K survivor paths, decision delay D)
+//! instead of the sign of the quantiser input. Not part of the product crates.
+//!
+//! The recurrence is that of `modulator.rs` (and `tools/modulator/dsm.c`). Each sample every
+//! survivor is extended by both bits; the cost of a path is a decayed sum of the weighted
+//! squared (scaled) states; the K cheapest extensions survive; the bit D samples back of the
+//! cheapest path is output and survivors that disagree with it are dropped. K = 1 with D = 0
+//! is not the plain loop (it still picks the cheaper of two bits): `--mode plain` is.
+//!
+//! ```text
+//! trellis --coef FILE --mode plain|trellis [--k K] [--delay D] [--rho R] [--clip 1.5]
+//!         [--limit 0.51] [--reset-run 64] [--bits OUT] --gen KIND --amp A [--fn F] [--fn2 F2]
+//!         [--seed S] --n N
+//! ```
+//! KIND: dc, sine, square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
+//! sample), white (uniform noise held for `fn` samples). FILE has `n` then the arrays a, g, b,
+//! c (one per line, whitespace separated), as written by `tools/modulator/trellis.py`.
+//! Prints one JSON line: counts, ns per sample, the largest state values.
+
+use std::io::Write;
+use std::time::Instant;
+
+const MAXN: usize = 8;
+const MAXK: usize = 64;
+
+#[derive(Clone)]
+struct Coef {
+    n: usize,
+    a: [f64; 8],
+    g: [f64; 4],
+    b: [f64; 9],
+    c: [f64; 8],
+}
+
+#[inline(always)]
+fn step(s: &Coef, x: &[f64; MAXN], u: f64, v: f64) -> [f64; MAXN] {
+    let n = s.n;
+    let odd = n % 2;
+    let mut o = *x;
+    for k in (0..(n - odd) / 2).rev() {
+        let p = odd + 2 * k;
+        let q = p + 1;
+        let mut t = if p > 0 {
+            (x[p] + s.c[p - 1] * x[p - 1]) + (s.b[p] * u - s.g[k] * x[q])
+        } else {
+            x[p] + (s.b[p] * u - s.g[k] * x[q])
+        };
+        t -= s.a[p] * v;
+        let w = (x[q] + (s.b[q] * u - s.a[q] * v)) + s.c[p] * t;
+        o[p] = t;
+        o[q] = w;
+    }
+    if odd == 1 {
+        o[0] = (x[0] + s.b[0] * u) - s.a[0] * v;
+    }
+    o
+}
+
+#[derive(Clone, Copy)]
+struct Path {
+    x: [f64; MAXN],
+    cost: f64,
+    hist: u64,
+    clipped: bool,
+}
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        (z >> 11) as f64 * (1.0 / 4_503_599_627_370_496.0) - 1.0
+    }
+}
+
+fn arg<'a>(args: &'a [String], k: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|a| a == k)
+        .and_then(|i| args.get(i + 1))
+        .map(|s| s.as_str())
+}
+
+fn num<T: std::str::FromStr>(args: &[String], k: &str, d: T) -> T {
+    arg(args, k)
+        .map(|v| v.parse().unwrap_or_else(|_| panic!("bad {k}")))
+        .unwrap_or(d)
+}
+
+fn load(path: &str) -> Coef {
+    let txt = std::fs::read_to_string(path).expect("coef file");
+    let mut lines = txt.lines();
+    let n: usize = lines.next().unwrap().trim().parse().unwrap();
+    let mut c = Coef {
+        n,
+        a: [0.0; 8],
+        g: [0.0; 4],
+        b: [0.0; 9],
+        c: [0.0; 8],
+    };
+    let mut rd = |dst: &mut [f64], cnt: usize| {
+        let v: Vec<f64> = lines
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .map(|t| t.parse().unwrap())
+            .collect();
+        assert_eq!(v.len(), cnt);
+        dst[..cnt].copy_from_slice(&v);
+    };
+    rd(&mut c.a, n);
+    rd(&mut c.g, n / 2);
+    rd(&mut c.b, n + 1);
+    rd(&mut c.c, n);
+    c
+}
+
+/// Next input sample of the built-in generators.
+struct Gen {
+    kind: String,
+    amp: f64,
+    fnorm: f64,
+    fn2: f64,
+    phase: f64,
+    ph2: f64,
+    held: f64,
+    left: i64,
+    rng: Rng,
+}
+
+impl Gen {
+    fn next(&mut self) -> f64 {
+        let tau = std::f64::consts::TAU;
+        let u = match self.kind.as_str() {
+            "dc" => self.amp,
+            "sine" => self.amp * (tau * self.phase).sin(),
+            "square" => {
+                if self.phase < 0.5 {
+                    self.amp
+                } else {
+                    -self.amp
+                }
+            }
+            "twotone" => 0.5 * self.amp * ((tau * self.phase).sin() + (tau * self.ph2).sin()),
+            "rand" => {
+                if self.left <= 0 {
+                    self.held = if self.rng.next() < 0.0 {
+                        -self.amp
+                    } else {
+                        self.amp
+                    };
+                    self.left = self.fnorm as i64;
+                }
+                self.left -= 1;
+                self.held
+            }
+            "white" => {
+                if self.left <= 0 {
+                    self.held = self.amp * self.rng.next();
+                    self.left = self.fnorm as i64;
+                }
+                self.left -= 1;
+                self.held
+            }
+            k => panic!("unknown generator {k}"),
+        };
+        if matches!(self.kind.as_str(), "sine" | "square" | "twotone") {
+            self.phase += self.fnorm;
+            if self.phase >= 1.0 {
+                self.phase -= 1.0;
+            }
+            self.ph2 += self.fn2;
+            if self.ph2 >= 1.0 {
+                self.ph2 -= 1.0;
+            }
+        }
+        u
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let coef = load(arg(&args, "--coef").expect("--coef"));
+    let n = coef.n;
+    let mode = arg(&args, "--mode").unwrap_or("trellis").to_string();
+    let k: usize = num(&args, "--k", 4);
+    let delay: u32 = num(&args, "--delay", 8);
+    let rho: f64 = num(&args, "--rho", 1.0);
+    let clip: f64 = num(&args, "--clip", 1.5);
+    let limit: f64 = num(&args, "--limit", 0.51);
+    let reset_run: u32 = num(&args, "--reset-run", 64);
+    let total: usize = num(&args, "--n", 1 << 20);
+    assert!(k >= 1 && k <= MAXK && delay <= 62 && n <= MAXN);
+    let mut w = [1.0f64; MAXN];
+    if let Some(s) = arg(&args, "--w") {
+        for (i, t) in s.split(',').enumerate() {
+            w[i] = t.parse().unwrap();
+        }
+    }
+    let mut gen = Gen {
+        kind: arg(&args, "--gen").unwrap_or("dc").to_string(),
+        amp: num(&args, "--amp", 0.3),
+        fnorm: num(&args, "--fn", 0.0),
+        fn2: num(&args, "--fn2", 0.0),
+        phase: 0.0,
+        ph2: 0.0,
+        held: 0.0,
+        left: 0,
+        rng: Rng(num(&args, "--seed", 1u64)),
+    };
+    let want_bits = arg(&args, "--bits");
+    let mut bits: Vec<u8> = if want_bits.is_some() {
+        Vec::with_capacity(total)
+    } else {
+        Vec::new()
+    };
+
+    // Counters of the output path (the cheapest survivor).
+    let (mut limited, mut clipped, mut resets) = (0u64, 0u64, 0u64);
+    let mut run = 0u32;
+    let mut xmax = [0.0f64; MAXN];
+    let t0 = Instant::now();
+
+    let zero = Path {
+        x: [0.0; MAXN],
+        cost: 0.0,
+        hist: 0,
+        clipped: false,
+    };
+    let mut paths = vec![zero; 1];
+    let mut cand: Vec<Path> = Vec::with_capacity(2 * MAXK);
+    let mut plain_x = [0.0f64; MAXN];
+    let mut emitted = 0usize;
+
+    for t in 0..total {
+        let u0 = gen.next();
+        let u = if u0.abs() <= limit {
+            u0
+        } else {
+            limited += 1;
+            if u0 > 0.0 {
+                limit
+            } else {
+                -limit
+            }
+        };
+        if mode == "plain" {
+            let y = coef.c[n - 1] * plain_x[n - 1] + coef.b[n] * u;
+            let bit = y >= 0.0;
+            let mut nx = step(&coef, &plain_x, u, if bit { 1.0 } else { -1.0 });
+            let mut cl = false;
+            for i in 0..n {
+                xmax[i] = xmax[i].max(nx[i].abs());
+                if nx[i].abs() > clip {
+                    nx[i] = clip.copysign(nx[i]);
+                    cl = true;
+                }
+            }
+            if cl {
+                clipped += 1;
+                run += 1;
+                if run >= reset_run {
+                    nx = [0.0; MAXN];
+                    run = 0;
+                    resets += 1;
+                }
+            } else {
+                run = 0;
+            }
+            plain_x = nx;
+            if want_bits.is_some() {
+                bits.push(bit as u8);
+            }
+            continue;
+        }
+
+        cand.clear();
+        for p in paths.iter() {
+            for bit in 0..2u64 {
+                let v = if bit == 1 { 1.0 } else { -1.0 };
+                let mut nx = step(&coef, &p.x, u, v);
+                let mut cl = false;
+                let mut e = 0.0;
+                for i in 0..n {
+                    if nx[i].abs() > clip {
+                        nx[i] = clip.copysign(nx[i]);
+                        cl = true;
+                    }
+                    e += w[i] * nx[i] * nx[i];
+                }
+                cand.push(Path {
+                    x: nx,
+                    cost: rho * p.cost + e,
+                    hist: (p.hist << 1) | bit,
+                    clipped: cl,
+                });
+            }
+        }
+        // Keep the K cheapest (insertion selection; K is small).
+        let keep = k.min(cand.len());
+        for i in 0..keep {
+            let mut m = i;
+            for j in i + 1..cand.len() {
+                if cand[j].cost < cand[m].cost {
+                    m = j;
+                }
+            }
+            cand.swap(i, m);
+        }
+        cand.truncate(keep);
+        let best = cand[0];
+        // Output: the bit `delay` samples back of the cheapest path; drop survivors that disagree.
+        let have = t as u32 >= delay;
+        let out_bit = ((best.hist >> delay) & 1) as u8;
+        if have {
+            cand.retain(|p| ((p.hist >> delay) & 1) as u8 == out_bit);
+            if want_bits.is_some() {
+                bits.push(out_bit);
+            }
+            emitted += 1;
+        }
+        // Statistics on the cheapest path.
+        for i in 0..n {
+            xmax[i] = xmax[i].max(best.x[i].abs());
+        }
+        if best.clipped {
+            clipped += 1;
+            run += 1;
+        } else {
+            run = 0;
+        }
+        if run >= reset_run {
+            resets += 1;
+            run = 0;
+            cand.clear();
+            cand.push(zero);
+        }
+        // Normalise the costs so that they do not grow without bound.
+        let cmin = cand.iter().fold(f64::INFINITY, |a, p| a.min(p.cost));
+        for p in cand.iter_mut() {
+            p.cost -= cmin;
+        }
+        std::mem::swap(&mut paths, &mut cand);
+    }
+    if mode != "plain" {
+        // Flush: the last `delay` bits of the cheapest path.
+        let best = paths
+            .iter()
+            .min_by(|a, b| a.cost.partial_cmp(&b.cost).unwrap())
+            .unwrap();
+        if emitted < total && want_bits.is_some() {
+            let left = total - emitted;
+            for j in (0..left as u32).rev() {
+                bits.push(((best.hist >> j) & 1) as u8);
+            }
+        }
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    if let Some(p) = want_bits {
+        std::fs::File::create(p).unwrap().write_all(&bits).unwrap();
+    }
+    let xm: Vec<String> = xmax[..n].iter().map(|v| format!("{v:.4}")).collect();
+    println!(
+        "{{\"mode\":\"{mode}\",\"k\":{k},\"delay\":{delay},\"rho\":{rho},\"n\":{total},\"limited\":{limited},\"clipped\":{clipped},\"resets\":{resets},\"ns_per_sample\":{:.2},\"xmax\":[{}]}}",
+        secs / total as f64 * 1e9,
+        xm.join(",")
+    );
+}
