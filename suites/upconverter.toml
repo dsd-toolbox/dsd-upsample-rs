@@ -23,7 +23,7 @@
 
 [suite]
 name = "upconverter"
-profile = "full"         # the gate. More than 20 GB per DSD256 device with dsd-measure 0.1.2; 0.1.4 not yet measured (docs/quality/README.md);
+profile = "full"         # the gate. More than 20 GB per DSD256 device with dsd-measure 0.1.2; 0.1.4 not yet measured: its first gate run was killed (-9) in a DSD256 conversion (docs/quality/README.md);
                          # iterate with `--dry-run --profile quick`
 in_rate = 44100          # replaced per run by each rate in quality.in_rates
 out = "target/quality/report"

@@ -169,7 +169,7 @@ where it ran (host, CPU, wall time, peak memory of its largest process) next to 
 
 The gate uses dsd-measure's full profile (the suite's `profile`). With dsd-measure 0.1.2 it needed
 more than 20 GB for a single DSD256 conversion (the 60 s stability holds are held in memory
-whole; the peak with 0.1.4 is not yet measured, the first candidate gate with it writes it to `NAME.host.json`), so `--jobs` is set by memory, not by cores: plan for 24 GB per job. While iterating, run
+whole; the peak with 0.1.4 is not yet measured: the first candidate gate with it, on v0.2.0-rc3, was killed (-9, out of memory) in a DSD256 conversion before it wrote any `NAME.host.json`), so `--jobs` is set by memory, not by cores: plan for 24 GB per job. While iterating, run
 `tools/quality-compare.sh --dry-run --profile quick OLD-CLI NEW-CLI VERSION`: both parts for two
 builds take about 30 minutes with `--jobs 8` on a Ryzen AI 9 HX 370 with 12 threads (the
 DSD64-input rows take longest: the reference modulator runs in every test) and stay under 20 GB.
