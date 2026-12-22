@@ -23,7 +23,7 @@
 
 [suite]
 name = "upconverter"
-profile = "full"         # the gate. More than 20 GB per DSD256 device with dsd-measure 0.1.2 (docs/quality/README.md);
+profile = "full"         # the gate. More than 20 GB per DSD256 device with dsd-measure 0.1.2; 0.1.4 not yet measured: its first gate run was killed (-9) in a DSD256 conversion (docs/quality/README.md);
                          # iterate with `--dry-run --profile quick`
 in_rate = 44100          # replaced per run by each rate in quality.in_rates
 out = "target/quality/report"
@@ -80,9 +80,9 @@ path = "dsd64-dsd256"
 in_rates = [44100]
 
 [quality]
-# The pinned dsd-measure (tag v0.1.2, commit 3eaec2d). quality-compare.sh refuses any other version.
-dsd_measure_version = "0.1.2"
-dsd_measure_install = "pipx install git+https://github.com/dsd-toolbox/dsd-measure@v0.1.2"
+# The pinned dsd-measure (v0.1.4, commit 905a1551a7fd18b56f79c2f4bfb694d1543d094a). quality-compare.sh refuses any other version.
+dsd_measure_version = "0.1.4"
+dsd_measure_install = "pipx install git+https://github.com/dsd-toolbox/dsd-measure@905a1551a7fd18b56f79c2f4bfb694d1543d094a"
 in_rates = [44100, 48000]
 
 # Part (a): appended to every device's command and to the null test's conversion. Fixed values, so

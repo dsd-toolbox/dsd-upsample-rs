@@ -1,0 +1,33 @@
+# ThreadSanitizer on the CLI batch workers, on a nightly schedule, by hand, and on v* tags.
+# Never runs on push to main or on pull requests. The AddressSanitizer leak loop of 100
+# iterations stays in ci.yml (it took about two minutes, so it is not split). The candidate
+# gate still runs the longer leak loop. See docs/ci.md.
+name: Sanitizers
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  FUZZ_NIGHTLY: nightly-2026-11-01
+jobs:
+  tsan:
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang
+      - run: rustup toolchain install "$FUZZ_NIGHTLY" --profile minimal --component rust-src && rustup default "$FUZZ_NIGHTLY"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          prefix-key: tsan
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+      - run: tools/gate/tsan.sh

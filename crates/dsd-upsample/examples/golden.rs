@@ -16,8 +16,8 @@
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, convert_file, engine_id, Options, Output};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
@@ -147,7 +147,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dsd_upsample::dsd2pcm::io::DsdRead;
+    use dsd_upsample::io::DsdRead;
 
     /// The stereo built-in cases are the crate's own golden hashes (tests/pipeline.rs:
     /// dsd64-to-dsd128-o6, dsd64-to-dsd256-o6, golden_48k_family 48 kHz), so this tool and
@@ -186,7 +186,8 @@ mod tests {
     /// A file case hashes the DSF that convert_file writes, and a missing file is an error.
     #[test]
     fn file_case_matches_convert_file() {
-        let dir = std::env::temp_dir().join(format!("golden-test-{}", std::process::id()));
+        let _guard = tempfile::tempdir().unwrap();
+        let dir = _guard.path().to_path_buf();
         std::fs::create_dir_all(&dir).unwrap();
         let input = dir.join("in.dsf");
         testsignal::write_dsd(&input, 64, &sine(2)).unwrap();

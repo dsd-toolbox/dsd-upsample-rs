@@ -34,6 +34,7 @@ pub const fn reset_run(mult: u32) -> u32 {
 
 /// Overload counters of one channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Counters {
     /// Input samples hard-limited to the stable range.
     pub limited: u64,
@@ -53,6 +54,10 @@ impl Counters {
 }
 
 /// CRFB modulator, orders 5 to 8.
+///
+/// Not part of the supported API: hidden from the documentation and free to change in any
+/// release.
+#[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct Modulator {
     order: usize,
@@ -69,7 +74,9 @@ pub struct Modulator {
 }
 
 impl Modulator {
-    pub(crate) fn new(t: &ModTable, limit: f64) -> Modulator {
+    /// A modulator from a coefficient table, hard-limiting its input to `limit`.
+    #[doc(hidden)]
+    pub fn new(t: &ModTable, limit: f64) -> Modulator {
         let mut m = Modulator {
             order: t.order,
             a: [0.0; 8],
@@ -91,7 +98,7 @@ impl Modulator {
 
     /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
     #[must_use]
-    pub(crate) fn for_rate(mut self, mult: u32) -> Modulator {
+    pub fn for_rate(mut self, mult: u32) -> Modulator {
         self.reset_run = reset_run(mult);
         self
     }
@@ -158,6 +165,119 @@ impl Modulator {
             emit(bit);
         }
         self.x = x;
+    }
+}
+
+impl crate::registry::BitModulator for Modulator {
+    fn process(&mut self, u: &[f64], bits: &mut Vec<bool>) {
+        self.run(u, &mut |b| bits.push(b));
+    }
+
+    fn counters(&self) -> Counters {
+        self.counters
+    }
+
+    fn reset(&mut self) {
+        self.x = [0.0; 8];
+        self.run = 0;
+    }
+}
+
+/// Second-order modulator: two integrators and a one-bit quantiser, noise transfer function
+/// (1 - z^-1)^2 (Candy, "A use of double integration in sigma delta modulation", IEEE
+/// Trans. Commun., 1985). The states are scaled by 1/4 and 1/8 (powers of two, so the sign
+/// of the quantiser input and every bit are those of the unscaled loop) to fit
+/// [`STATE_CLIP`]. Its in-band noise is far above the CRFB modulator's; it is stable at a
+/// higher input level than any CRFB table. Overload handling is that of [`Modulator`].
+#[derive(Clone, Debug)]
+pub struct SecondOrder {
+    x1: f64,
+    x2: f64,
+    limit: f64,
+    run: u32,
+    reset_run: u32,
+    /// Counts so far.
+    pub counters: Counters,
+}
+
+impl SecondOrder {
+    /// A second-order modulator, hard-limiting its input to `limit`.
+    pub fn new(limit: f64) -> SecondOrder {
+        SecondOrder {
+            x1: 0.0,
+            x2: 0.0,
+            limit,
+            run: 0,
+            reset_run: RESET_RUN,
+            counters: Counters::default(),
+        }
+    }
+
+    /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
+    #[must_use]
+    pub fn for_rate(mut self, mult: u32) -> SecondOrder {
+        self.reset_run = reset_run(mult);
+        self
+    }
+
+    /// Modulates `u` and appends one bit per sample (`true` = +1) through `emit`.
+    pub fn run(&mut self, u: &[f64], emit: &mut impl FnMut(bool)) {
+        let lim = self.limit;
+        for &u0 in u {
+            let u = if u0.abs() <= lim {
+                u0
+            } else {
+                self.counters.limited += 1;
+                if u0 > 0.0 {
+                    lim
+                } else if u0 < 0.0 {
+                    -lim
+                } else {
+                    0.0
+                }
+            };
+            let bit = self.x2 >= 0.0;
+            let v = if bit { 1.0 } else { -1.0 };
+            // x1 += u - v, x2 += x1 - v, with x1 scaled by 1/4 and x2 by 1/8
+            self.x1 += 0.25 * (u - v);
+            self.x2 += 0.5 * self.x1 - 0.125 * v;
+            let mut clipped = false;
+            for s in [&mut self.x1, &mut self.x2] {
+                if s.abs() > STATE_CLIP {
+                    *s = STATE_CLIP.copysign(*s);
+                    clipped = true;
+                }
+            }
+            if clipped {
+                self.counters.clipped += 1;
+                self.run += 1;
+                if self.run >= self.reset_run {
+                    self.x1 = 0.0;
+                    self.x2 = 0.0;
+                    self.run = 0;
+                    self.counters.resets += 1;
+                }
+            } else {
+                self.run = 0;
+            }
+            emit(bit);
+        }
+    }
+}
+
+impl crate::registry::BitModulator for SecondOrder {
+    fn process(&mut self, u: &[f64], bits: &mut Vec<bool>) {
+        self.run(u, &mut |b| bits.push(b));
+    }
+
+    fn counters(&self) -> Counters {
+        self.counters
+    }
+
+    fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.x2 = 0.0;
+        self.run = 0;
     }
 }
 

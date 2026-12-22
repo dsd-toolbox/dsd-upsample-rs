@@ -7,8 +7,8 @@
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, FilterPreset, Options, Output};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;

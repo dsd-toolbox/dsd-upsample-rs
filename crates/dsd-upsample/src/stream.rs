@@ -4,12 +4,19 @@
 //! Gives the same bytes as [`crate::convert()`] for the same input and settings, however the
 //! input is split into pushes. Runs on the calling thread.
 
-use crate::convert::{build, output_len, Built, Chunk, FrontStage, InputFormat, ModStage};
+use crate::convert::{
+    build_range, output_len, Built, Chunk, ChunkRef, FrontStage, InputFormat, ModStage,
+};
 use crate::filters::IDLE;
 use crate::modulator::Counters;
 use crate::{Error, Options, Result};
+use std::time::{Duration, Instant};
 
 /// Receives output: one byte vector per channel (MSB-first, equal lengths).
+///
+/// If it returns an error, that output is not delivered and cannot be recovered: the stream
+/// is poisoned, and every later `push_*` or `finish*` call returns an error. Discard the
+/// stream (the output so far is incomplete).
 pub type Emit<'a> = &'a mut dyn FnMut(&[Vec<u8>]) -> Result<()>;
 
 /// A streaming converter to DSD64 (from PCM), DSD128, DSD256, DSD512 or DSD1024.
@@ -24,6 +31,15 @@ pub struct Stream {
     /// Filter delay in output samples.
     delay: u64,
     finished: bool,
+    /// What `reset` rebuilds from.
+    opts: Options,
+    channels_total: u16,
+    first: u16,
+    /// Duration of the last push and of the slowest push since the last reset of the figures.
+    last_push: Duration,
+    worst_push: Duration,
+    /// An `emit` call failed: its output was dropped, so the stream cannot go on.
+    failed: bool,
 }
 
 /// Idle chunks fed at the end before giving up (2 are needed at most).
@@ -32,6 +48,25 @@ const MAX_FLUSHES: usize = 64;
 impl Stream {
     /// A converter for `channels` channels of `fmt` (`opts.threads` is ignored).
     pub fn new(fmt: InputFormat, channels: u16, opts: &Options) -> Result<Stream> {
+        Stream::with_channels(fmt, channels, 0, channels, opts)
+    }
+
+    /// A one-channel converter for channel `channel` (counting from 0) of a signal of `of`
+    /// channels, for a caller that runs each channel on its own thread. It gives the same
+    /// bytes as that channel of `Stream::new(fmt, of, opts)`, with dither and room
+    /// correction too, which come from the channel's index in the whole signal. Push it
+    /// that channel only (a one-element slice).
+    pub fn new_channel(fmt: InputFormat, channel: u16, of: u16, opts: &Options) -> Result<Stream> {
+        Stream::with_channels(fmt, of, channel, 1, opts)
+    }
+
+    fn with_channels(
+        fmt: InputFormat,
+        total: u16,
+        first: u16,
+        count: u16,
+        opts: &Options,
+    ) -> Result<Stream> {
         if opts.salvage {
             return Err(crate::Error::InvalidArgument(
                 "salvage applies to file conversions, not to a Stream".into(),
@@ -42,7 +77,7 @@ impl Stream {
             mods,
             fout,
             pcm_chunk,
-        } = build(fmt, channels, opts)?;
+        } = build_range(fmt, total, first, count, opts)?;
         let delay = mods.first().map_or(0, |m| m.packer.skip);
         Ok(Stream {
             fronts,
@@ -53,7 +88,61 @@ impl Stream {
             n_in: 0,
             delay,
             finished: false,
+            opts: opts.clone(),
+            channels_total: total,
+            first,
+            last_push: Duration::ZERO,
+            worst_push: Duration::ZERO,
+            failed: false,
         })
+    }
+
+    /// Starts over, as after a seek: drops all filter and modulator state and any held-back
+    /// output, and counts input from zero again. The stream then gives the bytes of a new
+    /// `Stream` with the same settings. It allocates (the stages are rebuilt, in well under
+    /// a millisecond), so call it from the control thread, not from a push path. Also
+    /// reopens a finished stream. The figures of [`Stream::worst_push_time`] are kept.
+    pub fn reset(&mut self) -> Result<()> {
+        let Built {
+            fronts,
+            mods,
+            pcm_chunk,
+            ..
+        } = build_range(
+            self.fmt,
+            self.channels_total,
+            self.first,
+            self.fronts.len() as u16,
+            &self.opts,
+        )?;
+        self.fronts = fronts;
+        self.mods = mods;
+        self.pcm_chunk = pcm_chunk;
+        self.n_in = 0;
+        self.finished = false;
+        self.failed = false;
+        Ok(())
+    }
+
+    /// How long the last push took (including the callback of the push that emits).
+    pub fn last_push_time(&self) -> Duration {
+        self.last_push
+    }
+
+    /// The longest push since the stream was built or [`Stream::reset_push_stats`] was
+    /// called, for a host that sizes its buffer from the worst case.
+    ///
+    /// There is no fixed bound in time: the work of a push is proportional to its length
+    /// (the stages run in blocks of 1024 front-end samples and keep no backlog between
+    /// pushes), so the bound is the push length times the per-sample cost on the host.
+    /// The caller chooses the length; shorter pushes bound the time of one push.
+    pub fn worst_push_time(&self) -> Duration {
+        self.worst_push
+    }
+
+    /// Clears the figure of [`Stream::worst_push_time`].
+    pub fn reset_push_stats(&mut self) {
+        self.worst_push = Duration::ZERO;
     }
 
     /// Output sample rate in Hz.
@@ -68,60 +157,122 @@ impl Stream {
 
     /// Modulator counters per channel so far.
     pub fn counters(&self) -> Vec<Counters> {
-        self.mods.iter().map(|m| m.modulator.counters).collect()
+        self.mods.iter().map(|m| m.modulator.counters()).collect()
     }
 
-    fn check(&self, n: usize, lens: impl Iterator<Item = usize>) -> Result<usize> {
+    fn check_failed(&self) -> Result<()> {
+        if self.failed {
+            return Err(Error::InvalidArgument(
+                "the stream failed earlier (an emit call returned an error); output is incomplete"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn check(&self, n: usize, mut lens: impl Iterator<Item = usize>) -> Result<usize> {
+        self.check_failed()?;
         if self.finished {
             return Err(Error::InvalidArgument("the stream is finished".into()));
         }
-        let lens: Vec<usize> = lens.collect();
         if n != self.channels() {
             return Err(Error::InvalidArgument(format!(
                 "{n} channels pushed, the stream has {}",
                 self.channels()
             )));
         }
-        if lens.windows(2).any(|w| w[0] != w[1]) {
+        let first = lens.next().unwrap_or(0);
+        if lens.any(|l| l != first) {
             return Err(Error::InvalidArgument(
                 "channels of different lengths".into(),
             ));
         }
-        Ok(lens[0])
+        Ok(first)
+    }
+
+    /// Hands a push's output to `emit`; an error poisons the stream, because the output is lost.
+    fn emit_out(&mut self, out: &[Vec<u8>], emit: Emit<'_>) -> Result<()> {
+        if out.first().is_some_and(|o| !o.is_empty()) {
+            if let Err(e) = emit(out) {
+                self.failed = true;
+                return Err(e);
+            }
+        }
+        Ok(())
     }
 
     /// Pushes DSD bytes (MSB-first), one slice per channel, of equal lengths.
     pub fn push_dsd(&mut self, chans: &[&[u8]], emit: Emit<'_>) -> Result<()> {
-        let n = self.check(chans.len(), chans.iter().map(|c| c.len()))?;
-        if !matches!(self.fmt, InputFormat::Dsd { .. }) {
-            return Err(Error::InvalidArgument("the stream takes PCM".into()));
-        }
-        self.n_in += 8 * n as u64;
-        let chunks: Vec<Chunk> = chans.iter().map(|c| Chunk::Dsd(c.to_vec())).collect();
-        self.run(&chunks, emit)
+        let mut out = vec![Vec::new(); self.channels()];
+        self.push_dsd_into(chans, &mut out)?;
+        self.emit_out(&out, emit)
     }
 
     /// Pushes PCM frames (full scale +-1.0), one slice per channel, of equal lengths.
     pub fn push_pcm(&mut self, chans: &[&[f64]], emit: Emit<'_>) -> Result<()> {
+        let mut out = vec![Vec::new(); self.channels()];
+        self.push_pcm_into(chans, &mut out)?;
+        self.emit_out(&out, emit)
+    }
+
+    /// [`Stream::push_dsd`] for a real-time thread: borrows the input and appends the output
+    /// bytes to `out`, one vector per channel, which the caller owns and empties. After the
+    /// first pushes have grown the stream's buffers and `out` to the size of a push, a push
+    /// does not allocate. Errors if `out` has not one vector per channel.
+    pub fn push_dsd_into(&mut self, chans: &[&[u8]], out: &mut [Vec<u8>]) -> Result<()> {
+        let n = self.check(chans.len(), chans.iter().map(|c| c.len()))?;
+        if !matches!(self.fmt, InputFormat::Dsd { .. }) {
+            return Err(Error::InvalidArgument("the stream takes PCM".into()));
+        }
+        self.check_out(out)?;
+        let t = Instant::now();
+        self.n_in += 8 * n as u64;
+        self.run_into(|c| ChunkRef::Dsd(chans[c]), out);
+        self.timed(t);
+        Ok(())
+    }
+
+    /// [`Stream::push_pcm`] with caller-owned output; see [`Stream::push_dsd_into`].
+    pub fn push_pcm_into(&mut self, chans: &[&[f64]], out: &mut [Vec<u8>]) -> Result<()> {
         let n = self.check(chans.len(), chans.iter().map(|c| c.len()))?;
         if !matches!(self.fmt, InputFormat::Pcm { .. }) {
             return Err(Error::InvalidArgument("the stream takes DSD".into()));
         }
+        self.check_out(out)?;
+        let t = Instant::now();
         self.n_in += n as u64;
-        let chunks: Vec<Chunk> = chans.iter().map(|c| Chunk::Pcm(c.to_vec())).collect();
-        self.run(&chunks, emit)
+        self.run_into(|c| ChunkRef::Pcm(chans[c]), out);
+        self.timed(t);
+        Ok(())
     }
 
-    fn run(&mut self, chunks: &[Chunk], emit: Emit<'_>) -> Result<()> {
-        let mut out = Vec::with_capacity(chunks.len());
-        for ((f, m), x) in self.fronts.iter_mut().zip(&mut self.mods).zip(chunks) {
-            f.process(x, &mut |u| m.process(u));
-            out.push(m.end_chunk().0);
-        }
-        if out.first().is_some_and(|o| !o.is_empty()) {
-            emit(&out)?;
+    fn check_out(&self, out: &[Vec<u8>]) -> Result<()> {
+        if out.len() != self.channels() {
+            return Err(Error::InvalidArgument(format!(
+                "{} output buffers, the stream has {} channels",
+                out.len(),
+                self.channels()
+            )));
         }
         Ok(())
+    }
+
+    fn timed(&mut self, t: Instant) {
+        self.last_push = t.elapsed();
+        self.worst_push = self.worst_push.max(self.last_push);
+    }
+
+    fn run_into<'a>(&mut self, get: impl Fn(usize) -> ChunkRef<'a>, out: &mut [Vec<u8>]) {
+        for (c, ((f, m), o)) in self
+            .fronts
+            .iter_mut()
+            .zip(&mut self.mods)
+            .zip(out.iter_mut())
+            .enumerate()
+        {
+            f.process_ref(get(c), &mut |u| m.process(u));
+            m.end_chunk_into(o);
+        }
     }
 
     /// How far the output lags the input, in output samples: the filters' delay, which the
@@ -150,6 +301,7 @@ impl Stream {
     /// unfinished: output for the pushed input may already have been emitted, so a shorter
     /// declared length could not be honoured.
     pub fn finish_exact(&mut self, samples: u64, emit: Emit<'_>) -> Result<u64> {
+        self.check_failed()?;
         if self.finished {
             return Err(Error::InvalidArgument("the stream is finished".into()));
         }
@@ -192,7 +344,10 @@ impl Stream {
                 done = d;
             }
             if !out[0].is_empty() {
-                emit(&out)?;
+                if let Err(e) = emit(&out) {
+                    self.failed = true;
+                    return Err(e);
+                }
             }
             if done {
                 return Ok(n_out);

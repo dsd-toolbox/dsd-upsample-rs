@@ -6,13 +6,14 @@
 //! every platform and the golden hashes hold everywhere.
 
 use crate::convert::DEFAULT_INPUT_LIMIT;
+use crate::io::DsdWrite;
 use crate::modulator::{Counters, Modulator};
 use crate::tables;
+use crate::{Error, Result};
+use dsd2pcm::decimator::db_to_linear;
 use dsd2pcm::dff::DffWriter;
 use dsd2pcm::dsf::DsfWriter;
-use dsd2pcm::io::DsdWrite;
 use dsd2pcm::wav::{WavFormat, WavWriter};
-use dsd2pcm::{decimator::db_to_linear, Error, Result};
 use std::fs::File;
 use std::io::{BufWriter, Seek, Write};
 use std::path::Path;
@@ -214,11 +215,13 @@ pub fn write_dsd_counted(sink: &mut dyn DsdWrite, mult: u32, s: &Sine) -> Result
     sink.finish(n)?;
     Ok(match m {
         Gen::Table(m) => m.counters,
-        Gen::Second(m) => Counters {
-            limited: 0,
-            clipped: m.over,
-            resets: 0,
-        },
+        Gen::Second(m) => {
+            // Counters is non-exhaustive in dsd-dsp: no struct expression from here.
+            #[allow(clippy::field_reassign_with_default)]
+            let mut c = Counters::default();
+            c.clipped = m.over;
+            c
+        }
     })
 }
 
@@ -247,6 +250,7 @@ pub fn write_wav_to<W: Write + Seek>(w: W, fs: u32, format: WavFormat, s: &Sine)
             }
             WavFormat::F32 => one.extend_from_slice(&(v as f32).to_le_bytes()),
             WavFormat::F64 => one.extend_from_slice(&v.to_le_bytes()),
+            _ => return Err(Error::Unsupported("WAV sample format".into())),
         }
         for _ in 0..s.channels {
             raw.extend_from_slice(&one);

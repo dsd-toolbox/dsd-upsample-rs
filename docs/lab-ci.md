@@ -2,16 +2,17 @@
 
 # CI on the lab's own runners
 
-The lab's Forgejo server runs the checks of [the release test plan](release-test-plan.md) that
-need no person. The GitHub workflows stay as they are: `.forgejo/workflows/` takes precedence on
-Forgejo, `.github/workflows/` is what GitHub runs (macOS, Windows, release).
+The lab's Forgejo server runs the short checks on every pull request. On a push to main it runs only `doc`. On push to the
+default branch, GitHub runs only two short jobs (`check` and `lint`); the full portable suite
+runs on GitHub's nightly schedule, by hand, and (except the duplicated 4-OS matrix) on `v*` tags.
+Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what runs here.
+`.github/workflows/` is what GitHub runs.
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every push and pull request | The Linux x86-64 change checks of `tools/local-ci.sh` and of GitHub's `ci.yml`: format, lints, tests, heap-flat, mem-length (peak heap against track length), C smoke test, C leak loop (100), musl, docs, fuzz build, MSRV |
-| `miri.yml` | pull requests that change `crates/dsd-upsample-capi`, `Cargo.lock` or the file itself; nightly on `main`; by hand | Miri over the C interface's unit tests (all the unsafe code; the core crate forbids it) |
-| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict` |
-| `arm64.yml` | nightly, by hand (no pull request trigger) | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
+| `ci.yml` | every pull request; a push to main runs only `doc` | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
+| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict`; the advisory ARM release check on judy (`arm64`) runs on release candidates only (never on nightly dispatches of `main`). With input `dry=true` (`forge dispatch REPO candidate-gate.yml BRANCH --input dry=true`) only the light job `dry` runs and no status is posted: this is the dry run expected of a pull request that changes the gate. No workflow runs the check `gate-dry-run` (`.forgejo/pipeline/gate_dry_run.py`) on pull requests yet, so the dry run is a convention the author and the Reviewer follow by hand, not a required check |
+| `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
 Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream`, `convert` and `cli_args`,
 four hours each, in parallel), `heap-flat` (100 rounds, three positive controls), `soak`
@@ -19,9 +20,16 @@ four hours each, in parallel), `heap-flat` (100 rounds, three positive controls)
 and 130 conversions under a counting allocator, with a leaking control), `valgrind` (memcheck of
 the 130-conversion run, with a leaking control), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
-`stability` (item 8), `quality` (item 7, dsd-measure 0.1.2 as the suite pins it, previous release
+`stability` (item 8), `quality` (item 7, dsd-measure 0.1.4 as the suite pins it, previous release
 against the candidate), `perf` (the candidate against the previous release on a quiet host) and
 `verdict`. The scripts are in `tools/gate/`.
+
+## Documentation-only pull requests
+
+A `changes` job in the pull request workflow lists the files of the pull request. When every file is a
+Markdown file under `docs/` (not `docs/quality/` or `docs/options.md`, which tests and gate scripts read),
+the Rust jobs are skipped. The `doc` job still runs its Python checks and the release-notes check.
+Any other change, or a listing that fails, runs all jobs. A push to main runs only `doc`: the `changes` job is skipped on push and the other jobs require a pull request.
 
 ## Not run by the workflow
 
@@ -45,10 +53,16 @@ read the status themselves.
 
 `lab-gate` and `lab-perf` run the image built from `.forgejo/gate.Containerfile`: rustup with the
 pinned toolchains, `cargo-fuzz`, clang with the AddressSanitizer runtime, valgrind, musl, Python with
-NumPy and SciPy. `lab-perf` has one slot: performance jobs never overlap.
+NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`, `build`, `doc`,
+`miri-short`, `fuzz-smoke`, `msrv`, `musl`, `asan` and `deny` in `ci.yml`), so a pull request or a push to the default
+branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
+workflow. `lab-perf` has one slot: performance jobs never overlap.
+
+`lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: one PCM to DSD256 conversion peaks at
+33 to 36 GiB, above the 24 GB cap of `lab-gate`. The `quality` merge job stays on `lab-gate`.
 
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
-build argument, default `localhost/lab/ci-gate:1`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
+build argument, default `<lab-registry>/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
 `vulkan-tools`, `libXext` and `libX11` (the last two for NVIDIA's Vulkan driver; Vulkan for AMD and Intel, and the lavapipe software device). `gate.Containerfile` stays a single
 stage, so a plain build of it gives the gate image. Until the GPU lanes exist and map to `ci-gpu`, GPU code runs its
 CPU fallback in the normal lanes. NVIDIA's Vulkan driver comes from the host through the container toolkit.

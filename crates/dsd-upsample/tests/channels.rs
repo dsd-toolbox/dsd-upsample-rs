@@ -9,7 +9,7 @@
 //! samples. `dither_is_seeded_by_channel_index` pins that behaviour.
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::DsdRead;
+use dsd_upsample::io::DsdRead;
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{InputFormat, Options, Output, Stream};

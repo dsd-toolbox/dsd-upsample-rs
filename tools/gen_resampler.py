@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Generate the 48 kHz-family resampler table: crates/dsd-upsample/src/resample_table.rs
-and its reference vector crates/dsd-upsample/tests/data/resample_ref.rs.
+"""Generate the 48 kHz-family resampler table: crates/dsd-dsp/src/resample_table.rs
+and its reference vector crates/dsd-dsp/tests/data/resample_ref.rs.
 
 Run with the pinned tool environment (tools/requirements.txt, Python 3.9):
 
@@ -31,8 +31,8 @@ import sys
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_RS = os.path.join(ROOT, "crates", "dsd-upsample", "src", "resample_table.rs")
-OUT_VEC = os.path.join(ROOT, "crates", "dsd-upsample", "tests", "data", "resample_ref.rs")
+OUT_RS = os.path.join(ROOT, "crates", "dsd-dsp", "src", "resample_table.rs")
+OUT_VEC = os.path.join(ROOT, "crates", "dsd-dsp", "tests", "data", "resample_ref.rs")
 
 UP = 147
 DOWN = 160

@@ -9,13 +9,14 @@
 #![cfg(target_os = "linux")]
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdRead, DsdWrite};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::{Error, Input, PcmRate};
+use dsd_upsample::dsd2pcm::PcmRate;
+use dsd_upsample::io::{DsdInfo, DsdRead, DsdWrite};
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{
     convert, convert_file_with, convert_with, is_cancelled, InputFormat, Options, Output, Stream,
 };
+use dsd_upsample::{Error, Input};
 use std::io::Cursor;
 
 fn threads() -> usize {
@@ -74,11 +75,7 @@ struct Short(u32);
 
 impl DsdRead for Short {
     fn info(&self) -> DsdInfo {
-        DsdInfo {
-            channels: 2,
-            sample_rate: 2_822_400,
-            samples: 1 << 30,
-        }
+        DsdInfo::new(2, 2_822_400, 1 << 30)
     }
     fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
         if self.0 == 0 {
@@ -103,7 +100,8 @@ fn soak_threads_return_and_memory_plateaus() {
         n >= 8,
         "SOAK_N={n}: needs at least 8 conversions (one of each kind)"
     );
-    let dir = std::env::temp_dir().join(format!("dsdup-soak-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let dsf64 = dsf_bytes(64, &sine(2, 0.4, -6.0));
     let dsf128 = dsf_bytes(128, &sine(2, 0.2, -6.0));

@@ -8,7 +8,10 @@ process shared by all DSD Toolbox projects is in
 
 ## Making a release
 
-1. CI green on main; `docs/measurements.md` current (`python tools/measure_suite.py`).
+1. CI green on main; `docs/measurements.md` current (`python tools/measure_suite.py`). The three
+   crates (`dsd-dsp`, `dsd-upsample`, `dsd-upsample-cli`) share the workspace version; check that
+   `cargo publish --dry-run -p dsd-dsp` passes and `cargo package -p dsd-dsp --list` shows only
+   sources, tests, README, NOTICE and the licence files.
 2. Bump the workspace version, update `CHANGELOG.md` (the release notes come from it: the
    `## X.Y.Z - YYYY-MM-DD` section, dated, not `LAUNCH-DATE`), tag `vX.Y.Z` and push the
    tag. `.github/workflows/release.yml` then:
@@ -34,16 +37,20 @@ process shared by all DSD Toolbox projects is in
      signing jobs), checks the sums and the exact list of six files, adds
      build provenance attestations and creates a draft release with the notes from that
      section; it stops if the section is missing, empty or undated. The notes end with a line
-     saying the Linux aarch64 files follow (suspended: no such line while ARM is suspended).
-   `.github/workflows/release-arm.yml` no longer starts on a tag (suspended, see below).
-3. Check the draft and publish it, then `cargo publish -p dsd-upsample` and
-   `cargo publish -p dsd-upsample-cli`. You do not need to wait for the ARM files: the ARM step
-   works on the draft and on the published release.
+     saying the Linux aarch64 files follow.
+   The same tag also starts `.github/workflows/release-arm.yml` (see below).
+3. Check the draft and publish it. The crates need no hand step: the `crates` job of `release.yml`
+   runs after `publish` on the same tag, enters the environment `release` and gets a short-lived
+   crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts
+   `release.yml` with that environment for all three crates; no token is stored in CI). It publishes
+   `dsd-dsp`, waits for the index, then `dsd-upsample`, then `dsd-upsample-cli` (each depends on the
+   one before at the exact release version); a version already listed is
+   skipped, so re-running the failed job finishes a partial publish. The environment (`release` for
+   the `crates` job, `crates-io` for the manual `publish-crates.yml`) needs required reviewers, and
+   `publish-crates.yml` refuses a tag whose commit is not an ancestor of `main`. You do not need to wait for
+   the ARM files: the ARM step works on the draft and on the published release.
 
-## Linux aarch64 follows (SUSPENDED)
-
-Suspended by the owner on 14 Dec 2026: `release-arm.yml` and `.forgejo/workflows/arm64.yml` start by hand only, and
-releases carry no aarch64 files. To lift it, revert the change that suspended it. The text below is how it works when lifted.
+## Linux aarch64 follows
 
 Linux aarch64 is built by `release-arm.yml`, on the same tag and commit, apart from
 `release.yml`, so a red ARM job never holds up the other platforms. It runs the same full test
@@ -78,8 +85,8 @@ environment secret; the names are at the top of `release.yml`.
 
 ## Distribution
 
-- **Linux:** the release archives for x86_64 (glibc 2.34 or
-  later; aarch64 archives are suspended), and
+- **Linux:** the release archives for x86_64, and for aarch64 shortly after (glibc 2.34 or
+  later), and
   `cargo install dsd-upsample-cli`.
 - **macOS:** the universal release archive, signed and notarised, and `cargo install`. Never
   an unsigned macOS binary: Gatekeeper holds a quarantined unsigned binary behind a dialog.

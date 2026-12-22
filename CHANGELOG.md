@@ -7,14 +7,117 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- `docs/dsd-dsp-for-consumers.md`: module map, version policy and real-time rule of `dsd-dsp` for other
+  programs (issue 391).
+- C interface: `dsdup_settings.modulator_name` (appended, 32 bytes; `dsdup_settings` grows from 56
+  to 88 bytes, older structs still read) selects a modulator by registry name, for example
+  `second-order`; an unknown name is refused. Empty keeps the `modulator` index. New example
+  `crates/dsd-upsample-capi/examples/modulators.c` lists the registry and picks one.
+
+### Changed
+- Documentation: README and docs reviewed against the last 48 hours of changes (new capabilities,
+  modulators, C API room and emit-poisoning notes, `dsd-dsp` crate paths and publishing, Linux
+  aarch64 release status and advisory ARM gate, exit code 3 and signal behaviour in options and
+  user guide, DSD512/DSD1024 measured baseline speed link, JSON `damaged`/`gaps` fields, and
+  `lab-ci.md` push trigger).
+- Internal: the deterministic TPDF dither (SplitMix64) moved into the `dsd-dsp` crate (issue 374,
+  step 4); output bytes and golden hashes are unchanged. There are no PCM noise shapers outside the
+  modulators, which moved earlier.
+- Public API, before 1.0 (issue 355): `Options`, `Report`, `FileOutput`, `modulator::Counters`,
+  `Gap` and the enums `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are
+  `#[non_exhaustive]`, so a later field or variant is not a breaking change. Build `Options` and
+  `FileOutput` with `new` or `default` and set fields; build a `Gap` with `Gap::new`; keep a
+  wildcard arm when matching the enums. `modulator::Modulator` and `testsignal` are
+  `#[doc(hidden)]` (internals, not covered by semver). The crate documentation states that the
+  `dsd2pcm` types in the API (`Output::Pcm`, `Options::cutoff`) follow `dsd2pcm`'s versions.
+  Output is unchanged.
+
+### Added
+- `dsd-dsp` step 7 (issue 390): the crate is published to crates.io with the next release, before
+  `dsd-upsample` (which now depends on it at the exact version); crate README, licence files and
+  NOTICE are in the package. Pre-1.0: items marked `#[doc(hidden)]` are not covered by semver.
+- New crate `dsd-dsp` (issue 374, step 1): the filter tables, polyphase FIR, decimator, resampler,
+  filter presets and sigma-delta modulators moved out of `dsd-upsample` so that other products can
+  reuse them. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
+  unchanged; the table generators write to `crates/dsd-dsp`. Output is byte-identical (golden
+  hashes unchanged). `FilterPreset` and `ModulatorKind` now parse with `dsd_upsample::DspError`
+  (re-exported from `dsd-dsp`) instead of `dsd_upsample::Error`; the message is the same.
+  The rest of the API tidy-up follows in later steps.
+- `dsd-dsp` step 5 (issue 388): the FFT convolution of the room filter (`dsd_dsp::convolve`: the
+  partitioned overlap-save convolver, its FFT and `peak_gain_db`) moved into the crate. File
+  reading and validation of the filter stay in `dsd_upsample::Room`. Output is byte-identical.
+- `Stream` real-time profile (issue 328): `push_pcm_into` and `push_dsd_into` borrow the input and
+  append to caller-owned output vectors, with no allocation once warmed up; `Stream::new_channel`
+  builds channel `c` of `n` so that one mono stream per thread gives the bytes of one multi-channel
+  stream, dither and room correction included; `Stream::reset` flushes for a seek;
+  `last_push_time` and `worst_push_time` report push durations. Output is unchanged
+  (byte-identical to `push_*` and to file conversion); tests `stream_realtime` and `stream_alloc`.
+- C interface: `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`) selects
+  the modulator by registry index; the field was `reserved`, so 0 is unchanged and the layout is the same.
+- The seam for selectable filters and modulators: the `RateFilter` and `BitModulator` traits and
+  a registry (`dsd_upsample::registry`) with a stable name, description, source and figures
+  document per entry. The conversion chain runs through the traits; the output is byte-identical.
+  `--list-filters` and `--list-modulators` (CLI) and `dsdup_registry_count` and
+  `dsdup_registry_entry` (C) list the entries (issue 296, first part).
+- `--modulator crfb|second-order` and `Options::modulator` (`ModulatorKind`) select the modulator
+  by registry name. The default `crfb` leaves the output byte-identical; `second-order` is a new
+  registered modulator (two integrators, noise transfer function (1 − z⁻¹)², Candy 1985) that
+  ignores the order option. Its in-repository stability checks are unit tests (C selection was
+  later added via `dsdup_settings.modulator` and `dsdup_settings.modulator_name`, above; issue 296).
+- The registry measurement gate (`tests/registry_gate.rs`) now also walks every filter (stability,
+  1 kHz and 16 kHz flatness within 0.1 dB, in-band SINAD), and an entry may carry a reasoned
+  `gate_exception` that the gate prints (issue 379). How to add an entry: `docs/design.md`.
+
+### Changed
+- Fuzzing (issue 353): the shared settings now cover DSD1024, the second-order modulator, a
+  short room filter and salvage; the `stream` target checks that the output does not depend on
+  how the input is split into pushes; a new `capi` target drives the C interface under
+  AddressSanitizer; the salvage seeds include DSF and DFF files. No library change.
+- CLI: `signal-hook` replaces `ctrlc` (SIGINT and SIGTERM, and SIGHUP on Unix, cancel cleanly; a
+  second signal quits with status 130; the "stopping" line on the first Ctrl-C is no longer
+  printed, as a signal handler may not print), and `serde_json` writes the `--json` lines. The
+  lines are the same except that U+2028 and U+2029 in a path or message are now written raw
+  instead of as `\u2028` and `\u2029` (both are valid JSON).
+- Dependencies: one `[workspace.dependencies]` table holds every version; `deny.toml` now denies two
+  versions of one crate (`multiple-versions = "deny"`). The library error type derives `std::error::Error`
+  with `thiserror` 2 (new runtime dependency; the messages and `source()` are unchanged). Test
+  scratch directories use `tempfile` (dev-dependency, later bumped to 3.27 in `Cargo.toml`, using
+  `getrandom` 0.3.4 in `Cargo.lock`). The library MSRV stays 1.83: the msrv job compiles every target on 1.83.
+- **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
+  dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
+  API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the
+  variants and messages are those of dsd2pcm 0.1: `Io`, `Format(String)`, `Unsupported(String)`,
+  `InvalidArgument(String)`, `Cancelled`); errors of dsd2pcm are mapped into them. The stream
+  traits `DsdRead`, `DsdWrite` and `PcmRead`, and `Input` and `open_input`, are the crate's own
+  (`dsd_upsample::io`, also at the crate root): implement them for your own sources and sinks, as
+  before. The dsd2pcm readers and writers (`DsfReader`, `DsfWriter`, `WavReader`, ...) implement
+  them, so code that passes those to `convert` and `convert_with` is unchanged. To migrate: take
+  `Input`, `open_input`, `DsdRead`, `DsdWrite` and `PcmRead` from `dsd_upsample` (or
+  `dsd_upsample::io`) instead of `dsd_upsample::dsd2pcm`, and build `DsdInfo` and `PcmInfo`
+  with `DsdInfo::new` and `PcmInfo::new` (dsd2pcm 0.2 marks them non-exhaustive). The C
+  interface and the command line are unchanged, and so is every output byte: the golden hashes,
+  the command line's output on DSD64 to PCM, DSD to DSD, PCM to DSD and `--salvage` conversions
+  compare equal before and after. DSD64 to PCM output keeps dsd2pcm's `Filter::Fast`, which is
+  what dsd2pcm 0.1 used by default. One copy of dsd2pcm 0.2 now serves this crate and the
+  programs that build on it; its readers take DSD128 and DSD256 files and carry its salvage fixes.
+
+### Added
+
+### Added
 - Test `mem_length`: the peak heap of a conversion must not grow with track length (a short and a
   ten times longer signal, within 10 % and 1 MiB) for PCM 44.1/48/192 kHz and DSD64 in, stereo and 5.1,
-  DSD128 to DSD1024 out; part of the `ci.yml` test job (#242). No change to output.
+  DSD128 to DSD1024 out; runs in the test suites (`make check`, release suite and candidate gate) (#242). No change to output.
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate
   (44.1, 88.2, 176.4 or 352.8 kHz), with its delay removed. The convolution is the library's own,
   identical on every platform. Output without `--room` is unchanged. User guide: how to export a
   filter from REW (#201).
+
+### Fixed
+- `Stream`: an error from the `emit` callback now poisons the stream. The output of that call was
+  dropped, so later pushes and `finish` used to carry on with a gap and a wrong length; they now return
+  an error. In the C interface a non-zero output callback return makes the stream unusable after
+  `DSDUP_ERR_CANCELLED` (free it).
 
 ## 0.2.0 - 2026-12-13
 

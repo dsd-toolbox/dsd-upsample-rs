@@ -199,7 +199,7 @@ the owner-visible decision recorded in the item; it is never dropped.
 - **Inputs:** each of DSF (DSD64, 128, 256), DFF, WAV (44.1 to 384 kHz) and FLAC, to both rates.
 - **CI:** a short profile (a subset: 1 kHz tones, an idle test, one overload burst, one 30 s
   music extract, determinism hash) runs on every change under the signal path
-  (`crates/dsd-upsample/src/{filters,modulator,tables}.rs`, `tools/modulator`, `tools/gen_tables.py`).
+  (`crates/dsd-dsp/src/{filters,modulator,tables}.rs`, `tools/modulator`, `tools/gen_tables.py`).
   The long form (the full set, the corpus albums, the hot set) runs before a release.
 - **Report:** committed in `docs/quality/` with the dsd-measure version, the commit and the
   host, in the format of the earlier reports there.
