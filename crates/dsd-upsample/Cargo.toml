@@ -31,3 +31,8 @@ test = true
 [[test]]
 name = "heap_flat"
 harness = false
+
+# Peak heap against track length, its own counting allocator (tests/mem_length.rs).
+[[test]]
+name = "mem_length"
+harness = false
