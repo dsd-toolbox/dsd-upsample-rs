@@ -192,7 +192,7 @@ jobs:
       # A crate without a first version on crates.io has nothing to compare with; any answer but 404 runs the check.
       - run: |
           for crate in dsd-dsp dsd-upsample; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "https://index.crates.io/ds/d-/$crate")
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://index.crates.io/ds/d-/$crate" || true)
             if [ "$code" = 404 ]; then echo "$crate: not on crates.io yet, nothing to compare"; continue; fi
             cargo semver-checks -p "$crate"
           done

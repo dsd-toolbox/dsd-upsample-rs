@@ -61,7 +61,7 @@ compares 84 conversions. The Rust interface changes in ways that break callers (
 ### Fixed
 - A WAV file that ends before the length its header declares is refused, like DSF, DFF and FLAC files.
   Before, it was converted without a word up to where it ended. `--salvage` converts what is there and says
-  what is missing. A streamed WAV without a length (sizes 0 or 0xFFFFFFFF) is still accepted.
+  what is missing. A streamed WAV without a length (size 0, 0xFFFFFFFF or the one SoX writes) is still accepted.
 - `Stream`: an error from the `emit` callback makes every later call fail. Before, the output of that
   call was lost and the stream went on, with a gap and a wrong length. In the C interface, a callback
   that returns non-zero makes the stream unusable after `DSDUP_ERR_CANCELLED` (free it).

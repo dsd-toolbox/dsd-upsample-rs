@@ -242,8 +242,9 @@ class Runner:
                          rec=d / f"{safe(dev['name'])}.host.json")
         res = (found() or [out / "missing"])[0]
         if rc not in (0, 1) or not res.exists():
-            why = f" (killed by SIGKILL, most likely out of memory;  {memory_note()})" if rc == -9 else ""
-            raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: see {d / (safe(dev['name']) + '.log')}")
+            why = f" (killed by SIGKILL, most likely out of memory; {memory_note()})" if rc == -9 else ""
+            raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: "
+                       f"{log_end(d / (safe(dev['name']) + '.log'))}")
         m = json.loads(res.read_text())["metrics"]
         err = m.get("gain_error_db")
         if err is None or abs(err) > GAIN_CHECK_DB:
@@ -414,6 +415,15 @@ def cli_info(cli, label):
 
 def fmt(x, unit=""):
     return "" if x is None else f"{x:.1f}"
+
+
+def log_end(path):
+    """The last lines of a log, without the progress texts that overwrite each other on one line."""
+    try:
+        lines = [x.split("\r")[-1].strip() for x in path.read_text(errors="replace").splitlines()]
+    except OSError:
+        return f"no log at {path}"
+    return f"see {path}, which ends: " + " / ".join([x for x in lines if x][-4:])
 
 
 def refused_by_candidate(supported):

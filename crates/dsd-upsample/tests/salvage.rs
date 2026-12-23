@@ -198,7 +198,8 @@ fn wav_truncated_reports_the_missing_frames() {
     );
     assert!(!plain.exists());
     // a streamed WAV declares no length: it converts, to the same audio
-    for size in [0u32, u32::MAX] {
+    // (0x7FFFEFFC: what SoX writes to a pipe, the last whole 6-byte frame below 0x7FFFF000)
+    for size in [0u32, u32::MAX, 0x7FFF_F000 / 6 * 6] {
         let mut b = full[..68 + 20_000 * 6].to_vec();
         b[64..68].copy_from_slice(&size.to_le_bytes());
         std::fs::write(&inp, &b).unwrap();

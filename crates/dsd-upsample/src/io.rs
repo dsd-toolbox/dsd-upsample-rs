@@ -131,7 +131,8 @@ pub fn open_input(path: &Path) -> Result<Input> {
             match crate::salvage::declared_wav_frames(&mut std::fs::File::open(path)?)? {
                 Some(declared) if declared > have => {
                     return Err(Error::Format(format!(
-                        "the WAV file is truncated: its header declares {declared} samples, it holds {have}"
+                        "the WAV file is truncated: its header declares {declared} samples, it holds {have} \
+                         (salvage converts what is there)"
                     )))
                 }
                 _ => {}

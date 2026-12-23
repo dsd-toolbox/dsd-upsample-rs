@@ -322,7 +322,7 @@ fn repair_dff<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
 fn wav_declared<R: Read + Seek>(r: &mut R, len: u64) -> Option<u64> {
     let mut pos = 12u64;
     let mut frame = 0u64;
-    for _ in 0..64 {
+    for _ in 0..4096 {
         if pos.checked_add(8)? > len {
             return None;
         }
@@ -335,7 +335,10 @@ fn wav_declared<R: Read + Seek>(r: &mut R, len: u64) -> Option<u64> {
                 frame = u64::from(u16::from_le_bytes([f[12], f[13]]));
             }
             b"data" => {
-                if frame == 0 || size == 0 || size == 0xFFFF_FFFF {
+                // a writer that cannot seek leaves a placeholder: 0, the largest value, or, from SoX,
+                // the last whole frame below 0x7FFFF000
+                let sox = size <= 0x7FFF_F000 && size + frame > 0x7FFF_F000;
+                if frame == 0 || size == 0 || size == 0xFFFF_FFFF || sox {
                     return None;
                 }
                 return Some(size / frame);
