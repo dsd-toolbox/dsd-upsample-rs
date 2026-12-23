@@ -14,7 +14,7 @@ Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what r
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict`; the advisory ARM release check on judy (`arm64`) runs on release candidates only (never on nightly dispatches of `main`). With input `dry=true` (`forge dispatch REPO candidate-gate.yml BRANCH --input dry=true`) only the light job `dry` runs and no status is posted: this is the dry run expected of a pull request that changes the gate. No workflow runs the check `gate-dry-run` (`.forgejo/pipeline/gate_dry_run.py`) on pull requests yet, so the dry run is a convention the author and the Reviewer follow by hand, not a required check |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
-Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream`, `convert` and `cli_args`,
+Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream` and `convert`,
 four hours each, in parallel), `heap-flat` (100 rounds, three positive controls), `soak`
 (`SOAK_N=1200`), `c-leak` (`tools/c-leak.sh 1000` with a leaking control), `bytes-at-exit` (1, 10
 and 130 conversions under a counting allocator, with a leaking control), `valgrind` (memcheck of

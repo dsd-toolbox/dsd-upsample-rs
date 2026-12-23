@@ -15,6 +15,10 @@ All notable changes to this project are listed here. The format follows
   `crates/dsd-upsample-capi/examples/modulators.c` lists the registry and picks one.
 
 ### Changed
+- CLI: the command line is split by clap 4.6 instead of hand-written code. Every option, short
+  flag (`-h`, `-V`) and exit status is kept (usage errors stay 2, with the same help text);
+  `--opt=value` is now also accepted. The CLI crate's MSRV is 1.85 (libraries stay 1.83). The
+  `cli_args` fuzz target is removed with the hand-written splitting it covered.
 - Documentation: README and docs reviewed against the last 48 hours of changes (new capabilities,
   modulators, C API room and emit-poisoning notes, `dsd-dsp` crate paths and publishing, Linux
   aarch64 release status and advisory ARM gate, exit code 3 and signal behaviour in options and

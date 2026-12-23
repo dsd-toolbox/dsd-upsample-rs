@@ -13,6 +13,7 @@ repository = "https://github.com/dsd-toolbox/dsd-upsample-rs"
 [workspace.dependencies]
 dsd2pcm = "0.2.1"
 same-file = "1.0.6"
+clap = { version = "4.6", default-features = false, features = ["std", "error-context"] }
 # SIGINT, SIGTERM (and SIGHUP on Unix) set the cancel flag.
 signal-hook = { version = "0.4.6", default-features = false }
 serde = { version = "1", default-features = false }
