@@ -189,7 +189,13 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
       - run: cargo install cargo-semver-checks --version 0.52.0 --locked
-      - run: cargo semver-checks -p dsd-dsp -p dsd-upsample
+      # A crate without a first version on crates.io has nothing to compare with; any answer but 404 runs the check.
+      - run: |
+          for crate in dsd-dsp dsd-upsample; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://index.crates.io/ds/d-/$crate")
+            if [ "$code" = 404 ]; then echo "$crate: not on crates.io yet, nothing to compare"; continue; fi
+            cargo semver-checks -p "$crate"
+          done
   # Licences (permissive only), RustSec advisories, bans and sources: deny.toml, for the
   # workspace and the fuzz workspace. Also runs before merge on pull-request CI.
   deny:
