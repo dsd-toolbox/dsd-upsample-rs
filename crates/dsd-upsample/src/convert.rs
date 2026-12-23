@@ -2001,17 +2001,18 @@ mod cutoff_gain {
         }
     }
 
-    /// One tenth of the signal under Miri, which is too slow for a whole second.
-    const DIV: usize = if cfg!(miri) { 10 } else { 1 };
+    /// One hundredth of the signal under Miri, which is too slow for a whole second.
+    const DIV: usize = if cfg!(miri) { 100 } else { 1 };
 
     /// Amplitude of the 1 kHz component of the decimator's 352.8 kHz output, over 500
-    /// whole periods after the first 0.1 s (50 periods after 0.01 s under Miri).
+    /// whole periods after the first 0.1 s (5 periods after 0.001 s under Miri).
     fn level_1k(dsd: &[u8], cutoff: Option<Cutoff>) -> f64 {
         let mut o = Options::new(Output::Dsd { mult: 128 });
         o.gain_db = 0.0;
         o.cutoff = cutoff;
         let mut b = build(InputFormat::Dsd { rate: 64 * BASE }, 1, &o).unwrap();
         let f = &mut b.fronts[0];
+        f.interps.clear(); // only the decimator is measured; the stages after it are most of the time
         f.process(&Chunk::Dsd(dsd.to_vec()), &mut |_| {});
         let x: Vec<f64> = f.front_out.iter().map(|v| v * f.scale).collect();
         let (start, n) = (35_280 / DIV, 176_400 / DIV);
@@ -2036,11 +2037,17 @@ mod cutoff_gain {
         };
         write_dsd_to(&mut cap, 64, &tone).unwrap();
         let default = level_1k(&cap.0, None);
+        // -6 dB SACD is 0.2506 of full scale
+        assert!((default - 0.2506).abs() < 1e-3, "level {default}");
         for (name, cut) in [
             ("30", Cutoff::Low),
             ("40", Cutoff::Standard),
             ("wide", Cutoff::Wide),
-        ] {
+        ]
+        .into_iter()
+        // Under Miri the default decimator alone; each filter takes minutes.
+        .take(if cfg!(miri) { 0 } else { 3 })
+        {
             let db = 20.0 * (level_1k(&cap.0, Some(cut)) / default).log10();
             eprintln!("--cutoff {name}: {db:+.4} dB at 1 kHz re the default decimator");
             // docs/options.md quotes +0.0034 (30), -0.0026 (40) and -0.0009 dB (wide)
@@ -2061,7 +2068,7 @@ mod alignment {
     fn max_error(rate: u32, mult: u32) -> f64 {
         // the input length and the compared span, as divisors of one second
         let (len, from, to) = if cfg!(miri) {
-            (25, 100, 50)
+            (80, 250, 200)
         } else {
             (5, 50, 10)
         };
@@ -2099,8 +2106,12 @@ mod alignment {
             }
             v
         };
-        let short = if cfg!(miri) { 10 } else { 1 };
-        for mult in [512u32, 1024] {
+        let (short, mults): (usize, &[u32]) = if cfg!(miri) {
+            (20, &[512])
+        } else {
+            (1, &[512, 1024])
+        };
+        for &mult in mults {
             let fout = BASE * mult;
             let plan = chain(fout);
             assert_eq!(plan.last().unwrap().out_rate, fout);
@@ -2147,10 +2158,16 @@ mod alignment {
 
     #[test]
     fn pcm_inputs_align_with_the_output() {
-        let mults: &[u32] = if cfg!(miri) { &[64] } else { &[64, 128, 256] };
-        for rate in [
-            44_100, 88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000,
-        ] {
+        // Under Miri: 48 kHz to DSD64, the path that runs every kind of stage.
+        let (rates, mults): (&[u32], &[u32]) = if cfg!(miri) {
+            (&[48_000], &[64])
+        } else {
+            let rates = &[
+                44_100, 88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000,
+            ];
+            (rates, &[64, 128, 256])
+        };
+        for &rate in rates {
             for &mult in mults {
                 let e = max_error(rate, mult);
                 assert!(e < 1e-6, "{rate} Hz to DSD{mult}: max error {e:e}");

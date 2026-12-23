@@ -278,16 +278,13 @@ fn peak_power(responses: &[&[f64]]) -> f64 {
 mod tests {
     use super::*;
 
-    fn direct(h: &[f64], x: &[f64]) -> Vec<f64> {
-        (0..x.len())
-            .map(|m| {
-                let mut s = 0.0;
-                for (k, hk) in h.iter().enumerate().take(m + 1) {
-                    s += hk * x[m - k];
-                }
-                s
-            })
-            .collect()
+    /// Output `m` of the plain convolution.
+    fn direct(h: &[f64], x: &[f64], m: usize) -> f64 {
+        let mut s = 0.0;
+        for (k, hk) in h.iter().enumerate().take(m + 1) {
+            s += hk * x[m - k];
+        }
+        s
     }
 
     fn noise(n: usize, seed: u64) -> Vec<f64> {
@@ -336,14 +333,25 @@ mod tests {
             c.process(part, &mut y);
         }
         assert_eq!(y.len(), len / BLK * BLK);
-        let want = direct(&h, &x);
-        for (m, v) in y.iter().enumerate() {
-            assert!((v - want[m]).abs() < 1e-12, "taps {taps} at {m}");
+        // Under Miri only every 61st output is compared: the direct sum is the slow part, not the code under test.
+        for (m, v) in y
+            .iter()
+            .enumerate()
+            .step_by(if cfg!(miri) { 61 } else { 1 })
+        {
+            assert!((v - direct(&h, &x, m)).abs() < 1e-12, "taps {taps} at {m}");
         }
     }
 
     #[test]
     fn convolution_matches_the_direct_sum() {
+        if cfg!(miri) {
+            // The same cases, short: one tap, one partition, two partitions fed sample by sample.
+            check(1, BLK + 100, 1000);
+            check(BLK, 2 * BLK, 333);
+            check(BLK + 5, 2 * BLK, 1);
+            return;
+        }
         check(1, 5000, 1000);
         check(700, 6000, 333);
         check(BLK, 6000, 4096);
@@ -352,8 +360,13 @@ mod tests {
 
     #[test]
     fn chunking_does_not_change_the_bits() {
-        let h = noise(2500, 3);
-        let x = noise(10_000, 4);
+        let (taps, len) = if cfg!(miri) {
+            (BLK + 5, 2 * BLK + 10)
+        } else {
+            (2500, 10_000)
+        };
+        let h = noise(taps, 3);
+        let x = noise(len, 4);
         let run = |chunk: usize| {
             let mut c = ConvolverPlan::new().convolver(&h);
             let mut y = Vec::new();
@@ -362,8 +375,10 @@ mod tests {
             }
             y.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         };
-        assert_eq!(run(10_000), run(77));
-        assert_eq!(run(1024), run(5000));
+        assert_eq!(run(len), run(77));
+        if !cfg!(miri) {
+            assert_eq!(run(1024), run(5000));
+        }
     }
 
     #[test]
