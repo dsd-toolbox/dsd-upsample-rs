@@ -33,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "suites" / "upconverter.toml"
+TESTS = "levels,noise"  # the dsd-measure tests that give METRICS and the gain error; the others are not compared
 OUR_KEYS = {"in_rates", "path", "part", "null_args", "level_ref_db"}  # device keys for this script, removed before dsd-measure sees them
 
 #: The largest measured gain error (dB, dsd-measure's ``gain_error_db``) that the level correction
@@ -237,7 +238,7 @@ class Runner:
         else:
             if out.exists():
                 shutil.rmtree(out)
-            rc = self.dm("run", st, "-o", out, env=dict(self.env, DSDUP_CLI=str(cli)), log=d / f"{safe(dev['name'])}.log",
+            rc = self.dm("run", st, "--only", TESTS, "-o", out, env=dict(self.env, DSDUP_CLI=str(cli)), log=d / f"{safe(dev['name'])}.log",
                          rec=d / f"{safe(dev['name'])}.host.json")
         res = (found() or [out / "missing"])[0]
         if rc not in (0, 1) or not res.exists():

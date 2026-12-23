@@ -130,7 +130,7 @@ The pinned measurement suite (`suites/upconverter.toml` in this repository, whic
 [dsd-measure](https://github.com/dsd-toolbox/dsd-measure) version it runs with)
 runs on the candidate and on the previous release (before the first release: the previous
 candidate), on the same machine and inputs: PCM to DSD at every output rate, with dsd-measure's
-full profile.
+full profile, tests `levels` and `noise`.
 
 - Run: `tools/quality-compare.sh PREVIOUS-CLI CANDIDATE-CLI VERSION`
   ([how it measures](quality/README.md)).

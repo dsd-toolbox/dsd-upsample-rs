@@ -170,7 +170,8 @@ machine and run once more with a `--merge` for each. Every device report and nul
 where it ran (host, CPU, wall time, peak memory of its largest process) next to it
 (`NAME.host.json`); the page names the CPUs and `summary.json` keeps the rest.
 
-The gate uses dsd-measure's full profile (the suite's `profile`). While iterating, run
+The gate uses dsd-measure's full profile (the suite's `profile`). Only the tests that give the compared
+figures run (`levels` and `noise`). While iterating, run
 `tools/quality-compare.sh --dry-run --profile quick OLD-CLI NEW-CLI VERSION`: both parts for two
 builds take about 30 minutes with `--jobs 8` on a Ryzen AI 9 HX 370 with 12 threads (the
 DSD64-input rows take longest: the reference modulator runs in every test) and stay under 20 GB.
