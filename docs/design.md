@@ -234,7 +234,7 @@ the C interface selects one by registry index (`dsdup_settings.modulator`) or by
 (`dsdup_settings.modulator_name`). The second entry, `second-order`, was added through the seam
 with no change in the CLI listing or the C listing. Still to do: routing room correction
 (implemented separately via `--room`, `Room`, and `dsdup_room_*`) through a user-supplied
-`RateFilter` stage, and using the shared `dsd-signal` design code once it is published.
+`RateFilter` stage.
 
 ### Adding an entry
 
@@ -261,7 +261,7 @@ of [modulator design](modulator-design.md#acceptance-gate); the candidate gate d
 
 Later phases may add a second noise-shaping band with lower ultrasonic noise
 ([research note](research/second-band.md)), and a trellis modulator. DSD512 and DSD1024 output
-shipped in 0.2.0 and still await dsd-measure validation.
+shipped in 0.2.0; their [measured figures](quality/dsd512-1024.md) came with 0.3.0.
 Speed work (SIMD across channels) must keep the output of a release byte-identical to its
 scalar code on every platform.
 

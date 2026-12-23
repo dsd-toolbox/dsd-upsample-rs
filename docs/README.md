@@ -33,7 +33,8 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 - [Modulator design](modulator-design.md): the noise-transfer functions, their candidates and measurements
 - [Stability study harness](../tools/stability/README.md): the 60 s acceptance test behind the
   modulator defaults
-- [DSD512 and DSD1024 design note](dsd512-1024-design.md): proposal for the two new output rates and their validation plan
+- [DSD512 and DSD1024 design note](dsd512-1024-design.md): how the two rates were planned, and their validation plan
+- [DSD512 and DSD1024 quality](quality/dsd512-1024.md): the measured figures of both rates, every order
 - [DSD512 and DSD1024 research spike](research/dsd512-dsd1024-spike.md): implementations, papers and what they mean for the design note and its pass limits
 - [Trellis modulator research note](research/trellis.md): a small look-ahead trellis measured against the shipped loop on the acceptance gate; recommendation: no registry entry
 - [A second noise-shaping band](research/second-band.md): candidates for lower ultrasonic noise at DSD128 and DSD256, measured, with a go or no-go

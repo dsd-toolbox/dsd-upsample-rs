@@ -37,6 +37,6 @@ for c in dsd-dsp dsd-upsample dsd-upsample-cli; do
 done
 # The C library's crate has the same library name, so the Rust library is documented alone.
 step doc; RUSTDOCFLAGS='-D warnings' cargo +"$stable" doc --locked -p dsd-dsp -p dsd-upsample --no-deps
-step quality compare unit tests; python3 -I tools/quality/test_compare.py
+step quality compare unit tests; python3 -I tools/quality/test_compare.py; python3 -I tools/quality/test_modcheck.py
 step fuzz build; (cd fuzz && cargo +"$nightly" fuzz build)
 step done; echo "local-ci: all checks passed"

@@ -20,15 +20,16 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | Job | Where | Trigger |
 |---|---|---|
 | `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
-| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (10m cap, cancel-in-progress) |
-| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (the only lab job left on a push of `main`: the pipeline and gate self-tests have no GitHub twin; devsys#2410) (always runs, 10m cap) |
-| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR (15m cap; 4m fuzz + cold build headroom) |
-| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap, cancel-in-progress) |
+| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
+| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR, push to `main` (15m cap; 4m fuzz + cold build headroom) |
+| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `fast-ok` (every job above passed) | `.forgejo/workflows/ci.yml` | PR (5m cap) |
 | `published-text`, `fast-lane`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
 | `gate-dry-run` (not a workflow check yet) | `.forgejo/pipeline/gate_dry_run.py` | no workflow runs it; a pull request that changes the candidate gate is dry-run by hand (see `docs/lab-ci.md`) |
 | `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
@@ -71,12 +72,17 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 
 ## Before merge
 
-`.forgejo/workflows/ci.yml` runs on every pull request, and on every push to `main` only the `doc` job (devsys#2410: GitHub runs the rest on public main). The jobs run at
-the same time, so the wall clock is the slowest job, not the sum. A new push to the same branch
-cancels the run already in progress (`cancel-in-progress: true`).
+`.forgejo/workflows/ci.yml` runs on every pull request and on every push to `main`. The jobs run at
+the same time, so the wall clock is the slowest job, not the sum. A new push to a pull request
+cancels the run already in progress; a run on `main` is never cancelled by a newer push.
+
+`fast-ok` runs last on a pull request and gives one result for the whole workflow. It is green only
+when every other job succeeded: a failed, cancelled or unexpectedly skipped job makes it red. On a
+push to `main` it does not run, so read the result of each job there.
 
 A pull request that only edits Markdown under `docs/` (not `docs/quality/` or `docs/options.md`)
-skips the Rust jobs. The documentation job still runs the Python checks and the release-notes check.
+skips the Rust jobs, and `fast-ok` accepts those skips. The documentation job still runs the Python
+checks and the release-notes check. A push to `main` always runs the Rust jobs.
 
 Most jobs stop after 10 minutes. `fuzz-smoke` stops after 15 minutes so a cold build plus four
 60-second fuzz targets has headroom (5m10s measured warm). On the PR #359 head, measured durations
@@ -166,7 +172,7 @@ minutes, and the leak loop 2 minutes 5 seconds.
 
 ## After this change
 
-A code pull request runs 10 jobs in `.forgejo/workflows/ci.yml` plus the helper checks, all
+A code pull request runs 11 jobs in `.forgejo/workflows/ci.yml` plus the helper checks, all
 finishing in about 5 minutes wall clock (measured on PR #359). A push to `main` on GitHub starts
 only 2 short jobs (`check` and `lint`) instead of the full matrix, Miri shards, fuzz and TSan.
 Heavy checks stay on the GitHub nightly schedule (staggered on odd minutes), `workflow_dispatch`,
