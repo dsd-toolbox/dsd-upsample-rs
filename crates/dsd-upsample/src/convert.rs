@@ -1110,6 +1110,8 @@ impl FrontStage {
 /// The modulator of a channel. An enum and not a `Box<dyn BitModulator>`: the bits go straight
 /// into the packer inside the modulator's loop. Through the trait they were first collected in a
 /// vector, which cost 9 to 18 % of the speed (versions between 0.2.0 and 0.3.0).
+// One value per channel: its size does not matter.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Shaper {
     Crfb(Modulator),
     SecondOrder(SecondOrder),
