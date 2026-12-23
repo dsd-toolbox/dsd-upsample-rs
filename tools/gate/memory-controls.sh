@@ -6,9 +6,17 @@
 #   tools/gate/memory-controls.sh exit      bytes at exit with the counting allocator for 1, 10 and 130 conversions
 #   tools/gate/memory-controls.sh valgrind  valgrind memcheck of the 130 run; control: a program leaking one block
 #                                           VG_SHARD=K/N runs only every N-th file starting at the K-th (the control runs in shard 1)
+#   tools/gate/memory-controls.sh partition K N   reads a list on stdin, prints shard K of N (lines K, K+N, K+2N ...); the one
+#                                           definition of the shard split, used by `valgrind` and by the dry job of the gate
 # Needs target/release/dsd-upsample (cargo build --release -p dsd-upsample-cli). Evidence goes to $GATE_OUT (default target/gate-out).
 set -eu
 cd "$(dirname "$0")/../.."
+if [ "${1:-}" = partition ]; then # the shard split, alone: no build, no temp files (the dry job of the gate calls it)
+  k=${2:?partition K N}; n=${3:?partition K N}
+  case "$k$n" in *[!0-9]*|"") echo "partition: K and N must be numbers, got $k $n" >&2; exit 2 ;; esac
+  [ "$k" -ge 1 ] && [ "$k" -le "$n" ] || { echo "partition: K out of range: $k/$n" >&2; exit 2; }
+  exec awk -v k="$k" -v n="$n" '(NR - k) % n == 0'
+fi
 out=${GATE_OUT:-target/gate-out}; mkdir -p "$out"
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 cli=$PWD/target/release/dsd-upsample
@@ -61,7 +69,7 @@ valgrind)
   [ "$k" -ge 1 ] && [ "$k" -le "$n" ] || { echo "VG_SHARD out of range: $shard" >&2; exit 2; }
   inputs 130; mkdir "$w/o"
   # shard K of N: lines K, K+N, K+2N ... of the list; together the shards cover each of the 130 files exactly once
-  awk -v k="$k" -v n="$n" '(NR - k) % n == 0' "$w/list" > "$w/list.shard"
+  sh tools/gate/memory-controls.sh partition "$k" "$n" < "$w/list" > "$w/list.shard"
   echo "valgrind shard $k/$n: $(wc -l < "$w/list.shard") of 130 conversions"
   # shellcheck disable=SC2046
   vg "$cli" $(cat "$w/list.shard") --out-dir "$w/o" --rate 128 --jobs 1 > "$out/valgrind-130-shard$k.log" 2>&1 || { tail -40 "$out/valgrind-130-shard$k.log"; echo "valgrind: errors or lost bytes" >&2; exit 1; }

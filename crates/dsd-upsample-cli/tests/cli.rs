@@ -289,14 +289,16 @@ fn double_dash_ends_options() {
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(d.join("--out.dsf").is_file());
-    // without `--`, "--out.dsf" is an (unknown) option
+    // without `--`, "-in.dsf" and "--out.dsf" are (unknown) options
     let o = bin()
         .current_dir(&d)
         .args(["-in.dsf", "--out.dsf", "--rate", "128"])
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("unknown option --out.dsf"));
+    // clap reads "-in.dsf" as short flags, so it names the first unknown flag
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("unknown option"), "{err}");
     // --help after `--` is a file name, not a request for help
     let o = bin()
         .current_dir(&d)
@@ -311,6 +313,36 @@ fn double_dash_ends_options() {
     );
     assert!(o.stdout.is_empty());
     assert!(String::from_utf8_lossy(&o.stderr).contains(".dsf, .dff or .wav"));
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// An option's value may start with `-` or `--`: it is the value, not another option.
+#[test]
+fn option_values_may_start_with_a_dash() {
+    let (_guard, d) = scratch("dashvalue");
+    let inp = d.join("in.dsf");
+    assert!(bin()
+        .arg("gen")
+        .arg(&inp)
+        .args(["--seconds", "0.05"])
+        .status()
+        .unwrap()
+        .success());
+    for dir in ["-out", "--out"] {
+        std::fs::create_dir(d.join(dir)).unwrap();
+        let o = bin()
+            .current_dir(&d)
+            .arg(&inp)
+            .args(["--rate", "128", "--out-dir", dir])
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{dir}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(names(&d.join(dir)), [b"in.dsf".to_vec()], "{dir}");
+    }
     std::fs::remove_dir_all(&d).unwrap();
 }
 

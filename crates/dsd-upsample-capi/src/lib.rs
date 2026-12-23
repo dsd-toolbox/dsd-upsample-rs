@@ -825,10 +825,14 @@ pub unsafe extern "C" fn dsdup_room_peak_gain_db(room: *const DsdupRoom, gain_db
 /// `room` is NULL or from `dsdup_room_load` or `dsdup_room_from_taps`, not freed before.
 #[no_mangle]
 pub unsafe extern "C" fn dsdup_room_free(room: *mut DsdupRoom) {
-    if !room.is_null() {
+    if room.is_null() {
+        return;
+    }
+    // A panic in a destructor must not cross the boundary.
+    let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: from Box::into_raw, freed once (caller contract).
         drop(unsafe { Box::from_raw(room) });
-    }
+    }));
 }
 
 /// `dsdup_convert_file` with a room-correction filter (`room` may be NULL: none); the
@@ -1871,5 +1875,35 @@ mod tests {
                 DSDUP_ERR_NULL
             );
         }
+    }
+
+    /// Every exported function is called from a test: here (these run under Miri) or in the C
+    /// tests (these run under AddressSanitizer). A new entry point cannot land untested.
+    #[test]
+    #[cfg_attr(miri, ignore = "reads source text only; nothing for Miri to check")]
+    fn every_entry_point_is_called_from_a_test() {
+        let source = include_str!("lib.rs");
+        let (code, tests) = source.split_once("#[cfg(test)]\nmod tests").unwrap();
+        let tests = [
+            tests,
+            include_str!("../tests/c/smoke.c"),
+            include_str!("../tests/c/leak.c"),
+        ];
+        let names: Vec<&str> = code
+            .split("#[no_mangle]")
+            .skip(1)
+            .map(|f| {
+                let at = f.find(" fn dsdup_").expect("a function follows no_mangle") + 4;
+                f[at..].split('(').next().unwrap()
+            })
+            .collect();
+        assert!(names.len() >= 21, "only {} entry points found", names.len());
+        let called = |name: &str| tests.iter().any(|t| t.contains(&format!("{name}(")));
+        // C code calls the `_sized` functions through the header's macro of the short name.
+        let missing: Vec<&str> = names
+            .into_iter()
+            .filter(|n| !called(n) && !n.strip_suffix("_sized").is_some_and(called))
+            .collect();
+        assert!(missing.is_empty(), "called from no test: {missing:?}");
     }
 }

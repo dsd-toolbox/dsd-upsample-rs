@@ -363,10 +363,10 @@ mod linux {
     fn run(ins: &Inputs, rounds: usize, fault: Fault, warm: bool) -> (Vec<Row>, Vec<String>) {
         let inject = |kind: usize| match fault {
             Fault::None => {}
-            Fault::LeakEvery(n) => std::mem::forget(vec![0u8; n]),
+            Fault::LeakEvery(n) => std::mem::forget(std::hint::black_box(vec![0u8; n])),
             Fault::LeakOn(k, n) => {
                 if KINDS[kind].name == k {
-                    std::mem::forget(vec![0u8; n]);
+                    std::mem::forget(std::hint::black_box(vec![0u8; n]));
                 }
             }
             Fault::StrayThreadOn(k, d) => {

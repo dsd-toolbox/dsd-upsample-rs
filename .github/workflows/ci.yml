@@ -150,7 +150,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
-      - run: cargo test --locked --workspace --release
+      - run: cargo test --locked --workspace --exclude dsd-upsample-cli --release
+      # The CLI crate needs 1.85 (clap 4.6).
+      - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85
+      - run: cargo test --locked -p dsd-upsample-cli --release
   # No feature flags exist yet. Both rows run the library and binary tests (not the slow
   # integration tests) so a flag added later is tested here without running the suite twice.
   features:

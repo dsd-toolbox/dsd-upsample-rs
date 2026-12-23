@@ -40,8 +40,7 @@ valid buffers, under AddressSanitizer; the settings of every target cover DSD64 
 both modulators and a short room filter;
 `convert`: whole conversions from a source that breaks the reader contract, with arbitrary
 settings and declared lengths and at most about 0.19 s of input each, while the file parsers
-are fuzzed in dsd2pcm; `cli_args`: the CLI's argument parser with arbitrary argument vectors in
-both modes, including arguments that are not valid UTF-8; `salvage`: salvage mode on arbitrary
+are fuzzed in dsd2pcm; `salvage`: salvage mode on arbitrary
 file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC, DSF and DFF files (whole,
 with a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
 run for at least four hours each on the candidate.
@@ -62,7 +61,9 @@ must fail it.
   failure paths, hostile files) the live heap equals the baseline to the byte and the threads
   are back.
 - Bytes at exit: the release CLI under a preloaded counting allocator, batch mode with 1, 10
-  and 130 conversions, plus valgrind memcheck on the 130 run; the bytes still allocated at
+  and 130 conversions, plus valgrind memcheck over the 130 conversions, run as three shards (three separate valgrind
+  processes of 43 or 44 conversions each, together covering every file once; the evidence is one
+  log per shard); the bytes still allocated at
   exit do not depend on the number of conversions, and every remaining block is named.
 - ThreadSanitizer (`tools/gate/tsan.sh`): the CLI built with `-Zsanitizer=thread -Zbuild-std`, a multi-file batch and
   batches cancelled by SIGINT; any reported race is red, and a deliberately racing C program must be caught.
