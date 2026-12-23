@@ -216,7 +216,7 @@ Against the plan above:
 - **Not lower than DSD256 in the audio band:** met on every noise, distortion and level row, at both rates.
 - **Idle tones:** met. At DSD1024 the largest line with a very quiet input on a DC offset is higher than at
   DSD256 (−180.7 against −185.9 dBFS), and inside this plan's limit (the DSD256 noise floor plus 6 dB,
-  −176.8 dBFS). The meter reads −182.4 dBFS there itself.
+  −176.8 dBFS). The meter's own run reads −182.4 dBFS there.
 - **Recovery after a burst:** as fast as at DSD256, at both rates: the first window after the burst already
   reads the final value. At DSD1024 that value is 2.6 dB lower than without the burst (174.6 against 177.2 dB of
   dynamic range, limit 3 dB). It is a second steady level, not a tail; the
