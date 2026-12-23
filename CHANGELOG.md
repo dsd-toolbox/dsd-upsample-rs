@@ -10,7 +10,8 @@ All notable changes to this project are listed here. The format follows
 
 Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of
 its own. Files converted with the settings of 0.2.0 are byte-identical to those of 0.2.0; a test
-compares 84 conversions. The Rust interface changes in ways that break callers (see "Changed").
+compares 84 conversions. The speed is that of 0.2.0 and 0.1.1: a conversion takes practically the same number of
+processor instructions. The Rust interface changes in ways that break callers (see "Changed").
 
 ### Added
 - DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's
