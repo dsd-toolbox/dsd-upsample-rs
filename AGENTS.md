@@ -2,7 +2,7 @@
 
 - **Before every push run `make check`** (format, clippy with `-D warnings`, the debug tests and the
   Python unit tests; quiet when green). Before merge, CI also builds the release profile, runs the C
-  smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library
+  smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check (1.85 for the CLI crate), the musl library
   link check and a short AddressSanitizer loop. Release tests, the full musl suite, full MSRV tests,
   ThreadSanitizer, full Miri, the longer fuzz, and macOS and Windows run after merge (`docs/ci.md`).
   `tools/local-ci.sh` still runs the full Linux set on one machine.

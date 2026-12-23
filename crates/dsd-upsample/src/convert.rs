@@ -1035,9 +1035,7 @@ pub(crate) struct FrontStage {
 
 /// One channel's modulator and bit packer.
 pub(crate) struct ModStage {
-    pub(crate) modulator: Box<dyn BitModulator>,
-    /// The modulator's bits of one block, before packing.
-    bits: Vec<bool>,
+    pub(crate) modulator: Shaper,
     pub(crate) packer: Packer,
     pub(crate) flushed: bool,
 }
@@ -1109,12 +1107,31 @@ impl FrontStage {
     }
 }
 
+/// The modulator of a channel. An enum and not a `Box<dyn BitModulator>`: the bits go straight
+/// into the packer inside the modulator's loop. Through the trait they were first collected in a
+/// vector, which cost 9 to 18 % of the speed (versions between 0.2.0 and 0.3.0).
+// One value per channel: its size does not matter.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Shaper {
+    Crfb(Modulator),
+    SecondOrder(SecondOrder),
+}
+
+impl Shaper {
+    pub(crate) fn counters(&self) -> Counters {
+        match self {
+            Shaper::Crfb(m) => m.counters,
+            Shaper::SecondOrder(m) => m.counters(),
+        }
+    }
+}
+
 impl ModStage {
     pub(crate) fn process(&mut self, u: &[f64]) {
-        self.bits.clear();
-        self.modulator.process(u, &mut self.bits);
-        for &bit in &self.bits {
-            self.packer.put(bit);
+        let p = &mut self.packer;
+        match &mut self.modulator {
+            Shaper::Crfb(m) => m.run(u, &mut |bit| p.put(bit)),
+            Shaper::SecondOrder(m) => m.run(u, &mut |bit| p.put(bit)),
         }
     }
 
@@ -1373,13 +1390,14 @@ pub(crate) fn build_range(
         });
         mods.push(ModStage {
             modulator: match opts.modulator {
-                ModulatorKind::Crfb => Box::new(Modulator::new(table, limit).for_rate(mult)),
-                ModulatorKind::SecondOrder => Box::new(SecondOrder::new(limit).for_rate(mult)),
+                ModulatorKind::Crfb => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                ModulatorKind::SecondOrder => {
+                    Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
+                }
                 // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
                 // needs an arm here, so an unknown one falls back to the default.
-                _ => Box::new(Modulator::new(table, limit).for_rate(mult)),
+                _ => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
             },
-            bits: Vec::new(),
             packer: Packer {
                 skip: delay,
                 left: u64::MAX,

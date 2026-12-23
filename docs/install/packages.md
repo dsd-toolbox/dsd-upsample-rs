@@ -12,7 +12,7 @@ Every package dsd-upsample ships as: the crates and the C library.
 | [dsd-upsample-cli](https://crates.io/crates/dsd-upsample-cli) | The `dsd-upsample` command (`cargo install dsd-upsample-cli`) |
 | `dsd-dsp` | The DSP core of `dsd-upsample` (no I/O, no file formats) |
 
-Both need Rust 1.83 or later.
+The library needs Rust 1.83 or later; the command needs Rust 1.85 or later.
 
 ## C library
 

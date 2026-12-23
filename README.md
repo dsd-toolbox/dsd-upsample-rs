@@ -47,7 +47,7 @@ for other systems.
 
 ## Quick start
 
-With Rust 1.83 or later. With Rust from rustup, `cargo install` puts the command on your `PATH`.
+With Rust 1.85 or later. With Rust from rustup, `cargo install` puts the command on your `PATH`.
 With a distribution's Rust (for example Fedora's `cargo` package), first run this line once and
 open a new terminal. Paste it as it is: `$HOME` and `$PATH` are read by the shell, not
 placeholders to fill in. It is for bash; for zsh, write `~/.zshrc` in place of `~/.bashrc`.
