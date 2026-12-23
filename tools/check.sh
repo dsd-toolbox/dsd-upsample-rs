@@ -20,10 +20,10 @@ step() {
     exit 1
   fi
 }
-# CHECK_SHARD (CI only) runs one shard of the tests (tools/test-shard.py): `rest` also runs the lints and the Python tests, `mem_length`
+# CHECK_SHARD (CI only) runs one shard of the tests (tools/test-shard.py): `rest` also runs the lints and the Python tests, `mem_length-1`/`mem_length-2`
 # and `stability` (the two slow test targets) run only their test. Unset: everything, as before.
 case "${CHECK_SHARD:-}" in
-  mem_length|stability) step "test ($CHECK_SHARD)" python3 -I tools/test-shard.py "$CHECK_SHARD"; echo "check: shard $CHECK_SHARD passed"; exit 0 ;;
+  mem_length-1|mem_length-2|stability) step "test ($CHECK_SHARD)" python3 -I tools/test-shard.py "$CHECK_SHARD"; echo "check: shard $CHECK_SHARD passed"; exit 0 ;;
 esac
 step fmt cargo fmt --all --check
 step clippy cargo clippy --locked --workspace --all-targets -- -D warnings
