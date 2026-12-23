@@ -92,8 +92,8 @@ version, v0.2.0 at 44.1 kHz, five signals that differ only in their start (0 to 
 | converted to DSD128, stored figure of 0.1.0 | 146.2 | −158.5 | −161.8 | 151.0 |
 
 The page of 0.1.0 used the Python dsd-measure, whose modulator makes other bits. Compare two builds only within
-one run, where both get the same signal; figures from DSD64 on pages made with different dsd-measure versions are
-not comparable to better than about 2 dB. Rows from PCM are: PCM to DSD256 of v0.2.0 equals the page of 0.1.0
+one run, where both get the same signal; figures from DSD64 on pages made with different dsd-measure versions do not compare exactly.
+They can differ by 2 dB and more for that reason alone. Rows from PCM are: PCM to DSD256 of v0.2.0 equals the page of 0.1.0
 in all four figures at both input rates.
 
 Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), which is 6.02 dB below
