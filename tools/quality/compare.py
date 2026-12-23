@@ -243,7 +243,7 @@ class Runner:
                          rec=d / f"{safe(dev['name'])}.host.json")
         res = (found() or [out / "missing"])[0]
         if rc not in (0, 1) or not res.exists():
-            why = f" (killed by SIGKILL, most likely out of memory; the full profile needs 24 to 36 GB per job; {memory_note()})" if rc == -9 else ""
+            why = f" (killed by SIGKILL, most likely out of memory; the full profile of dsd-measure 0.1.4 stays under 5 GB per job; {memory_note()})" if rc == -9 else ""
             raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: see {d / (safe(dev['name']) + '.log')}")
         m = json.loads(res.read_text())["metrics"]
         err = m.get("gain_error_db")
