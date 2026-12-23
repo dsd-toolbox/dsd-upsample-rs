@@ -29,7 +29,8 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
 | `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
 | `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `published-text`, `fast-lane`, `gate-dry-run`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
+| `published-text`, `fast-lane`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
+| `gate-dry-run` (not a workflow check yet) | `.forgejo/pipeline/gate_dry_run.py` | no workflow runs it; a pull request that changes the candidate gate is dry-run by hand (see `docs/lab-ci.md`) |
 | `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
 | `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
 | `test` (Linux x86_64, Linux aarch64, macOS, Windows: debug + release tests, `heap-flat` 10 rounds, C smoke, C leak 100) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch` |

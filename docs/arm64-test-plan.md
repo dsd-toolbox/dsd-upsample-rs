@@ -8,7 +8,7 @@ run on pull request #55 passed). The speed figures await a repeat with the metho
 
 Decision (19 Dec 2026): the `arm64` job is advisory. ARM testing is slow, so it does not hold up a release, but it still gets done. The ARM board is slow and runs one job at a time, so it must not set the release pace; results are still required and tracked. `candidate-gate / verdict` is posted when the x86 jobs finish; the job `arm-report` posts `candidate-gate / arm` for the same commit, a red result opens an issue (for the product's developer), and the `arm-watch` job of `nightly-gate.yml` raises a lab anomaly when a candidate has no ARM status 48 hours after its tag. Release notes say "ARM: tested on hardware" only when the ARM status of that exact commit is green, otherwise "ARM: test pending" or "ARM: known issue #N". This is a manual rule: no tool reads the ARM status, so whoever writes the release notes checks `candidate-gate / arm` for the tagged commit.
 
-Decision (20 Dec 2026): ARM jobs run for release candidates only. The `resolve` job of `candidate-gate.yml` computes `is_rc` (the ref is `vX.Y.Z-rcN`); `arm64` and `arm-report` run only when it is true, so a gate started by hand on a branch or commit skips ARM and posts no `candidate-gate / arm` status.
+Decision (20 Dec 2026): ARM jobs run for release candidates only. The `resolve` job of `candidate-gate.yml` computes `is_rc` (the ref is `vX.Y.Z-rcN`, or `vX.Y.Z-rc.N`); `arm64` and `arm-report` run only when it is true, so a gate started by hand on a branch or commit skips ARM and posts no `candidate-gate / arm` status.
 
 ## What the test machine is
 
