@@ -237,6 +237,10 @@ mod tests {
     #[test]
     fn figures_exist_in_the_repository() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // The published package has no docs folder; there is nothing to check outside the repository.
+        if !root.join("crates/dsd-dsp").is_dir() {
+            return;
+        }
         for e in filters().iter().chain(modulators()) {
             assert!(root.join(e.figures).exists(), "{}: {}", e.name, e.figures);
         }

@@ -25,7 +25,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
 | `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR, push to `main` (15m cap; 4m fuzz + cold build headroom) |
-| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `msrv` (`cargo check --all-targets` on Rust 1.83; the CLI crate on 1.85) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
@@ -36,7 +36,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
 | `test` (Linux x86_64, Linux aarch64, macOS, Windows: debug + release tests, `heap-flat` 10 rounds, C smoke, C leak 100) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch` |
 | `musl` (full musl test suite + C smoke) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
-| `msrv` (full release tests on Rust 1.83) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `msrv` (full release tests on Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `features` (`--all-features`, `--no-default-features`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `deny` (`cargo deny` workspace + `fuzz/`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `miri` (5 shards: `capi:1/5`–`capi:5/5`) | `.github/workflows/miri.yml` | nightly (`23 4 * * *`), `workflow_dispatch`, `v*` tags |
@@ -61,7 +61,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `heap-flat` (10 rounds nightly, 100 rounds pre-tag) | `candidate-gate.yml` (`heap-flat`) on `v*-rcN`, and `.github/workflows/ci.yml` (`test`) nightly |
 | Full soak (`SOAK_N=1200`) | `candidate-gate.yml` (`soak`) on `v*-rcN`; default 64-conversion soak inside `.github/workflows/ci.yml` (`test`) nightly |
 | Full musl suite | `.github/workflows/ci.yml` (`musl`) on nightly, `workflow_dispatch`, and `v*` tags |
-| Full MSRV tests (Rust 1.83) | `.github/workflows/ci.yml` (`msrv`) on nightly, `workflow_dispatch`, and `v*` tags |
+| Full MSRV tests (Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` (`msrv`) on nightly, `workflow_dispatch`, and `v*` tags |
 | Feature-flag matrix | `.github/workflows/ci.yml` (`features`) on nightly, `workflow_dispatch`, and `v*` tags |
 | `cargo deny` | PR CI (`deny`) and `.github/workflows/ci.yml` (`deny`) on nightly, `workflow_dispatch`, and `v*` tags |
 | Full Miri (C interface) | `candidate-gate.yml` (`miri`) on `v*-rcN`, and `.github/workflows/miri.yml` (5 shards) on nightly, `workflow_dispatch`, and `v*` tags |
