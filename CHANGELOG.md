@@ -13,6 +13,9 @@ its own. Files converted with the settings of 0.2.0 are byte-identical to those 
 compares 84 conversions. The Rust interface changes in ways that break callers (see "Changed").
 
 ### Added
+- DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's
+  check for these rates ([figures](docs/quality/dsd512-1024.md)). `tools/quality/modcheck.py` repeats the
+  check for a release candidate, with a control that must fail (#71).
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate
   (44.1, 88.2, 176.4 or 352.8 kHz), with its delay removed. The convolution is the library's own and
@@ -67,6 +70,8 @@ compares 84 conversions. The Rust interface changes in ways that break callers (
   noise (`tests/registry_gate.rs`).
 - Peak memory does not grow with track length (`mem_length`): 44.1 to 192 kHz and DSD64 in, stereo and
   5.1, DSD128 to DSD1024 out.
+- Every function of the C interface is called from a test, and a test keeps it so. `dsdup_room_free`
+  catches a panic like every other function.
 - Fuzzing covers DSD1024, both modulators, room filters, salvage and the C interface, and checks that the
   output does not depend on how the input is split into pushes.
 
