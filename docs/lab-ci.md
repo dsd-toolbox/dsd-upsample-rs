@@ -10,7 +10,7 @@ Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what r
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `ci.yml` | every pull request; a push to main runs only `doc` | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
+| `ci.yml` | every pull request; a push to main runs only `doc` | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check (1.85 for the CLI crate), the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
 | `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict`; the advisory ARM release check on judy (`arm64`) runs on release candidates only (never on nightly dispatches of `main`). With input `dry=true` (`forge dispatch REPO candidate-gate.yml BRANCH --input dry=true`) only the light job `dry` runs and no status is posted: this is the dry run expected of a pull request that changes the gate. No workflow runs the check `gate-dry-run` (`.forgejo/pipeline/gate_dry_run.py`) on pull requests yet, so the dry run is a convention the author and the Reviewer follow by hand, not a required check |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
@@ -62,6 +62,11 @@ workflow. `lab-perf` has one slot: performance jobs never overlap.
 `lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: with dsd-measure 0.1.2 one
 PCM to DSD256 conversion needed 33 to 36 GiB, above the 24 GB cap of `lab-gate`. With 0.1.4 it stays under
 5 GiB, so both jobs can go back to `lab-gate`; gates of tags older than that pin still need the large runner. The `quality` merge job stays on `lab-gate`.
+
+`lab-long` runs the jobs of `deep-campaign.yml`, except the fuzzing itself. Its runners serve no pull
+request jobs, so a suite of several hours holds no slot that a check waits for. They give way to other
+work, so a job that runs for a set time would do less on a busy host and still pass. The `deep` job of the
+suite `fuzz` therefore runs on `lab-soak` (1 CPU, 8 GB); its `plan` and `summary` stay on `lab-long`.
 
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
 build argument, default `<lab-registry>/lab/ci-gate@sha256:2dec6c217647a76b6f7135c9096cd537c5c9fc017dd8c69597c60e341b09232d`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and

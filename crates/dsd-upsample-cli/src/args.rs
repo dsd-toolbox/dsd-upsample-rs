@@ -446,3 +446,134 @@ pub(crate) fn shown(p: &Path) -> String {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn os(args: &[&str]) -> Vec<OsString> {
+        args.iter().map(OsString::from).collect()
+    }
+
+    fn msg(f: Fail) -> String {
+        match f {
+            Fail::Usage(m) => m,
+            other => panic!("expected a usage error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_builtin_preset_parses_and_sets_a_rate() {
+        for (name, _, _) in BUILTIN_PRESETS {
+            let p = builtin_preset(name).unwrap_or_else(|| panic!("{name}"));
+            let rate = p
+                .rate
+                .as_deref()
+                .unwrap_or_else(|| panic!("{name}: no rate"));
+            assert!(output_of(rate).is_ok(), "{name}: {rate}");
+            assert!(p.filter.is_some(), "{name}: no filter");
+        }
+        assert!(builtin_preset("nonesuch").is_none());
+        assert_eq!(
+            builtin_preset("minimum-phase").unwrap().filter,
+            Some(FilterPreset::Minimum)
+        );
+    }
+
+    #[test]
+    fn preset_file_keys_comments_and_blank_lines() {
+        let p = parse_preset(
+            "# a comment\n\n rate = 512 \nfilter=long\norder = 3\ngain = -1.5\nlimit = 0.9\n",
+        )
+        .unwrap();
+        assert_eq!(p.rate.as_deref(), Some("512"));
+        assert_eq!(p.filter, Some(FilterPreset::Long));
+        assert_eq!(p.order, Some(3));
+        assert_eq!(p.gain, Some(-1.5));
+        assert_eq!(p.limit, Some(0.9));
+        assert_eq!(parse_preset("").unwrap(), Preset::default());
+    }
+
+    #[test]
+    fn preset_file_errors_name_the_line() {
+        for (text, want) in [
+            ("rate = 128\nrate = 256\n", "line 2: rate is set twice"),
+            ("\nbogus = 1\n", "line 2: unknown key bogus"),
+            ("rate 128\n", "line 1: expected key = value"),
+            ("rate = 100\n", "line 1: rate 100"),
+            ("filter = steep\n", "line 1: filter steep"),
+            ("order = x\n", "line 1: bad order x"),
+            ("gain = NaN\n", "line 1: bad gain NaN"),
+            ("gain = inf\n", "line 1: bad gain inf"),
+            ("limit = nope\n", "line 1: bad limit nope"),
+        ] {
+            let e = parse_preset(text).unwrap_err();
+            assert!(e.starts_with(want), "{text:?}: {e}");
+        }
+    }
+
+    #[test]
+    fn command_line_wins_over_the_preset() {
+        let preset =
+            parse_preset("rate = 256\nfilter = minimum\ngain = -2\nlimit = 0.5\n").unwrap();
+        let a = split(&os(&["in.dsf", "out.dsf"]), false).unwrap();
+        let o = options_with(&a, Some(&preset)).unwrap();
+        assert!(matches!(o.output, Output::Dsd { mult: 256 }));
+        assert_eq!(o.filter, FilterPreset::Minimum);
+        assert_eq!(o.gain_db, -2.0);
+        assert_eq!(o.input_limit, Some(0.5));
+
+        let a = split(
+            &os(&[
+                "in.dsf", "--rate", "128", "--filter", "long", "--gain", "-3", "--limit", "0.8",
+            ]),
+            false,
+        )
+        .unwrap();
+        let o = options_with(&a, Some(&preset)).unwrap();
+        assert!(matches!(o.output, Output::Dsd { mult: 128 }));
+        assert_eq!(o.filter, FilterPreset::Long);
+        assert_eq!(o.gain_db, -3.0);
+        assert_eq!(o.input_limit, Some(0.8));
+    }
+
+    #[test]
+    fn rate_is_required_without_a_preset_that_sets_it() {
+        let a = split(&os(&["in.dsf"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("--rate is required"));
+        let empty = Preset::default();
+        assert!(msg(options_with(&a, Some(&empty)).unwrap_err()).contains("--rate is required"));
+    }
+
+    #[test]
+    fn room_is_refused_for_pcm_output_and_collected_in_order() {
+        let a = split(
+            &os(&["in.dsf", "--rate", "pcm88", "--room", "a.wav"]),
+            false,
+        )
+        .unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("DSD output only"));
+
+        let a = split(
+            &os(&[
+                "in.dsf", "--rate", "128", "--room", "l.wav", "--room", "r.wav",
+            ]),
+            false,
+        )
+        .unwrap();
+        assert_eq!(a.rooms(), [Path::new("l.wav"), Path::new("r.wav")]);
+        assert!(options_with(&a, None).is_ok());
+        let none = split(&os(&["in.dsf", "--rate", "128"]), false).unwrap();
+        assert!(none.rooms().is_empty());
+    }
+
+    #[test]
+    fn salvage_note_needs_salvage_and_bad_values_are_usage_errors() {
+        let a = split(&os(&["x", "--rate", "128", "--salvage-note"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("--salvage-note needs --salvage"));
+        let a = split(&os(&["x", "--rate", "128", "--limit", "abc"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("bad --limit abc"));
+        let a = split(&os(&["x", "--rate", "128", "--filter", "steep"]), false).unwrap();
+        assert!(options_with(&a, None).is_err());
+    }
+}
