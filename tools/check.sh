@@ -29,6 +29,7 @@ step fmt cargo fmt --all --check
 step clippy cargo clippy --locked --workspace --all-targets -- -D warnings
 if [ "${CHECK_SHARD:-}" = rest ]; then step shard-check python3 -I tools/test-shard.py --check; step "test (rest)" python3 -I tools/test-shard.py rest; else step test cargo test --locked --workspace; fi
 step quality-compare-tests python3 -I tools/quality/test_compare.py
+step modcheck-tests python3 -I tools/quality/test_modcheck.py
 step gate-tests python3 -I tools/gate/test_check_candidate_gate.py
 step speed-tests python3 -I tools/speed/test_timeit.py
 step miri-partition python3 -I .github/scripts/test_miri_partition.py
