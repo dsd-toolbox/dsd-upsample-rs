@@ -12,8 +12,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # The newest run of a pull request replaces the older one; nightly and tag runs finish.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # The newest run of a pull request replaces the older one. Every other run has its own group (the
+  # run id), so a run of main is neither cancelled nor replaced while it waits.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

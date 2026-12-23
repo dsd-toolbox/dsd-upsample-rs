@@ -1,4 +1,4 @@
-# On push to main, GitHub runs only two short checks (`check` and `lint`) with cancel-in-progress.
+# On push to main, GitHub runs only two short checks (`check` and `lint`); no run is cancelled.
 # Cross-OS, musl, MSRV, feature-flag and cargo-deny checks run on the nightly schedule and by hand;
 # the non-duplicated ones (`musl`, `msrv`, `features`, `deny`) also run on `v*` tags (release.yml
 # and release-arm.yml already test Linux x86_64, macOS, Windows and Linux aarch64 on tags).
@@ -13,8 +13,10 @@ on:
     - cron: "17 4 * * *"
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  # Every commit of main gets its own verdict. The run id gives each run its own group: in a shared
+  # group GitHub keeps only one waiting run and drops the older one, even without cancel-in-progress.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 env:
