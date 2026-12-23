@@ -9,7 +9,6 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dsd_dsp::convolve::ConvolverPlan;
 use dsd_dsp::dither::TpdfDither;
@@ -21,16 +20,15 @@ use dsd_dsp::{tables, FilterPreset};
 
 struct Counting;
 
-static EVENTS: AtomicUsize = AtomicUsize::new(0);
-
 thread_local! {
+    static EVENTS: Cell<usize> = const { Cell::new(0) };
     static ON: Cell<bool> = const { Cell::new(false) };
 }
 
 fn note() {
     // `try_with`: the flag may be gone while a thread exits.
     if ON.try_with(Cell::get).unwrap_or(false) {
-        EVENTS.fetch_add(1, Ordering::SeqCst);
+        let _ = EVENTS.try_with(|e| e.set(e.get() + 1));
     }
 }
 
@@ -58,11 +56,11 @@ static A: Counting = Counting;
 
 /// Allocator events (alloc, zeroed alloc, realloc) of `f` on this thread.
 fn events(f: impl FnOnce()) -> usize {
-    EVENTS.store(0, Ordering::SeqCst);
+    EVENTS.with(|e| e.set(0));
     ON.with(|o| o.set(true));
     f();
     ON.with(|o| o.set(false));
-    EVENTS.load(Ordering::SeqCst)
+    EVENTS.with(Cell::get)
 }
 
 /// Checks that the counter itself works, so a zero below means something.
