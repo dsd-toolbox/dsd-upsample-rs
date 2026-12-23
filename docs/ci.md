@@ -73,7 +73,16 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 
 `.forgejo/workflows/ci.yml` runs on every pull request and on every push to `main`. The jobs run at
 the same time, so the wall clock is the slowest job, not the sum. A new push to a pull request
-cancels the run already in progress; a run on `main` is never cancelled by a newer push.
+cancels the run already in progress. Runs on `main` are set to queue behind each other instead.
+On 23 December 2026 three runs on `main` still ended cancelled after a newer merge, and the cause is
+not known yet. A cancelled run says nothing about its commit: read the newest finished run on `main`.
+
+The debug tests (`make check`) run as four `test-shard` jobs, because two test programs take most of
+the time. `mem_length-1` and `mem_length-2` each run part of the `mem_length` cases, `stability` runs
+the stability tests, and `rest` runs the lints, the Python tests and every other test. A new test
+program runs in `rest` without any change to the split. Before its tests `rest` runs `tools/test-shard.py --check`,
+which fails when a `mem_length` case is in no part or in two. The job `test` is green only when
+all four shards passed, or when the change is documentation only.
 
 `fast-ok` runs last on a pull request and gives one result for the whole workflow. It is green only
 when every other job succeeded: a failed, cancelled or unexpectedly skipped job makes it red. On a
@@ -160,8 +169,9 @@ minutes, and the leak loop 2 minutes 5 seconds.
 
 ## After this change
 
-A code pull request runs 11 jobs in `.forgejo/workflows/ci.yml` plus the helper checks, all
-finishing in about 5 minutes wall clock (measured on PR #359). A push to `main` on GitHub starts
+A code pull request runs 15 jobs in `.forgejo/workflows/ci.yml` (four of them test shards) plus the
+helper checks. Before the tests were split it was 11 jobs, finishing in about 5 minutes wall clock
+(measured on PR #359). A push to `main` on GitHub starts
 only 2 short jobs (`check` and `lint`) instead of the full matrix, Miri shards, fuzz and TSan.
 Heavy checks stay on the GitHub nightly schedule (staggered on odd minutes), `workflow_dispatch`,
 `v*` tags, and the release-candidate gate.

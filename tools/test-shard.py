@@ -27,7 +27,8 @@ def mem_cases():
 def mem_check():
     have, want = mem_cases(), [n for part in MEM_PARTS.values() for n in part]
     if sorted(have) != sorted(want):
-        print(f"error: mem_length cases {sorted(set(have) ^ set(want))} are missing from or extra in MEM_PARTS")
+        bad = sorted(n for n in {*have, *want} if have.count(n) != 1 or want.count(n) != 1)
+        print(f"error: mem_length cases {bad} are not in exactly one part of MEM_PARTS")
         return 1
     return 0
 
