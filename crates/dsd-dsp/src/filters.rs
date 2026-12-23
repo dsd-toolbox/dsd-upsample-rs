@@ -355,7 +355,7 @@ mod resampler_tests {
     /// floor(m * 160 / 147)); DC passes at unity after the delay; the delay is whole.
     #[test]
     fn length_dc_and_delay() {
-        let n = 48_000usize;
+        let n = if cfg!(miri) { 4_800 } else { 48_000usize };
         let mut out = Vec::new();
         let mut r = Resampler::new(&RESAMPLE_147, 160);
         r.process(&vec![0.25; n], &mut out);
@@ -383,8 +383,9 @@ mod resampler_tests {
         }
         let d = Resampler::delay(&RESAMPLE_147, 80);
         assert_eq!(d, 364);
+        let n = if cfg!(miri) { 4_800 } else { 48_000 };
         let mut dc = Vec::new();
-        Resampler::new(&RESAMPLE_147, 80).process(&vec![0.25; 48_000], &mut dc);
+        Resampler::new(&RESAMPLE_147, 80).process(&vec![0.25; n], &mut dc);
         for &v in &dc[2 * d + 10..dc.len() - 10] {
             assert!((v - 0.25).abs() < 1e-12, "{v}");
         }

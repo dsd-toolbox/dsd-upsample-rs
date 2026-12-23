@@ -284,7 +284,13 @@ mod tests {
     /// above the Super Audio CD peak level are refused.
     #[test]
     fn dsd_generator_is_clean_at_every_accepted_level() {
-        let seconds = if cfg!(debug_assertions) { 0.1 } else { 1.0 };
+        let seconds = if cfg!(miri) {
+            0.002
+        } else if cfg!(debug_assertions) {
+            0.1
+        } else {
+            1.0
+        };
         for mult in [64, 128, 256] {
             for freq in [50, 1000, 10_000, 19_000] {
                 for level_db in [-60.0, -20.0, -6.0, -3.0, -0.1, 0.0, 0.1, 1.0, 2.0, 3.0, 3.1] {
