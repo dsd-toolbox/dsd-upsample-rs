@@ -303,8 +303,13 @@ mod resampler_tests {
         include!("../tests/data/resample_ref.rs");
     }
 
+    /// The reference's input; its first 320 samples under Miri, which needs minutes for all of it.
     fn input() -> Vec<f64> {
-        (0..reference::RESAMPLE_REF_IN)
+        (0..if cfg!(miri) {
+            320
+        } else {
+            reference::RESAMPLE_REF_IN
+        })
             .map(|i| (((i * 37) % 101) as f64 - 50.0) / 64.0)
             .collect()
     }
@@ -316,7 +321,7 @@ mod resampler_tests {
         let mut r = Resampler::new(&RESAMPLE_147, 160);
         let mut out = Vec::new();
         r.process(&input(), &mut out);
-        assert!(out.len() >= reference::RESAMPLE_REF_OUT.len());
+        assert!(cfg!(miri) || out.len() >= reference::RESAMPLE_REF_OUT.len());
         for (m, (&got, &want)) in out.iter().zip(&reference::RESAMPLE_REF_OUT).enumerate() {
             assert_eq!(
                 got.to_bits(),
@@ -355,7 +360,7 @@ mod resampler_tests {
     /// floor(m * 160 / 147)); DC passes at unity after the delay; the delay is whole.
     #[test]
     fn length_dc_and_delay() {
-        let n = if cfg!(miri) { 4_800 } else { 48_000usize };
+        let n = if cfg!(miri) { 480 } else { 48_000usize };
         let mut out = Vec::new();
         let mut r = Resampler::new(&RESAMPLE_147, 160);
         r.process(&vec![0.25; n], &mut out);
@@ -383,7 +388,7 @@ mod resampler_tests {
         }
         let d = Resampler::delay(&RESAMPLE_147, 80);
         assert_eq!(d, 364);
-        let n = if cfg!(miri) { 4_800 } else { 48_000 };
+        let n = if cfg!(miri) { 480 } else { 48_000 };
         let mut dc = Vec::new();
         Resampler::new(&RESAMPLE_147, 80).process(&vec![0.25; n], &mut dc);
         for &v in &dc[2 * d + 10..dc.len() - 10] {

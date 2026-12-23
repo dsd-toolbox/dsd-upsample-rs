@@ -368,9 +368,13 @@ mod tests {
             let t = crate::tables::modulator(mult, 6, false).unwrap();
             let mut m = Modulator::new(t, 0.6).for_rate(mult);
             assert_eq!(m.reset_run, reset_run(mult));
-            let n = if cfg!(miri) { 60_000 } else { 400_000 };
+            let (n, half) = if cfg!(miri) {
+                (4_000, 2_000)
+            } else {
+                (400_000, 20_000)
+            };
             let u: Vec<f64> = (0..n)
-                .map(|i| if (i / 20_000) % 2 == 0 { 2.0 } else { -2.0 })
+                .map(|i| if (i / half) % 2 == 0 { 2.0 } else { -2.0 })
                 .collect();
             m.run(&u, &mut |_| {});
             let c = m.counters;
@@ -427,7 +431,11 @@ mod tests {
     /// Driving every design far past full scale stays bounded and is counted.
     #[test]
     fn overload_is_limited_and_counted() {
-        let n = if cfg!(miri) { 20_000 } else { 200_000 };
+        let (n, half) = if cfg!(miri) {
+            (1_200, 500)
+        } else {
+            (200_000, 5_000)
+        };
         for (mult, order, wide) in (5..=8).flat_map(|o| {
             [64, 128, 256, 512, 1024].into_iter().flat_map(move |m| {
                 [(m, o, false), (m, o, true)]
@@ -439,7 +447,7 @@ mod tests {
                 let t = crate::tables::modulator(mult, order, wide).unwrap();
                 let mut m = Modulator::new(t, 0.6);
                 let u: Vec<f64> = (0..n)
-                    .map(|i| if (i / 5000) % 2 == 0 { 2.0 } else { -2.0 })
+                    .map(|i| if (i / half) % 2 == 0 { 2.0 } else { -2.0 })
                     .collect();
                 let mut ones = 0u64;
                 m.run(&u, &mut |b| ones += u64::from(b));
