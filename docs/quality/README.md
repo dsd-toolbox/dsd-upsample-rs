@@ -82,6 +82,20 @@ and format are compared; a conversion that the previous build does not accept is
 Pages up to 0.1.1 also give a null depth; that needs a decoder for DSD128 and DSD256, which the Rust
 dsd-measure does not offer on the command line yet.
 
+Rows from DSD64 depend on the test signal, which comes from dsd-measure's reference modulator. The Rust
+version, v0.2.0 at 44.1 kHz, five signals that differ only in their start (0 to 333 samples later):
+
+| Signal | SINAD (dB) | THD (dB) | Noise floor, A-wtd (dBFS) | Dynamic range, A-wtd (dB) |
+|---|---:|---:|---:|---:|
+| DSD64 test signal alone | 146.4 to 146.7 | −162.0 to −161.2 | −162.5 to −162.4 | 151.0 to 151.3 |
+| the same, converted to DSD128 | 145.4 to 145.7 | −157.3 to −156.8 | −161.8 | 149.9 to 151.4 |
+| converted to DSD128, stored figure of 0.1.0 | 146.2 | −158.5 | −161.8 | 151.0 |
+
+The page of 0.1.0 used the Python dsd-measure, whose modulator makes other bits. Compare two builds only within
+one run, where both get the same signal; figures from DSD64 on pages made with different dsd-measure versions are
+not comparable to better than about 2 dB. Rows from PCM are: PCM to DSD256 of v0.2.0 equals the page of 0.1.0
+in all four figures at both input rates.
+
 Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), which is 6.02 dB below
 dsd-measure's convention, and then applies its gain. Each device in the suite gives the correction
 at a gain of 0 dB (`level_ref_db`: 6.0206 dB for PCM input, 0 for DSD input), and
