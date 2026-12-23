@@ -6,13 +6,13 @@ name: codeql
 on:
   pull_request:
   push:
-    branches: [main]
+    tags: ["v*"]
   schedule:
-    - cron: "29 5 * * 2"  # weekly, picks up new queries without a code change
+    - cron: "29 5 * * *"  # nightly: the result of main that pull requests are compared with, and new queries
   workflow_dispatch:
 
 concurrency:
-  # The newest run of a pull request replaces the older one; main and weekly runs finish.
+  # The newest run of a pull request replaces the older one; nightly and tag runs finish.
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

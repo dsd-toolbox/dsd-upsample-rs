@@ -42,6 +42,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `miri` (5 shards: `capi:1/5`–`capi:5/5`) | `.github/workflows/miri.yml` | nightly (`23 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `fuzz` (1800s nightly, 300s tag/dispatch) | `.github/workflows/fuzz.yml` | nightly (`41 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `tsan` (ThreadSanitizer on CLI batch workers) | `.github/workflows/sanitizers.yml` | nightly (`17 5 * * *`), `workflow_dispatch`, `v*` tags |
+| `codeql` (CodeQL code scanning) | `.github/workflows/codeql.yml` | nightly (`29 5 * * *`), `workflow_dispatch`, `v*` tags, pull requests on GitHub |
 | `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `publish`, `crates` | `.github/workflows/release.yml` | `v*` tags, `workflow_dispatch` (dry run) |
 | `linux-aarch64`, `publish-arm`, `arm-issue` | `.github/workflows/release-arm.yml` | `v*` tags, `workflow_dispatch` (dry run) |
 | `publish-crates` | `.github/workflows/publish-crates.yml` | `workflow_dispatch` |
@@ -106,17 +107,18 @@ No macOS or Windows VM jobs run pre-merge.
 
 ## On GitHub
 
-`.github/workflows/` never runs on pull requests. Actions are pinned to a commit, permissions are
-read-only except where publishing/attesting requires write, and concurrency groups include
-`github.event_name` so a push to `main` never cancels a nightly `schedule` run.
+Only `codeql.yml` in `.github/workflows/` runs on pull requests (those opened on GitHub). Actions
+are pinned to a commit, permissions are read-only except where publishing/attesting requires write,
+and concurrency groups include `github.event_name` so a push to `main` never cancels a nightly
+`schedule` run.
 
 On push to `main`, `.github/workflows/ci.yml` runs only `check` and `lint`, with
 `cancel-in-progress` limited to `github.event_name == 'push' && github.ref == 'refs/heads/main'`.
 `test` (the 4-OS matrix) runs on `schedule` and `workflow_dispatch` only, because `release.yml`
 and `release-arm.yml` already run release tests on Linux x86_64, macOS, Windows and Linux aarch64
-for every `v*` tag. `musl`, `msrv`, `features`, `deny`, `miri.yml`, `fuzz.yml` and `sanitizers.yml`
-run on `schedule` (odd minutes: `17 4`, `23 4`, `41 4`, `17 5`), `workflow_dispatch`, and `v*`
-tags.
+for every `v*` tag. `musl`, `msrv`, `features`, `deny`, `miri.yml`, `fuzz.yml`, `sanitizers.yml` and
+`codeql.yml` run on `schedule` (odd minutes: `17 4`, `23 4`, `41 4`, `17 5`, `29 5`),
+`workflow_dispatch`, and `v*` tags.
 
 There are no feature flags today. The two `features` rows run the library and binary tests, so a
 flag added later is tested without running the slow suite twice.
