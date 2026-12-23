@@ -3,10 +3,10 @@
 """Run one shard of `cargo test --workspace`, so the two slow integration tests run beside the rest instead of after it.
 
   tools/test-shard.py rest | mem_length-1 | mem_length-2 | stability     run that shard
-  tools/test-shard.py --check                            every test target is in exactly one shard (exit 1 otherwise)
+  tools/test-shard.py --check                            print the split; exit 1 when a mem_length case is in no part or in two, or a heavy name no longer exists
 
 Measured in CI (23 Dec 2026): mem_length 3 min, stability 1.5 min, everything else 1 min. A test target that appears later is in `rest`,
-so nothing can be dropped by adding one; a heavy name that no longer exists is an error. Environment as for cargo (CARGO_PROFILE_DEV_OPT_LEVEL etc.)."""
+so nothing can be dropped by adding one (every target not listed as heavy runs in `rest`, by construction); a heavy name that no longer exists is an error. Environment as for cargo (CARGO_PROFILE_DEV_OPT_LEVEL etc.)."""
 import json, os, subprocess, sys
 
 HEAVY = {"mem_length": ("dsd-upsample", "mem_length"), "stability": ("dsd-upsample", "stability")}
