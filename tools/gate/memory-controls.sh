@@ -5,6 +5,7 @@
 #   tools/gate/memory-controls.sh asan      C leak loop under AddressSanitizer: 1,000 iterations; control: a leaking C program
 #   tools/gate/memory-controls.sh exit      bytes at exit with the counting allocator for 1, 10 and 130 conversions
 #   tools/gate/memory-controls.sh valgrind  valgrind memcheck of the 130 run; control: a program leaking one block
+#                                           VG_SHARD=K/N runs only every N-th file starting at the K-th (the control runs in shard 1)
 # Needs target/release/dsd-upsample (cargo build --release -p dsd-upsample-cli). Evidence goes to $GATE_OUT (default target/gate-out).
 set -eu
 cd "$(dirname "$0")/../.."
@@ -55,10 +56,17 @@ exit)
 valgrind)
   vg() { valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect \
          --error-exitcode=9 --num-callers=30 "$@"; }
+  shard=${VG_SHARD:-1/1}; k=${shard%/*}; n=${shard#*/}
+  case "$k$n" in *[!0-9]*|"") echo "VG_SHARD must be K/N, got $shard" >&2; exit 2 ;; esac
+  [ "$k" -ge 1 ] && [ "$k" -le "$n" ] || { echo "VG_SHARD out of range: $shard" >&2; exit 2; }
   inputs 130; mkdir "$w/o"
+  # shard K of N: lines K, K+N, K+2N ... of the list; together the shards cover each of the 130 files exactly once
+  awk -v k="$k" -v n="$n" '(NR - k) % n == 0' "$w/list" > "$w/list.shard"
+  echo "valgrind shard $k/$n: $(wc -l < "$w/list.shard") of 130 conversions"
   # shellcheck disable=SC2046
-  vg "$cli" $(cat "$w/list") --out-dir "$w/o" --rate 128 --jobs 1 > "$out/valgrind-130.log" 2>&1 || { tail -40 "$out/valgrind-130.log"; echo "valgrind: errors or lost bytes" >&2; exit 1; }
-  grep -E "definitely lost|indirectly lost|still reachable|ERROR SUMMARY" "$out/valgrind-130.log"
+  vg "$cli" $(cat "$w/list.shard") --out-dir "$w/o" --rate 128 --jobs 1 > "$out/valgrind-130-shard$k.log" 2>&1 || { tail -40 "$out/valgrind-130-shard$k.log"; echo "valgrind: errors or lost bytes" >&2; exit 1; }
+  grep -E "definitely lost|indirectly lost|still reachable|ERROR SUMMARY" "$out/valgrind-130-shard$k.log"
+  [ "$k" -eq 1 ] || exit 0
   echo "== positive control: a program that leaks one block must fail under the same flags"
   if vg "$w/leaker" 1 once > "$out/valgrind-control.log" 2>&1; then
     echo "POSITIVE CONTROL NOT CAUGHT: valgrind did not report the leak" >&2; exit 1

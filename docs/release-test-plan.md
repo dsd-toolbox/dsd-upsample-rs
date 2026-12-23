@@ -4,7 +4,7 @@
 
 CI proves that the code does what its tests say. A release also has to work on real music and
 from the packages people install. This page says what is tested before a release, on what, and
-what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: the `arm64` job of the candidate gate, on real ARM hardware), macOS and Windows x64.
+what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: the advisory `arm64` job of the candidate gate, on real ARM hardware; [ARM test plan](arm64-test-plan.md)), macOS and Windows x64.
 
 ## When each level runs
 
@@ -12,7 +12,7 @@ what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: 
 |---|---|---|---|
 | **Change** | Pull request CI, the short set in [CI](ci.md). `tools/local-ci.sh` is that set plus the rest of the Linux checks, on one machine | format, clippy, debug tests, a release build, the C smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library link, a 100-iteration AddressSanitizer loop, docs | The merge |
 | **After merge** | GitHub Actions: 2 short checks on push to `main`; full suite nightly, by hand, and non-duplicated checks on `v*` tags ([CI](ci.md)) | `check` and `lint` on `main`; cross-OS release tests, `heap-flat`, short soak, full musl suite, full MSRV tests, feature matrix, `cargo deny`, full Miri, longer fuzz, ThreadSanitizer on nightly/dispatch/tags | `github-checks` on `main`; `release.yml`/`release-arm.yml` and `candidate-gate.yml` on release tags |
-| **Release candidate** | `vX.Y.Z-rcN` | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
+| **Release candidate** | `vX.Y.Z-rcN` (`vX.Y.Z-rc.N` also counts) | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
 | **After the tag** | The published release assets and packages | [Install checks](#install-checks) | Nothing; a failure means a patch release |
 
 **Later candidates.** The full gate runs on the first candidate. A later candidate re-runs what its
@@ -28,7 +28,7 @@ Anything else is a new candidate.
 
 ## The candidate gate
 
-Tag `vX.Y.Z-rcN` from the tree that will be published. Every
+Tag `vX.Y.Z-rcN` (the owner's form; the gate also accepts `vX.Y.Z-rc.N`) from the tree that will be published. Every
 item below passes on that tag.
 
 ### 1. Fuzzing

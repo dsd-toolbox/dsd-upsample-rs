@@ -232,7 +232,7 @@ On filing: the follow-ups are to be linked from #71 once filed.
 
 ### 3.6 Rounding floor of the modulator state (F9)
 
-An estimate on paper, not a measurement. The loop (`crates/dsd-upsample/src/modulator.rs`) keeps
+An estimate on paper, not a measurement. The loop (`crates/dsd-dsp/src/modulator.rs`) keeps
 its states in f64 (unit roundoff 2^-53, about 1.1e-16) and clips them at 1.5. Each state update
 does a handful of multiply-adds, each rounded; the states are scaled to about ±1.
 

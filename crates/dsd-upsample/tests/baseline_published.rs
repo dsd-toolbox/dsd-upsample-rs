@@ -7,7 +7,8 @@
 //! a hash is a change to the output and must be deliberate (and then 0.2.0's bytes are no
 //! longer the reference: say so in the CHANGELOG).
 //!
-//! `BASELINE_PRINT=1 cargo test --test baseline_published -- --nocapture` prints the table.
+//! `BASELINE_PRINT=1 cargo test --test baseline_published -- --nocapture` prints the table (and still
+//! compares: the variable never turns the check off).
 
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::dsd2pcm::{Cutoff, PcmRate};
@@ -178,7 +179,6 @@ fn output_equals_the_published_release() {
         for (n, h) in &got {
             println!("        (\"{n}\", \"{h}\"),");
         }
-        return;
     }
     assert_eq!(got.len(), GOLDEN.len(), "case count");
     for ((n, h), (gn, gh)) in got.iter().zip(GOLDEN) {

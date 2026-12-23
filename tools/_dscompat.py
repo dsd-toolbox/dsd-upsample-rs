@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Import shim for python-deltasigma 0.2.2 (BSD-2-Clause) on Python 3.9 / NumPy 1.21.
+"""Import shim for python-deltasigma 0.2.2 (BSD-2-Clause) on Python 3.9 / NumPy 1.22.
 
 The package predates removals in the standard library; this restores the aliases it
 needs before import. Used only by offline table generation; never by the library.
