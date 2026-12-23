@@ -19,6 +19,6 @@
   `cargo clippy --all-targets -- -D warnings`, the debug tests (`make check`), `cargo doc` and a
   release build, plus the other short jobs in that workflow. Release tests on macOS and Windows,
   and the rest of the full set, run after merge (`docs/ci.md`).
-- **Unsafe code** lives only in `crates/dsd-upsample-capi`; every `unsafe` block carries a
-  `SAFETY:` comment.
+- **Unsafe code** in what ships lives only in `crates/dsd-upsample-capi`; every `unsafe` block there
+  carries a `SAFETY:` comment. Tests may use it for a counting allocator or a system call, nothing else.
 - Every change updates the README and docs where needed.

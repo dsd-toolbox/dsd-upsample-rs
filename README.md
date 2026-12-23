@@ -10,6 +10,9 @@
 
 dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or DSD1024 (and
 PCM to DSD64), for listeners who like upsampled DSD as files rather than real-time processing.
+The library also converts block by block for players (`Stream` in Rust, `dsdup_stream_*` in C),
+with the same bytes as a file conversion; whether that keeps up with playback depends on the
+output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
 DSD512 and DSD1024 are new and not yet quality-checked (the dsd-measure validation follows in
 0.2.1): their measured figures are not published yet, and few devices play them ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
 It also supports filter presets (`--filter`), saved settings presets (`--preset`), room
