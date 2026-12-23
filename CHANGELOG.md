@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's check for these
+  rates ([figures](docs/quality/dsd512-1024.md)). `tools/quality/modcheck.py` repeats the check for a
+  release candidate, with a control that must fail. No change to output (#71, #383).
 - C interface: a test fails when an exported function is called from no test, and `dsdup_room_free`
   catches a panic like every other entry point. No change to output.
 - `docs/dsd-dsp-for-consumers.md`: module map, version policy and real-time rule of `dsd-dsp` for other
