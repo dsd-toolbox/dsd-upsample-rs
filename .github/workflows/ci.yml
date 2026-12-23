@@ -177,6 +177,19 @@ jobs:
       - run: cargo test --locked --workspace --lib --bins "$FEATURES"
         env:
           FEATURES: ${{ matrix.features }}
+  # The public Rust interface against the last version on crates.io: a break without a version step
+  # that allows it fails.
+  semver:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - run: cargo install cargo-semver-checks --version 0.52.0 --locked
+      - run: cargo semver-checks -p dsd-dsp -p dsd-upsample
   # Licences (permissive only), RustSec advisories, bans and sources: deny.toml, for the
   # workspace and the fuzz workspace. Also runs before merge on pull-request CI.
   deny:

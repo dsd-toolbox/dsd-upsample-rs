@@ -4,7 +4,7 @@
 same machine, same inputs, runs interleaved (old, new, old, new ...), real-time factor (audio
 seconds per wall second), best and median of REPS (default 5).
 
-    perf.py OLD-CLI NEW-CLI OUT.json [--max-slower PERCENT]
+    perf.py OLD-CLI NEW-CLI OUT.json [--max-slower PERCENT] [--fastest NAME=CLI]
 
 Cases are the single-conversion cases of docs/measurements.md (all threads and one thread, 60 s of stereo
 audio). Fails when a case's median is more than --max-slower percent (default 3) below the previous
@@ -12,6 +12,10 @@ release's. Valid only on a quiet host: the CPU time other processes used during 
 /proc/stat minus our own children's, must stay under FOREIGN_MAX_CPUS (default 1.0) averaged over the run
 and over a 10 s idle sample before and after; otherwise the result is INVALID (exit 2), whatever the speeds.
 The load average and the sampled figures are written to OUT.json.
+
+--fastest gives the fastest earlier release (tools/gate/fastest-release.txt) as a third build. Small steps,
+each within the limit against the last release, add up; this shows them. A case more than --max-slower
+percent below it prints a WARNING and does not change the exit status.
 """
 import json
 import os
@@ -51,8 +55,19 @@ def idle_sample(sec=10):
     return (cpu_jiffies() - a) / os.sysconf("SC_CLK_TCK") / (time.time() - t)  # CPUs busy
 
 
+def change_pct(times, base):
+    """Median speed of the candidate against the build `base`, in percent (negative: slower)."""
+    return (statistics.median(times["new"]) / statistics.median(times[base]) - 1) * 100
+
+
+def warnings(changes, name, slower):
+    """One line for each (case, percent) that is more than `slower` percent below the fastest release."""
+    return [f"WARNING: {case}: {c:+.2f} % against {name}, the fastest earlier release" for case, c in changes if c < -slower]
+
+
 def main():
     old, new, out = sys.argv[1:4]
+    fastest, fast_cli = sys.argv[sys.argv.index("--fastest") + 1].split("=", 1) if "--fastest" in sys.argv else (None, None)
     slower = float(sys.argv[sys.argv.index("--max-slower") + 1]) if "--max-slower" in sys.argv else 3.0
     reps = int(os.environ.get("REPS", "5")); fmax = float(os.environ.get("FOREIGN_MAX_CPUS", "1.0"))
     w = tempfile.mkdtemp()
@@ -64,18 +79,22 @@ def main():
     src = {"d64": "d64.dsf", "p44": "p44.wav", "p176": "p176.wav"}
     res = {"loadavg_start": open("/proc/loadavg").read().split()[:3], "idle_cpus_start": idle_sample(), "cases": []}
     j0, c0, t0 = cpu_jiffies(), own_children(), time.time()
-    bad = []
+    bad, against_fastest = [], []
+    builds = [("old", old), ("new", new)] + ([("fastest", fast_cli)] if fastest else [])
     for name, s, extra in CASES:
-        times = {"old": [], "new": []}
+        times = {which: [] for which, _ in builds}
         for i in range(reps):
-            for which, exe in (("old", old), ("new", new)):
+            for which, exe in builds:
                 o = os.path.join(w, "o.dsf")
                 a = time.time()
                 subprocess.run([exe, os.path.join(w, src[s]), o] + extra, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 times[which].append(SECONDS / (time.time() - a))
                 os.remove(o)
         r = {"case": name, **{f"{k}_best": max(v) for k, v in times.items()}, **{f"{k}_median": statistics.median(v) for k, v in times.items()}}
-        r["change_median_pct"] = (r["new_median"] / r["old_median"] - 1) * 100
+        r["change_median_pct"] = change_pct(times, "old")
+        if fastest:
+            r["change_to_fastest_pct"] = change_pct(times, "fastest")
+            against_fastest.append((name, r["change_to_fastest_pct"]))
         r["pass"] = r["change_median_pct"] >= -slower
         res["cases"].append(r)
         print(f"{name:44s} old {r['old_best']:6.2f}/{r['old_median']:6.2f}  new {r['new_best']:6.2f}/{r['new_median']:6.2f}  {r['change_median_pct']:+.2f} %  {'ok' if r['pass'] else 'SLOWER'}", flush=True)
@@ -86,8 +105,14 @@ def main():
     res.update(foreign_cpus_during=foreign, idle_cpus_end=idle_sample(), loadavg_end=open("/proc/loadavg").read().split()[:3], wall_seconds=wall)
     invalid = [k for k, v in (("start", res["idle_cpus_start"]), ("during", foreign), ("end", res["idle_cpus_end"])) if v > fmax]
     res["valid"] = not invalid
+    res["fastest"] = fastest
+    res["warnings"] = warnings(against_fastest, fastest, slower)
     json.dump(res, open(out, "w"), indent=1)
     print(f"foreign CPU use: start {res['idle_cpus_start']:.2f}, during {foreign:.2f}, end {res['idle_cpus_end']:.2f} CPUs (limit {fmax})")
+    for line in res["warnings"]:
+        print(line)
+    if fastest and not res["warnings"]:
+        print(f"perf: no case slower than {fastest}, the fastest earlier release, by more than {slower:.1f} %")
     if invalid:
         print("PERF RESULT INVALID: the host was busy at: " + ", ".join(invalid), file=sys.stderr); return 2
     if bad:
@@ -96,4 +121,5 @@ def main():
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

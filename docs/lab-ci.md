@@ -22,7 +22,8 @@ the 130-conversion set, run as three shards, each its own valgrind process of 43
 conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
 `stability` (item 8), `quality` (item 7, dsd-measure 0.1.4 as the suite pins it, previous release
-against the candidate), `perf` (the candidate against the previous release on a quiet host) and
+against the candidate), `perf` (the candidate against the previous release on a quiet host; it also warns when a case is
+more than 3 % slower than the fastest earlier release, named in `tools/gate/fastest-release.txt`) and
 `verdict`. The scripts are in `tools/gate/`.
 
 `perf` builds both releases first, then asks the perf host for quiet with the host's shared script

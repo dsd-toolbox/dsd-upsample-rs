@@ -21,7 +21,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 |---|---|---|
 | `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
 | `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (cancel-in-progress), push to `main` (15m cap) |
-| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `build` (release build, C smoke test, instruction count: a warning above 1 %) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
 | `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR, push to `main` (15m cap; 4m fuzz + cold build headroom) |
@@ -38,6 +38,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `musl` (full musl test suite + C smoke) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `msrv` (full release tests on Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `features` (`--all-features`, `--no-default-features`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `semver` (`cargo semver-checks`: the public interface of `dsd-dsp` and `dsd-upsample` against crates.io) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `deny` (`cargo deny` workspace + `fuzz/`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `miri` (5 shards: `capi:1/5`–`capi:5/5`) | `.github/workflows/miri.yml` | nightly (`23 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `fuzz` (1800s nightly, 300s tag/dispatch) | `.github/workflows/fuzz.yml` | nightly (`41 4 * * *`), `workflow_dispatch`, `v*` tags |
