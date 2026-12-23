@@ -15,7 +15,9 @@ with the same bytes as a file conversion; whether that keeps up with playback de
 output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
 At DSD512 and DSD1024 every order of the default modulator meets the fixed limits of dsd-measure's check for these rates;
 the default reads −192 dBFS of noise in the audio band at both, and 1 kHz THD+N of −177 dB at DSD512 and
-−173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)). Few devices play them
+−173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
+At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
+input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
 ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
 It also supports filter presets (`--filter`), saved settings presets (`--preset`), room
 correction (`--room`), selectable modulators (`--modulator`: `crfb` and `second-order`), and
