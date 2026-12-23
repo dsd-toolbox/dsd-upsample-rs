@@ -20,8 +20,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | Job | Where | Trigger |
 |---|---|---|
 | `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
-| `test-shard` (4 jobs, `make check` split: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (cancel-in-progress), push to `main` (10m cap per shard) |
-| `test` (green when every shard passed) | `.forgejo/workflows/ci.yml` | PR |
+| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (cancel-in-progress), push to `main` (15m cap) |
 | `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
 | `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
@@ -78,12 +77,14 @@ cancels the run already in progress. Runs on `main` are set to queue behind each
 On 23 December 2026 three runs on `main` still ended cancelled after a newer merge, and the cause is
 not known yet. A cancelled run says nothing about its commit: read the newest finished run on `main`.
 
-The debug tests (`make check`) run as four `test-shard` jobs, because two test programs take most of
-the time. `mem_length-1` and `mem_length-2` each run part of the `mem_length` cases, `stability` runs
-the stability tests, and `rest` runs the lints, the Python tests and every other test. A new test
-program runs in `rest` without any change to the split. Before its tests, `rest` runs
-`tools/test-shard.py --check`, which fails when a `mem_length` case is in no part or in two. The job
-`test` is green only when all four shards passed, or when the change is documentation only.
+The debug tests (`make check`) run in one job, `test`. It builds the tests once, then runs four groups
+at the same time as separate processes, because two test programs take most of the time.
+`mem_length-1` and `mem_length-2` each run part of the `mem_length` cases, `stability` runs the
+stability tests, and `rest` runs every other test. A new test program runs in `rest` without any
+change to the split. After the groups, `timing` runs `heap_flat` and `stream_realtime` alone, because
+a busy machine can make them fail. Before the build, `tools/test-shard.py` fails when a `mem_length`
+case is in no part or in two. One failed group fails the job. A plain `make check` on your own
+machine runs the tests one after the other; `CHECK_PARALLEL=1 make check` runs them as CI does.
 
 `fast-ok` runs last on a pull request and gives one result for the whole workflow. It is green only
 when every other job succeeded: a failed, cancelled or unexpectedly skipped job makes it red. On a
@@ -93,7 +94,8 @@ A pull request that only edits Markdown under `docs/` (not `docs/quality/` or `d
 skips the Rust jobs, and `fast-ok` accepts those skips. The documentation job still runs the Python
 checks and the release-notes check. A push to `main` always runs the Rust jobs.
 
-Most jobs stop after 10 minutes. `fuzz-smoke` stops after 15 minutes so a cold build plus four
+Most jobs stop after 10 minutes. `test` stops after 15 minutes, because it runs every test group in
+one job. `fuzz-smoke` stops after 15 minutes so a cold build plus four
 60-second fuzz targets has headroom (5m10s measured warm). On the PR #359 head, measured durations
 were: `changes` 5s, `doc` 20s, `msrv` 20s, `build` 34s, `musl` 39s, `miri-short` 1m6s, `asan`
 2m36s, `test` 2m50s, `deny` 3m2s, `fuzz-smoke` 5m10s. The debug tests keep their assertions
@@ -170,9 +172,8 @@ minutes, and the leak loop 2 minutes 5 seconds.
 
 ## After this change
 
-A code pull request runs 15 jobs in `.forgejo/workflows/ci.yml` (four of them test shards) plus the
-helper checks. Before the tests were split it was 11 jobs, finishing in about 5 minutes wall clock
-(measured on PR #359). A push to `main` on GitHub starts
+A code pull request runs 11 jobs in `.forgejo/workflows/ci.yml` plus the helper checks, finishing in
+about 5 minutes wall clock (measured on PR #359). A push to `main` on GitHub starts
 only 2 short jobs (`check` and `lint`) instead of the full matrix, Miri shards, fuzz and TSan.
 Heavy checks stay on the GitHub nightly schedule (staggered on odd minutes), `workflow_dispatch`,
 `v*` tags, and the release-candidate gate.
