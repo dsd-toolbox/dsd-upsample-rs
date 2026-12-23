@@ -25,6 +25,12 @@ conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rou
 against the candidate), `perf` (the candidate against the previous release on a quiet host) and
 `verdict`. The scripts are in `tools/gate/`.
 
+`perf` builds both releases first, then asks the perf host for quiet with the host's shared script
+(`perf-drain.sh wait`, at most 3 hours) and measures only when that succeeds; afterwards
+`perf-drain.sh done` gives the host its other runners back. When the host works on request (it then has the
+directory `/perf-drain-request`), both calls get `PERF_REQUEST_DIR` and the same `PERF_REQUEST_ID` (run id and
+job name). `tools/gate/test-perf-drain-wait.sh` tests these steps.
+
 ## Documentation-only pull requests
 
 A `changes` job in the pull request workflow lists the files of the pull request. When every file is a
