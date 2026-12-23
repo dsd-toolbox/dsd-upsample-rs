@@ -62,7 +62,7 @@ workflow. `lab-perf` has one slot: performance jobs never overlap.
 33 to 36 GiB, above the 24 GB cap of `lab-gate`. The `quality` merge job stays on `lab-gate`.
 
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
-build argument, default `<lab-registry>/lab/ci-gate@sha256:7091f8af73ead6a8cdfb3ae96f736603cead9462c10870eee2942d1e3dd5eb81`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
+build argument, default `<lab-registry>/lab/ci-gate@sha256:2dec6c217647a76b6f7135c9096cd537c5c9fc017dd8c69597c60e341b09232d`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
 `vulkan-tools`, `libXext` and `libX11` (the last two for NVIDIA's Vulkan driver; Vulkan for AMD and Intel, and the lavapipe software device). `gate.Containerfile` stays a single
 stage, so a plain build of it gives the gate image. Until the GPU lanes exist and map to `ci-gpu`, GPU code runs its
 CPU fallback in the normal lanes. NVIDIA's Vulkan driver comes from the host through the container toolkit.
