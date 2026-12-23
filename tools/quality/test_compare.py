@@ -165,5 +165,17 @@ class CheckExplained(unittest.TestCase):
         self.bad(min_db=2.0)
 
 
+class MissingRow(unittest.TestCase):
+    def test_a_conversion_the_candidate_refuses_is_a_failure(self):
+        ok, no = (True, ""), (False, "unsupported")
+        with self.assertRaises(compare.Fail):
+            compare.refused_by_candidate({("baseline", 44100, "A"): ok, ("candidate", 44100, "A"): no})
+        with self.assertRaises(compare.Fail):  # both refuse, as when the DSD64 source cannot be made
+            compare.refused_by_candidate({("baseline", 44100, "A"): no, ("candidate", 44100, "A"): no})
+
+    def test_a_conversion_only_the_old_build_refuses_is_new(self):
+        compare.refused_by_candidate({("baseline", 44100, "A"): (False, "x"), ("candidate", 44100, "A"): (True, "")})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -415,6 +415,15 @@ def fmt(x, unit=""):
     return "" if x is None else f"{x:.1f}"
 
 
+def refused_by_candidate(supported):
+    """The suite lists what a release must do: a conversion that the new build refuses, or that the test tools
+    could not run, ends the comparison. Only the previous build may lack one (a new feature)."""
+    bad = [f"{name} from {r} Hz: {why[1] or 'refused'}" for (role, r, name), why in supported.items()
+           if role != "baseline" and not why[0]]
+    if bad:
+        raise Fail("not measured, so not passed: " + "; ".join(bad))
+
+
 def run_all(runner, builds, jobs):
     """builds: {role: cli}. Probes, then measures every supported (role, rate, device) in parallel."""
     supported, results = {}, {}
@@ -422,6 +431,7 @@ def run_all(runner, builds, jobs):
         for r, d in runner.devices():
             if runner.selected(d):
                 supported[(role, r, d["name"])] = runner.probe(cli, r, d)
+    refused_by_candidate(supported)
     with cf.ThreadPoolExecutor(jobs) as ex:
         futs = {ex.submit(runner.measure, role, cli, r, d): (role, r, d["name"])
                 for role, cli in builds.items() for r, d in runner.devices()
