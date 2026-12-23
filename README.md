@@ -15,7 +15,9 @@ with the same bytes as a file conversion; whether that keeps up with playback de
 output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
 At DSD512 and DSD1024 every order of the default modulator meets the fixed limits of dsd-measure's check for these rates;
 the default reads −192 dBFS of noise in the audio band at both, and 1 kHz THD+N of −177 dB at DSD512 and
-−173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)). Few devices play them
+−173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
+At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
+input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
 ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
 It also supports filter presets (`--filter`), saved settings presets (`--preset`), room
 correction (`--room`), selectable modulators (`--modulator`: `crfb` and `second-order`), and
@@ -32,7 +34,7 @@ reproduce them.
 | Linux, x86_64 and aarch64 | Release archives (`.tar.gz`, glibc 2.34 or later; the aarch64 archive is added to the release by a separate workflow) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/linux.md) |
 | macOS, Apple Silicon and Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/macos.md) |
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/windows.md) |
-| Any of these, as a library | Rust crates `dsd-upsample` and `dsd-dsp` (DSP core, in the workspace for the next release); C library `libdsd_upsample` (pkg-config file on Linux x86_64 and aarch64) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
+| Any of these, as a library | Rust crates `dsd-upsample` and `dsd-dsp` (its DSP core); C library `libdsd_upsample` (pkg-config file on Linux x86_64 and aarch64) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
 
 CI checks the output against golden hashes on Linux x86_64, macOS 15 (arm64) and Windows x64
 (Windows Server 2025), and every release build runs the full test suite on its runner before
