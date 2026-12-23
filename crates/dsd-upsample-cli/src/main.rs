@@ -91,22 +91,32 @@ fn cancelled() -> bool {
     CANCEL.load(Ordering::Relaxed)
 }
 
-/// The first Ctrl-C cancels cleanly; a second one quits at once (a temporary
-/// `NAME.partN.EXT` file may then stay behind).
+/// The first Ctrl-C cancels cleanly; a second one quits at once with status 130 (a temporary
+/// `NAME.partN.EXT` file may then stay behind). Also SIGTERM and, on Unix, SIGHUP.
 fn install_cancel_handler() {
+    use signal_hook::consts::{SIGINT, SIGTERM};
     static SIGNALS: AtomicUsize = AtomicUsize::new(0);
-    // Without a handler (it can fail only if another one is installed), Ctrl-C keeps its
-    // default effect.
-    let _ = ctrlc::set_handler(|| {
-        if FINISHED.load(Ordering::SeqCst) {
-            return;
-        }
-        if SIGNALS.fetch_add(1, Ordering::SeqCst) > 0 {
-            std::process::exit(130);
-        }
-        CANCEL.store(true, Ordering::SeqCst);
-        eprintln!("dsd-upsample: stopping; press Ctrl-C again to quit at once");
-    });
+    #[cfg(unix)]
+    let signals = [SIGINT, SIGTERM, signal_hook::consts::SIGHUP];
+    #[cfg(not(unix))]
+    let signals = [SIGINT, SIGTERM];
+    for sig in signals {
+        // Without a handler (registration can fail), the signal keeps its default effect.
+        //
+        // SAFETY: the handler only does atomic operations and `low_level::exit`, which are
+        // async-signal-safe.
+        let _ = unsafe {
+            signal_hook::low_level::register(sig, || {
+                if FINISHED.load(Ordering::SeqCst) {
+                    return;
+                }
+                if SIGNALS.fetch_add(1, Ordering::SeqCst) > 0 {
+                    signal_hook::low_level::exit(130);
+                }
+                CANCEL.store(true, Ordering::SeqCst);
+            })
+        };
+    }
 }
 
 /// The report of one conversion, as printed lines.
@@ -154,23 +164,6 @@ fn gap_lines(rep: &dsd_upsample::Report) -> Vec<String> {
             )
         })
         .collect()
-}
-
-/// The gaps as a JSON array.
-fn gaps_json(rep: &dsd_upsample::Report) -> String {
-    let items: Vec<String> = rep
-        .gaps
-        .iter()
-        .map(|g| {
-            format!(
-                "{{\"position\":{},\"length\":{},\"reason\":\"{}\"}}",
-                g.position,
-                g.length,
-                g.reason.as_str()
-            )
-        })
-        .collect();
-    format!("[{}]", items.join(","))
 }
 
 /// Samples limited before the modulator, all channels together.
@@ -265,6 +258,7 @@ fn report_size_warning(rep: &dsd_upsample::Report, output: Output) -> Option<Str
     match output {
         Output::Dsd { .. } => size_warning(rep.out_samples, rep.counters.len()),
         Output::Pcm(_) => None,
+        _ => None,
     }
 }
 
@@ -380,12 +374,11 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     if same_file(inp, out) {
         return Err(usage(format!("output {} is the input file", shown(out))));
     }
-    let file = FileOutput {
-        container: format,
-        tags: a.tags.clone(),
-        no_overwrite: a.flag("--no-overwrite"),
-        salvage_note: a.flag("--salvage-note"),
-    };
+    let mut file = FileOutput::default();
+    file.container = format;
+    file.tags = a.tags.clone();
+    file.no_overwrite = a.flag("--no-overwrite");
+    file.salvage_note = a.flag("--salvage-note");
     let t = Instant::now();
     let mut tick = |_: u64, _: u64| !cancelled();
     let rep = convert_file_to(inp, out, &o, &file, Some(&mut tick)).map_err(run_error)?;
@@ -410,49 +403,67 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
 enum J<'a> {
     S(&'a str),
     T(&'a str),
-    /// A JSON value already rendered.
-    R(&'a str),
+    /// The gaps of a damaged input.
+    G(&'a [dsd_upsample::Gap]),
     P(&'a Path),
     N(u64),
     B(bool),
 }
 
-/// A JSON string literal. Paths that aren't valid UTF-8 are shown lossily.
-fn json_str(s: &str) -> String {
-    let mut o = String::with_capacity(s.len() + 2);
-    o.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => {
-                o.push_str(&format!("\\u{:04x}", c as u32))
+impl serde::Serialize for J<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        match self {
+            J::S(v) | J::T(v) => s.serialize_str(v),
+            // Paths that aren't valid UTF-8 are shown lossily.
+            J::P(p) => s.serialize_str(&p.to_string_lossy()),
+            J::N(n) => s.serialize_u64(*n),
+            J::B(b) => s.serialize_bool(*b),
+            J::G(gaps) => {
+                let mut seq = s.serialize_seq(Some(gaps.len()))?;
+                for g in *gaps {
+                    seq.serialize_element(&GapJson(g))?;
+                }
+                seq.end()
             }
-            c => o.push(c),
         }
     }
-    o.push('"');
-    o
+}
+
+/// One gap as `{"position":..,"length":..,"reason":".."}`.
+struct GapJson<'a>(&'a dsd_upsample::Gap);
+
+impl serde::Serialize for GapJson<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(3))?;
+        m.serialize_entry("position", &self.0.position)?;
+        m.serialize_entry("length", &self.0.length)?;
+        m.serialize_entry("reason", self.0.reason.as_str())?;
+        m.end()
+    }
+}
+
+/// The fields of one line, in the order given.
+struct Line<'a>(&'a [(&'a str, J<'a>)]);
+
+impl serde::Serialize for Line<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(self.0.len()))?;
+        for (k, v) in self.0 {
+            m.serialize_entry(k, v)?;
+        }
+        m.end()
+    }
 }
 
 /// Prints one JSON object as a line on stdout (one write, so lines from several workers
 /// don't interleave).
 fn emit_json(fields: &[(&str, J<'_>)]) {
     use std::io::Write;
-    let body: Vec<String> = fields
-        .iter()
-        .map(|(k, v)| {
-            let v = match v {
-                J::S(s) | J::T(s) => json_str(s),
-                J::R(s) => (*s).to_string(),
-                J::P(p) => json_str(&p.to_string_lossy()),
-                J::N(n) => n.to_string(),
-                J::B(b) => b.to_string(),
-            };
-            format!("{}:{v}", json_str(k))
-        })
-        .collect();
-    let line = format!("{{{}}}\n", body.join(","));
+    let mut line = serde_json::to_string(&Line(fields)).unwrap_or_default();
+    line.push('\n');
     let _ = std::io::stdout().lock().write_all(line.as_bytes());
 }
 
@@ -480,6 +491,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
         (Some(f @ ("dsf" | "dff")), Output::Dsd { .. }) => f,
         (Some("wav"), Output::Pcm(_)) => "wav",
         (Some(f), _) => return Err(usage(format!("--format {f} does not fit --rate"))),
+        (None, _) => return Err(usage("unsupported output kind")),
     };
     let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::new();
     for inp in &a.pos {
@@ -541,11 +553,9 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some((inp, out)) = jobs.get(i) else { break };
                 let t = Instant::now();
-                let file = FileOutput {
-                    no_overwrite: a.flag("--no-overwrite"),
-                    salvage_note: a.flag("--salvage-note"),
-                    ..FileOutput::default()
-                };
+                let mut file = FileOutput::default();
+                file.no_overwrite = a.flag("--no-overwrite");
+                file.salvage_note = a.flag("--salvage-note");
                 let mut last = 0u64;
                 let mut tick = |done: u64, total: u64| {
                     let pct = (done * 100).checked_div(total).unwrap_or(100);
@@ -570,7 +580,6 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             l.2 += usize::from(limited_total(&rep) > 0);
                         }
                         let warning = limit_warning(&rep);
-                        let gaps = gaps_json(&rep);
                         if rep.damaged() {
                             damaged.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         }
@@ -584,7 +593,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             f.extend(done_fields(&rep));
                             if opts_salvage {
                                 f.push(("damaged", J::B(rep.damaged())));
-                                f.push(("gaps", J::R(&gaps)));
+                                f.push(("gaps", J::G(&rep.gaps)));
                             }
                             if let Some(w) = &warning {
                                 f.push(("warning", J::T(w)));

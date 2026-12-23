@@ -8,6 +8,8 @@ run on pull request #55 passed). The speed figures await a repeat with the metho
 
 Decision (19 Dec 2026): the `arm64` job is advisory. ARM testing is slow, so it does not hold up a release, but it still gets done. The ARM board is slow and runs one job at a time, so it must not set the release pace; results are still required and tracked. `candidate-gate / verdict` is posted when the x86 jobs finish; the job `arm-report` posts `candidate-gate / arm` for the same commit, a red result opens an issue (for the product's developer), and the `arm-watch` job of `nightly-gate.yml` raises a lab anomaly when a candidate has no ARM status 48 hours after its tag. Release notes say "ARM: tested on hardware" only when the ARM status of that exact commit is green, otherwise "ARM: test pending" or "ARM: known issue #N". This is a manual rule: no tool reads the ARM status, so whoever writes the release notes checks `candidate-gate / arm` for the tagged commit.
 
+Decision (20 Dec 2026): ARM jobs run for release candidates only. The `resolve` job of `candidate-gate.yml` computes `is_rc` (the ref is `vX.Y.Z-rcN`, or `vX.Y.Z-rc.N`); `arm64` and `arm-report` run only when it is true, so a gate started by hand on a branch or commit skips ARM and posts no `candidate-gate / arm` status.
+
 ## What the test machine is
 
 A Jetson Orin Nano class board: aarch64, 6 cores, 7 GiB of memory, NVMe, RHEL 9.8 (image mode),
@@ -42,14 +44,14 @@ token, which could never have said yes.
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | by hand | no | runner label `lab-arm64` |
 | `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | by hand | no | `lab-arm64` |
-| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | candidate tag, candidate gate by hand | yes: part of `candidate-gate / verdict` | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
+| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | release candidates only (`v*-rc*` tags, or candidate-gate dispatch with an RC tag `ref`); not nightly dispatches of `main` | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
 Measured times of the `arm64` job (the job prints `TIME ...` lines and keeps them in the artifact `arm64`): not yet measured; the first candidate-gate run on judy fills this line, and the limit of the job is then set from it. No valgrind, fuzzing, Miri or long soak on ARM (x86 covers them), no emulation, and no wide userland matrix in the gate.
 
 Small set: `test-arm64` and `musl-arm64` (about 15 to 30 minutes of the one
-slot). Wide matrix: everything else. Both run nightly or by hand.
+slot). Wide matrix: everything else. Both run by hand only (`arm64.yml`); the release check (`candidate-gate.yml` `arm64`) runs on release candidates only.
 
 ## Not covered
 
@@ -69,7 +71,7 @@ slot). Wide matrix: everything else. Both run nightly or by hand.
 
 The release does not wait for the board, and no workflow reads the ARM legs: the release workflow
 builds and tests the Linux aarch64 files natively on GitHub's ARM runner, together with the other
-files. The ARM check on the board is a job of the candidate gate and so part of its verdict; `test-arm64` and the wide legs of `arm64.yml` are extra checks started by hand.
+files. The ARM check on the board is an advisory job of the candidate gate (posts `candidate-gate / arm`); `test-arm64` and the wide legs of `arm64.yml` are extra checks started by hand.
 
 ## Product specifics
 

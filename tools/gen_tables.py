@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Generate crates/dsd-upsample/src/tables.rs: every filter and modulator coefficient.
+"""Generate crates/dsd-dsp/src/tables.rs: every filter and modulator coefficient.
 
 Run with the pinned tool environment (tools/requirements.txt, Python 3.9):
 
@@ -31,9 +31,9 @@ from _dscompat import ds  # noqa: E402
 import design as audio  # noqa: E402  (tools/modulator/design.py)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_RS = os.path.join(ROOT, "crates", "dsd-upsample", "src", "tables.rs")
-OUT_VEC = os.path.join(ROOT, "crates", "dsd-upsample", "tests", "data", "crfb_ref.rs")
-OUT_VEC_AUDIO = os.path.join(ROOT, "crates", "dsd-upsample", "tests", "data", "crfb_audio_ref.rs")
+OUT_RS = os.path.join(ROOT, "crates", "dsd-dsp", "src", "tables.rs")
+OUT_VEC = os.path.join(ROOT, "crates", "dsd-dsp", "tests", "data", "crfb_ref.rs")
+OUT_VEC_AUDIO = os.path.join(ROOT, "crates", "dsd-dsp", "tests", "data", "crfb_audio_ref.rs")
 STATE_SCALE = os.path.join(ROOT, "tools", "modulator", "state_scale.json")
 
 BASE = 44100

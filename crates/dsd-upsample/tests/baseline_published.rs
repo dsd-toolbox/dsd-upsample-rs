@@ -7,7 +7,8 @@
 //! a hash is a change to the output and must be deliberate (and then 0.2.0's bytes are no
 //! longer the reference: say so in the CHANGELOG).
 //!
-//! `BASELINE_PRINT=1 cargo test --test baseline_published -- --nocapture` prints the table.
+//! `BASELINE_PRINT=1 cargo test --test baseline_published -- --nocapture` prints the table (and still
+//! compares: the variable never turns the check off).
 
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::dsd2pcm::{Cutoff, PcmRate};
@@ -142,24 +143,20 @@ fn all() -> Vec<(String, String)> {
     }
 
     // Tags: written on DSF output.
-    let file = FileOutput {
-        tags: vec![
-            ("TIT2".into(), "Title".into()),
-            ("TPE1".into(), "Artist \u{e9}\u{4e2d}".into()),
-            ("TXXX:note".into(), "a note".into()),
-        ],
-        ..FileOutput::default()
-    };
+    let mut file = FileOutput::default();
+    file.tags = vec![
+        ("TIT2".into(), "Title".into()),
+        ("TPE1".into(), "Artist \u{e9}\u{4e2d}".into()),
+        ("TXXX:note".into(), "a note".into()),
+    ];
     let o = Options::new(Output::Dsd { mult: 128 });
     v.push(("tags".into(), run(&d, &input, "dsf", &o, &file)));
     v.push(("tags-empty-and-long".into(), {
-        let f = FileOutput {
-            tags: vec![
-                ("TIT2".into(), "x".repeat(300)),
-                ("COMM".into(), String::new()),
-            ],
-            ..FileOutput::default()
-        };
+        let mut f = FileOutput::default();
+        f.tags = vec![
+            ("TIT2".into(), "x".repeat(300)),
+            ("COMM".into(), String::new()),
+        ];
         run(&d, &input, "dsf", &o, &f)
     }));
 
@@ -182,7 +179,6 @@ fn output_equals_the_published_release() {
         for (n, h) in &got {
             println!("        (\"{n}\", \"{h}\"),");
         }
-        return;
     }
     assert_eq!(got.len(), GOLDEN.len(), "case count");
     for ((n, h), (gn, gh)) in got.iter().zip(GOLDEN) {

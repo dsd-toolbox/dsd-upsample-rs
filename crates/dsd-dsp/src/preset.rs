@@ -5,9 +5,9 @@
 //! bytes are the same on every platform. [`FilterPreset::Linear`], the default, is the
 //! filter set this crate always used.
 
+use crate::error::{Error, Result};
 use crate::filters::{DecimTable, InterpTable};
 use crate::{preset_tables as p, tables as t};
-use crate::{Error, Result};
 use std::fmt;
 use std::str::FromStr;
 
@@ -20,6 +20,7 @@ use std::str::FromStr;
 /// resampler stays linear phase, so for those inputs the presets act on the x2 stage after
 /// it. The half-band stages above stay the default's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FilterPreset {
     /// Linear phase: the filters this crate always used. The default.
     #[default]
@@ -64,7 +65,8 @@ impl FilterPreset {
 
     /// The x2 stage that takes a PCM input at `out_rate / 2` to `out_rate` (88.2, 176.4 or
     /// 352.8 kHz).
-    pub(crate) fn steep(self, out_rate: u32) -> &'static InterpTable {
+    #[doc(hidden)]
+    pub fn steep(self, out_rate: u32) -> &'static InterpTable {
         match (self, out_rate) {
             (FilterPreset::Linear, 88_200) => &t::STEEP_44100,
             (FilterPreset::Linear, 176_400) => &t::STEEP_88200,
@@ -82,7 +84,8 @@ impl FilterPreset {
     }
 
     /// The decimator from DSD64, DSD128 or DSD256 (`mult` 64, 128 or 256) to 352.8 kHz.
-    pub(crate) fn decimator(self, mult: u32) -> &'static DecimTable {
+    #[doc(hidden)]
+    pub fn decimator(self, mult: u32) -> &'static DecimTable {
         match (self, mult) {
             (FilterPreset::Linear, 64) => &t::DECIM_DSD64,
             (FilterPreset::Linear, 128) => &t::DECIM_DSD128,

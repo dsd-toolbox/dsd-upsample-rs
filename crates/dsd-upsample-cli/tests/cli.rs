@@ -289,14 +289,16 @@ fn double_dash_ends_options() {
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(d.join("--out.dsf").is_file());
-    // without `--`, "--out.dsf" is an (unknown) option
+    // without `--`, "-in.dsf" and "--out.dsf" are (unknown) options
     let o = bin()
         .current_dir(&d)
         .args(["-in.dsf", "--out.dsf", "--rate", "128"])
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("unknown option --out.dsf"));
+    // clap reads "-in.dsf" as short flags, so it names the first unknown flag
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("unknown option"), "{err}");
     // --help after `--` is a file name, not a request for help
     let o = bin()
         .current_dir(&d)

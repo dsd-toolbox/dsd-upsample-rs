@@ -4,15 +4,15 @@
 
 CI proves that the code does what its tests say. A release also has to work on real music and
 from the packages people install. This page says what is tested before a release, on what, and
-what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: the `arm64` job of the candidate gate, on real ARM hardware), macOS and Windows x64.
+what blocks it. It covers this repository on Linux x86_64 and aarch64 (aarch64: the advisory `arm64` job of the candidate gate, on real ARM hardware; [ARM test plan](arm64-test-plan.md)), macOS and Windows x64.
 
 ## When each level runs
 
 | Level | Runs on | Contents | Blocks |
 |---|---|---|---|
 | **Change** | Pull request CI, the short set in [CI](ci.md). `tools/local-ci.sh` is that set plus the rest of the Linux checks, on one machine | format, clippy, debug tests, a release build, the C smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check (1.85 for the CLI crate), the musl library link, a 100-iteration AddressSanitizer loop, docs | The merge |
-| **After merge** | GitHub Actions on the default branch, and a nightly schedule ([CI](ci.md)) | release tests on Linux, macOS and Windows, the full musl suite, full MSRV tests, full Miri, the longer fuzz, ThreadSanitizer | The release tag, via the `github-checks` status |
-| **Release candidate** | `vX.Y.Z-rcN` | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
+| **After merge** | GitHub Actions: 2 short checks on push to `main`; full suite nightly, by hand, and non-duplicated checks on `v*` tags ([CI](ci.md)) | `check` and `lint` on `main`; cross-OS release tests, `heap-flat`, short soak, full musl suite, full MSRV tests, feature matrix, `cargo deny`, full Miri, longer fuzz, ThreadSanitizer on nightly/dispatch/tags | `github-checks` on `main`; `release.yml`/`release-arm.yml` and `candidate-gate.yml` on release tags |
+| **Release candidate** | `vX.Y.Z-rcN` (`vX.Y.Z-rc.N` also counts) | Everything in [the candidate gate](#the-candidate-gate) | The final tag |
 | **After the tag** | The published release assets and packages | [Install checks](#install-checks) | Nothing; a failure means a patch release |
 
 **Later candidates.** The full gate runs on the first candidate. A later candidate re-runs what its
@@ -28,17 +28,21 @@ Anything else is a new candidate.
 
 ## The candidate gate
 
-Tag `vX.Y.Z-rcN` from the tree that will be published. Every
+Tag `vX.Y.Z-rcN` (the owner's form; the gate also accepts `vX.Y.Z-rc.N`) from the tree that will be published. Every
 item below passes on that tag.
 
 ### 1. Fuzzing
 
-The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes;
+The fuzz targets in `fuzz/` (`stream`: the streaming interface with arbitrary pushes, and for
+odd first bytes the check that the same input in two different splits gives the same bytes;
+`capi`: the C interface's `extern "C"` functions with fuzzed sizes, counts and settings and
+valid buffers, under AddressSanitizer; the settings of every target cover DSD64 to DSD1024,
+both modulators and a short room filter;
 `convert`: whole conversions from a source that breaks the reader contract, with arbitrary
 settings and declared lengths and at most about 0.19 s of input each, while the file parsers
 are fuzzed in dsd2pcm; `salvage`: salvage mode on arbitrary
-file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC files (whole, with
-a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
+file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC, DSF and DFF files (whole,
+with a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
 run for at least four hours each on the candidate.
 
 - Passes when: no crash, hang (`-timeout=30`), out-of-memory (`-rss_limit_mb=2048`) or leak.
@@ -57,7 +61,9 @@ must fail it.
   failure paths, hostile files) the live heap equals the baseline to the byte and the threads
   are back.
 - Bytes at exit: the release CLI under a preloaded counting allocator, batch mode with 1, 10
-  and 130 conversions, plus valgrind memcheck on the 130 run; the bytes still allocated at
+  and 130 conversions, plus valgrind memcheck over the 130 conversions, run as three shards (three separate valgrind
+  processes of 43 or 44 conversions each, together covering every file once; the evidence is one
+  log per shard); the bytes still allocated at
   exit do not depend on the number of conversions, and every remaining block is named.
 - ThreadSanitizer (`tools/gate/tsan.sh`): the CLI built with `-Zsanitizer=thread -Zbuild-std`, a multi-file batch and
   batches cancelled by SIGINT; any reported race is red, and a deliberately racing C program must be caught.

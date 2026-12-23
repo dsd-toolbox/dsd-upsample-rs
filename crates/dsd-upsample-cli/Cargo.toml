@@ -16,8 +16,12 @@ path = "src/main.rs"
 
 [dependencies]
 dsd-upsample.workspace = true
-ctrlc.workspace = true
 clap.workspace = true
+# SIGINT, SIGTERM (and SIGHUP on Unix) set the cancel flag.
+signal-hook.workspace = true
+# The `--json` lines.
+serde.workspace = true
+serde_json.workspace = true
 same-file.workspace = true
 
 [dev-dependencies]

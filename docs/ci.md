@@ -2,57 +2,105 @@
 
 # Where each check runs
 
-A pull request is checked on the lab's CI (`.forgejo/workflows/`). After a merge to the default
-branch, GitHub Actions runs the full checks, and runs them again on a nightly schedule. That
-result is the `github-checks` commit status, which has to be green before a release tag. A
-pull-request commit is not pushed to GitHub.
+A pull request is checked by the short workflow in `.forgejo/workflows/ci.yml`. On a push to the
+default branch, GitHub Actions runs only two short jobs (`check` and `lint`) with
+`cancel-in-progress` per ref, keeping the shared Actions pool free. Heavy cross-OS and long
+Linux-portable checks run on GitHub's nightly schedule (staggered on odd minutes), by hand
+(`workflow_dispatch`), and—except the 4-OS `test` matrix already covered by the release
+workflows—on `v*` tags. Pull-request commits are never pushed to GitHub.
 
-The candidate gate, performance timing and the GPU checks stay as they are.
+The `github-checks` commit status gates a release tag for the two short jobs on `main`. Every
+check moved off pull requests or off `push: main` still runs before a release tag, through the
+release candidate gate (`.forgejo/workflows/candidate-gate.yml` on `v*-rcN`), the GitHub
+nightly/tag workflows, and the release workflows (`release.yml`, `release-arm.yml`). Performance
+timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in this repository.
+
+## Job placement
+
+| Job | Where | Trigger |
+|---|---|---|
+| `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
+| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (10m cap, cancel-in-progress) |
+| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (the only lab job left on a push of `main`: the pipeline and gate self-tests have no GitHub twin; devsys#2410) (always runs, 10m cap) |
+| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR (15m cap; 4m fuzz + cold build headroom) |
+| `msrv` (`cargo check --all-targets` on Rust 1.83; the CLI crate on 1.85) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `published-text`, `fast-lane`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
+| `gate-dry-run` (not a workflow check yet) | `.forgejo/pipeline/gate_dry_run.py` | no workflow runs it; a pull request that changes the candidate gate is dry-run by hand (see `docs/lab-ci.md`) |
+| `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
+| `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
+| `test` (Linux x86_64, Linux aarch64, macOS, Windows: debug + release tests, `heap-flat` 10 rounds, C smoke, C leak 100) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch` |
+| `musl` (full musl test suite + C smoke) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `msrv` (full release tests on Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `features` (`--all-features`, `--no-default-features`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `deny` (`cargo deny` workspace + `fuzz/`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `miri` (5 shards: `capi:1/5`–`capi:5/5`) | `.github/workflows/miri.yml` | nightly (`23 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `fuzz` (1800s nightly, 300s tag/dispatch) | `.github/workflows/fuzz.yml` | nightly (`41 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `tsan` (ThreadSanitizer on CLI batch workers) | `.github/workflows/sanitizers.yml` | nightly (`17 5 * * *`), `workflow_dispatch`, `v*` tags |
+| `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `publish`, `crates` | `.github/workflows/release.yml` | `v*` tags, `workflow_dispatch` (dry run) |
+| `linux-aarch64`, `publish-arm`, `arm-issue` | `.github/workflows/release-arm.yml` | `v*` tags, `workflow_dispatch` (dry run) |
+| `publish-crates` | `.github/workflows/publish-crates.yml` | `workflow_dispatch` |
+| `fuzz-a`, `fuzz-b` (4h/target), `heap-flat` (100 rounds), `soak` (`SOAK_N=1200`), `c-leak` (1000), `bytes-at-exit`, `valgrind`, `hour-run`, `stability`, `quality-dsd256`, `quality-low`, `quality`, `perf`, `miri` (full), `tsan`, `verdict`, `arm64` (advisory, RC tags only) | `.forgejo/workflows/candidate-gate.yml` | `v*-rcN` tags, `workflow_dispatch` (`arm64`: RC tag refs only, skipped on nightly dispatches of `main`) |
+| `nightly-gate`, `arm-watch` | `.forgejo/workflows/nightly-gate.yml` | nightly (`7 5 * * *`), `workflow_dispatch` |
+| `perf-baseline` | `.forgejo/workflows/perf-baseline.yml` | push to `feat/perf-*`, `workflow_dispatch` |
+| `arm64` (`test-arm64`, `musl-arm64`, `userlands-arm64`) | `.forgejo/workflows/arm64.yml` | `workflow_dispatch` |
+| `tag`, `release-major`, `try` | `.forgejo/workflows/` | push to `main`/`v*-rc*` + schedule (`tag`), `workflow_dispatch` |
+
+### Release check covering each item moved off PRs
+
+| Moved off PRs (or off `push: main`) | Covered before a release by |
+|---|---|
+| Release test suite on Linux x86_64 | `candidate-gate.yml` (`stability`, `heap-flat`, `soak`, etc.) on `v*-rcN`, `release.yml` (`linux`) on `v*`, and `.github/workflows/ci.yml` (`test`) nightly |
+| macOS and Windows release tests | `release.yml` (`macos`, `windows`) on `v*` tags, and `.github/workflows/ci.yml` (`test`) nightly |
+| Linux aarch64 release tests | `candidate-gate.yml` (`arm64`, advisory) on `v*-rcN`, `release-arm.yml` (`linux-aarch64`) on `v*`, and `.github/workflows/ci.yml` (`test`) nightly |
+| `heap-flat` (10 rounds nightly, 100 rounds pre-tag) | `candidate-gate.yml` (`heap-flat`) on `v*-rcN`, and `.github/workflows/ci.yml` (`test`) nightly |
+| Full soak (`SOAK_N=1200`) | `candidate-gate.yml` (`soak`) on `v*-rcN`; default 64-conversion soak inside `.github/workflows/ci.yml` (`test`) nightly |
+| Full musl suite | `.github/workflows/ci.yml` (`musl`) on nightly, `workflow_dispatch`, and `v*` tags |
+| Full MSRV tests (Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` (`msrv`) on nightly, `workflow_dispatch`, and `v*` tags |
+| Feature-flag matrix | `.github/workflows/ci.yml` (`features`) on nightly, `workflow_dispatch`, and `v*` tags |
+| `cargo deny` | PR CI (`deny`) and `.github/workflows/ci.yml` (`deny`) on nightly, `workflow_dispatch`, and `v*` tags |
+| Full Miri (C interface) | `candidate-gate.yml` (`miri`) on `v*-rcN`, and `.github/workflows/miri.yml` (5 shards) on nightly, `workflow_dispatch`, and `v*` tags |
+| Long fuzz | `candidate-gate.yml` (`fuzz-a`, `fuzz-b`, 4h/target) on `v*-rcN`, and `.github/workflows/fuzz.yml` (1800s nightly, 300s tag/dispatch) |
+| ThreadSanitizer | `candidate-gate.yml` (`tsan`) on `v*-rcN`, and `.github/workflows/sanitizers.yml` (`tsan`) on nightly, `workflow_dispatch`, and `v*` tags |
+| C leak loop (1000 iterations) | `candidate-gate.yml` (`c-leak`) on `v*-rcN`; PR CI (`asan`) runs 100 iterations |
 
 ## Before merge
 
-`.forgejo/workflows/ci.yml` runs on every push and pull request. The jobs run at the same time,
-so the wall clock is the slowest job, not the sum. A new push to the same branch cancels the
-run already in progress.
+`.forgejo/workflows/ci.yml` runs on every pull request, and on every push to `main` only the `doc` job (devsys#2410: GitHub runs the rest on public main). The jobs run at
+the same time, so the wall clock is the slowest job, not the sum. A new push to the same branch
+cancels the run already in progress (`cancel-in-progress: true`).
 
 A pull request that only edits Markdown under `docs/` (not `docs/quality/` or `docs/options.md`)
 skips the Rust jobs. The documentation job still runs the Python checks and the release-notes check.
 
-| Job | What |
-|---|---|
-| `test` | `make check`: format, clippy, debug tests, Python unit tests |
-| `build` | release build, then the C smoke test |
-| `doc` | licence files in the crate packages, `cargo doc`, Python checks, release notes |
-| `miri-short` | Miri on the C interface tests that finish in under a second |
-| `fuzz-smoke` | each fuzz target for 60 seconds |
-| `msrv` | `cargo check` of every target on Rust 1.83 (the CLI crate on 1.85) |
-| `musl` | the dynamic musl library link check (the test suite is skipped) |
-| `asan` | the C leak loop, 100 iterations, under AddressSanitizer |
-| `deny` | `cargo deny` for this workspace and for `fuzz/` |
+Most jobs stop after 10 minutes. `fuzz-smoke` stops after 15 minutes so a cold build plus four
+60-second fuzz targets has headroom (5m10s measured warm). On the PR #359 head, measured durations
+were: `changes` 5s, `doc` 20s, `msrv` 20s, `build` 34s, `musl` 39s, `miri-short` 1m6s, `asan`
+2m36s, `test` 2m50s, `deny` 3m2s, `fuzz-smoke` 5m10s. The debug tests keep their assertions
+(`CARGO_PROFILE_DEV_OPT_LEVEL=2`).
 
-Each of those jobs stops itself after 20 minutes. The one that should take the longest is
-`test`: about 6 minutes when the build is warm, and longer on a cold build. The debug tests
-keep their assertions (`CARGO_PROFILE_DEV_OPT_LEVEL=2`). The release tests, which spend most
-of their time in the stability tests, wait until after merge.
+No macOS or Windows VM jobs run pre-merge.
 
-## After merge, on GitHub
+## On GitHub
 
-`.github/workflows/` runs on a push to the default branch, on a nightly schedule, and by hand.
-It does not run on pull requests. Actions are pinned to a commit, and each job stops itself
-well under six hours.
+`.github/workflows/` never runs on pull requests. Actions are pinned to a commit, permissions are
+read-only except where publishing/attesting requires write, and concurrency groups include
+`github.event_name` so a push to `main` never cancels a nightly `schedule` run.
 
-| Workflow | What |
-|---|---|
-| `ci.yml` | format, clippy, debug and release tests, heap-flat, the C smoke test and the 100-iteration leak loop, on Linux x86_64, Linux aarch64, macOS and Windows; the full musl suite; docs; Rust 1.83 (1.85 for the CLI crate) runs the full release tests; `cargo deny`; zizmor on these workflows |
-| `ci.yml` (`features`) | library and binary tests once with `--all-features` and once with `--no-default-features` |
-| `miri.yml` | full Miri of the C interface tests, five jobs at once |
-| `fuzz.yml` | every fuzz target, 300 seconds on a push, 1800 seconds on the nightly schedule |
-| `sanitizers.yml` | ThreadSanitizer on the CLI batch workers (`tools/gate/tsan.sh`) |
+On push to `main`, `.github/workflows/ci.yml` runs only `check` and `lint`, with
+`cancel-in-progress` limited to `github.event_name == 'push' && github.ref == 'refs/heads/main'`.
+`test` (the 4-OS matrix) runs on `schedule` and `workflow_dispatch` only, because `release.yml`
+and `release-arm.yml` already run release tests on Linux x86_64, macOS, Windows and Linux aarch64
+for every `v*` tag. `musl`, `msrv`, `features`, `deny`, `miri.yml`, `fuzz.yml` and `sanitizers.yml`
+run on `schedule` (odd minutes: `17 4`, `23 4`, `41 4`, `17 5`), `workflow_dispatch`, and `v*`
+tags.
 
-There are no feature flags today. The two feature rows run the same library and binary tests,
-so a flag added later is tested on the default branch without running the slow suite twice.
-The full test suite, including the stability tests, still runs once on each operating system
-and once on Rust 1.83 (the CLI crate on 1.85).
+There are no feature flags today. The two `features` rows run the library and binary tests, so a
+flag added later is tested without running the slow suite twice.
 
 ### Miri, one job or five
 
@@ -81,9 +129,9 @@ machine. The per-test split of that run was not recorded.
 ### Sanitizers
 
 The AddressSanitizer leak loop of 100 iterations took 2 minutes 5 seconds in the measured
-`test` job, so it is one job on both tiers and is not split. ThreadSanitizer is post-merge
-only, one job, and stops itself after 60 minutes. It was not timed as its own job. The
-candidate gate still runs the 1000-iteration leak loop.
+`test` job, so it is one job on both tiers and is not split. ThreadSanitizer runs nightly, on
+`workflow_dispatch`, and on `v*` tags, one job, and stops itself after 60 minutes. It was not
+timed as its own job. The candidate gate still runs the 1000-iteration leak loop and full TSan.
 
 ## What a pull request used to cost
 
@@ -106,18 +154,19 @@ minutes, and the leak loop 2 minutes 5 seconds.
 
 ## After this change
 
-A code pull request starts 10 jobs in `ci.yml` plus the same five one-job workflows: 15 jobs,
-all of them short. The 26 minute test job and the 70 minute Miri job are no longer on the
-pull request. The expected run of the longest job is about 6 to 9 minutes, until this
-change's own runs measure it. Machines should also free up sooner, because a job no longer
-sits for an hour. Those new figures are estimates until the runs land. The `deny` job is the
-licence and advisory check that already runs on the default branch; a docs-only pull request
-skips it with the other Rust jobs.
+A code pull request runs 10 jobs in `.forgejo/workflows/ci.yml` plus the helper checks, all
+finishing in about 5 minutes wall clock (measured on PR #359). A push to `main` on GitHub starts
+only 2 short jobs (`check` and `lint`) instead of the full matrix, Miri shards, fuzz and TSan.
+Heavy checks stay on the GitHub nightly schedule (staggered on odd minutes), `workflow_dispatch`,
+`v*` tags, and the release-candidate gate.
 
 ## Choosing a tier for a new check
 
-Run a check before merge when a failure should stop the pull request and the job finishes in
-a few minutes. Run the full form after merge: a longer input, every test, another operating
-system, or a long sanitizer. Pull-request commits are not pushed to GitHub for that. The
-candidate gate, performance timing and the GPU checks stay on the lab. When a long job is a
-set of independent tests, split it so each piece is about 15 minutes.
+Run a check before merge when a failure should stop the pull request and the job finishes within
+10 minutes (with path filters and `cancel-in-progress`). Run only cheap Linux checks (`check` and
+`lint`) on `push: main` on GitHub. Put cross-OS, coverage, CodeQL, ARM, fuzz, sharded Miri,
+ThreadSanitizer, musl, MSRV and feature checks on the GitHub nightly schedule (odd minute),
+`workflow_dispatch`, and `v*` tags (avoiding duplicating what `release.yml` and `release-arm.yml`
+already test on tags). Keep performance timing and release-candidate gates in
+`.forgejo/workflows/`. When a long job is a set of independent tests, split it so each piece is
+about 15 minutes.

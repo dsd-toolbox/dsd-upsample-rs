@@ -2,7 +2,8 @@
 // Shared by the fuzz targets: settings and sizes taken from the fuzzer's bytes.
 #![allow(dead_code)]
 
-use dsd_upsample::{InputFormat, Options, Output};
+use dsd_upsample::{InputFormat, ModulatorKind, Options, Output, Room};
+use std::sync::Arc;
 
 pub struct Bytes<'a>(pub &'a [u8]);
 
@@ -25,7 +26,7 @@ impl Bytes<'_> {
 
 /// Settings, mostly valid but sometimes not (errors are fine, panics are not).
 pub fn options(b: &mut Bytes<'_>) -> Options {
-    let mult = [128, 256, 64, 512][usize::from(b.u8() % 4)];
+    let mult = [128, 256, 64, 512, 1024][usize::from(b.u8() % 5)];
     let mut o = Options::new(Output::Dsd { mult });
     o.order = usize::from(b.u8() % 10);
     o.gain_db = [-3.0, 0.0, 24.0, -120.0, 6.0, f64::NAN, 30.0, -200.0][usize::from(b.u8() % 8)];
@@ -40,7 +41,34 @@ pub fn options(b: &mut Bytes<'_>) -> Options {
         Some(dsd_upsample::dsd2pcm::Cutoff::Wide),
     ][usize::from(b.u8() % 4)];
     o.filter = dsd_upsample::FilterPreset::ALL[usize::from(b.u8() % 4)];
+    o.modulator = [ModulatorKind::Crfb, ModulatorKind::SecondOrder][usize::from(b.u8() % 2)];
+    // File conversions only: convert() and Stream refuse it, which the targets then see.
+    o.salvage = b.u8() % 32 == 0;
+    o.room = room(b);
     o
+}
+
+/// A short room filter (sometimes none, sometimes one that `Room::new` refuses: a rate
+/// that is not supported, no channels, a value that is not finite).
+pub fn room(b: &mut Bytes<'_>) -> Option<Arc<Room>> {
+    if b.u8() % 3 != 0 {
+        return None;
+    }
+    let rate = [44_100, 88_200, 176_400, 352_800, 48_000][usize::from(b.u8() % 5)];
+    let channels = usize::from(b.u8() % 8);
+    let len = usize::from(b.u8() % 40);
+    let taps: Vec<Vec<f64>> = (0..channels)
+        .map(|_| {
+            (0..len)
+                .map(|_| match b.u8() {
+                    0xFF => f64::NAN,
+                    0xFE => 0.0,
+                    v => (f64::from(v) - 128.0) / 64.0,
+                })
+                .collect()
+        })
+        .collect();
+    Room::new(rate, taps).ok().map(Arc::new)
 }
 
 pub fn format(b: &mut Bytes<'_>) -> InputFormat {

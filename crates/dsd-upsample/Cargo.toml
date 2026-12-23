@@ -13,6 +13,7 @@ categories = ["multimedia::audio", "multimedia::encoding"]
 [dependencies]
 # Containers and the DSD64 decimator. This crate has its own stream traits, input and error
 # types (src/io.rs, src/error.rs): dsd2pcm 0.2 seals its `DsdWrite` and `PcmRead`.
+dsd-dsp.workspace = true
 dsd2pcm.workspace = true
 same-file.workspace = true
 thiserror.workspace = true
@@ -29,4 +30,9 @@ test = true
 # Its own main: no test-harness thread allocates while it counts (tests/heap_flat.rs).
 [[test]]
 name = "heap_flat"
+harness = false
+
+# Peak heap against track length, its own counting allocator (tests/mem_length.rs).
+[[test]]
+name = "mem_length"
 harness = false

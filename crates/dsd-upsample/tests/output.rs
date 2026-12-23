@@ -179,10 +179,8 @@ fn no_overwrite_race() {
     let (_guard, d) = scratch("race");
     let inp = input(&d, 0.2);
     let out = d.join("out.dsf");
-    let file = FileOutput {
-        no_overwrite: true,
-        ..FileOutput::default()
-    };
+    let mut file = FileOutput::default();
+    file.no_overwrite = true;
     // free name: converted
     convert_file_to(&inp, &out, &opts(true), &file, None).unwrap();
     let converted = std::fs::read(&out).unwrap();
