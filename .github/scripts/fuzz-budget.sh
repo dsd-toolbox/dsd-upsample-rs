@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Run every fuzz target for a fixed number of seconds, one after another.
+# Run every fuzz target for a fixed number of seconds, one after another (FUZZ_PARALLEL=1: all at once, each for the same
+# number of seconds, on its own core; the CI job has four).
 #
 #   .github/scripts/fuzz-budget.sh SECONDS
 #
@@ -49,8 +50,9 @@ find_bin() {
 }
 
 targets=$(cargo fuzz list)
-for t in $targets; do
-  bin=$(find_bin "$t") || { echo "fuzz-budget: no binary for $t" >&2; exit 1; }
+run_target() {
+  t=$1
+  bin=$(find_bin "$t") || { echo "fuzz-budget: no binary for $t" >&2; return 1; }
   mkdir -p "corpus/$t" "artifacts/$t"
   args=("corpus/$t")
   if [ -d "seeds/$t" ]; then
@@ -64,7 +66,20 @@ for t in $targets; do
     -rss_limit_mb=2048 \
     -print_final_stats=1 \
     -detect_leaks=1
-done
+}
+if [ "${FUZZ_PARALLEL:-}" = 1 ]; then
+  pids=()
+  for t in $targets; do
+    run_target "$t" >"/tmp/fuzz-$t.log" 2>&1 &
+    pids+=($!)
+  done
+  rc=0
+  for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+  for t in $targets; do echo "---- $t"; cat "/tmp/fuzz-$t.log"; done
+  [ "$rc" = 0 ] || { echo "fuzz-budget: a target failed" >&2; exit 1; }
+else
+  for t in $targets; do run_target "$t"; done
+fi
 
 if [ -d artifacts ]; then
   fails=$(find artifacts -type f ! -name 'slow-unit-*' || true)
