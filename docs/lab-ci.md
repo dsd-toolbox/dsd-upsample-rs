@@ -21,7 +21,7 @@ and 130 conversions under a counting allocator, with a leaking control), `valgri
 the 130-conversion set, run as three shards, each its own valgrind process of 43 or 44
 conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
-`stability` (item 8), `quality` (item 7, dsd-measure 0.1.4 as the suite pins it, previous release
+`stability` (item 8), `quality` (item 7, the Rust dsd-measure at the commit the suite pins, previous release
 against the candidate), `perf` (the candidate against the previous release on a quiet host; it also warns when a case is
 more than 3 % slower than the fastest earlier release, named in `tools/gate/fastest-release.txt`) and
 `verdict`. The scripts are in `tools/gate/`.
@@ -65,10 +65,6 @@ NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`,
 `miri-short`, `fuzz-smoke`, `msrv`, `musl`, `asan` and `deny` in `ci.yml`), so a pull request or a push to the default
 branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
 workflow. `lab-perf` has one slot: performance jobs never overlap.
-
-`lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: with dsd-measure 0.1.2 one
-PCM to DSD256 conversion needed 33 to 36 GiB, above the 24 GB cap of `lab-gate`. With 0.1.4 it stays under
-5 GiB, so both jobs can go back to `lab-gate`; gates of tags older than that pin still need the large runner. The `quality` merge job stays on `lab-gate`.
 
 `lab-long` runs the jobs of `deep-campaign.yml`, except the fuzzing itself. Its runners serve no pull
 request jobs, so a suite of several hours holds no slot that a check waits for. They give way to other

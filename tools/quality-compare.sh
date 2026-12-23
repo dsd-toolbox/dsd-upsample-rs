@@ -8,12 +8,9 @@
 #   tools/quality-compare.sh --repeat 3 CLI
 #
 # Exit status: 0 no regression, 1 a regression beyond repeatability, 2 the run failed.
-# Needs dsd-measure (the version the suite pins) on PATH; its Python runs the comparison.
+# Needs the Rust dsd-measure at the commit the suite pins, as `dsd-measure` on PATH or named by DSD_MEASURE
+# (tools/quality/build-dsd-measure.sh builds it), and Python 3.11 with its standard library.
 # Options and method: docs/quality/README.md.
 set -eu
-dm=$(command -v dsd-measure) || { echo "quality-compare: dsd-measure is not on PATH" >&2; exit 2; }
-bin=$(dirname "$(readlink -f "$dm")")
-py=$bin/python3
-[ -x "$py" ] || py=$bin/python
-[ -x "$py" ] || { echo "quality-compare: no Python next to $dm" >&2; exit 2; }
-exec "$py" "$(dirname "$0")/quality/compare.py" "$@"
+command -v "${DSD_MEASURE:-dsd-measure}" >/dev/null || { echo "quality-compare: dsd-measure is not on PATH" >&2; exit 2; }
+exec python3 "$(dirname "$0")/quality/compare.py" "$@"

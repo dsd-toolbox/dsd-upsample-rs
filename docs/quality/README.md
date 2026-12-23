@@ -15,7 +15,7 @@ modulators. [DSD512 and DSD1024](dsd512-1024.md): both high rates against dsd-me
 ## What is measured
 
 The suite is [`suites/upconverter.toml`](../../suites/upconverter.toml): a dsd-measure suite with
-dsd-measure 0.1.4 pinned in it. The converter is run as a black box through its command line.
+the commit of the Rust dsd-measure pinned in it. The converter is run as a black box through its command line.
 Every conversion is measured twice per build:
 
 - **Part (a), equal explicit settings**: the same `--gain -3 --order 6` on both builds, so the
@@ -75,31 +75,22 @@ The conversions:
 | DSD64 to DSD128, DSD256 | DSD64 made from 44.1 kHz by dsd-measure's reference modulator | class B; the figures include that DSD64 stage |
 
 For each conversion and build the page gives SINAD (= −THD+N) and THD of a 1 kHz tone at
-0 dB SACD input, the A-weighted noise floor and dynamic range (20 Hz to 20 kHz), and the null
-depth between the two builds. The null test converts one DSD64 source (dsd-measure's multitone
-signal) with each build along the same path, decodes both outputs with the reference decoder and
-compares them with `dsd-measure null`. Only equal input rate, output rate and format are
-compared; a conversion that the previous build does not accept is listed without a comparison.
+0 dB SACD input, the A-weighted noise floor and dynamic range (20 Hz to 20 kHz), and whether the two
+builds write the same bytes: a 32-tone multitone (as PCM, or as DSD64 made by dsd-measure's reference
+modulator) goes through both, and the outputs are compared by SHA-256. Only equal input rate, output rate
+and format are compared; a conversion that the previous build does not accept is listed without a comparison.
+Pages up to 0.1.1 also give a null depth; that needs a decoder for DSD128 and DSD256, which the Rust
+dsd-measure does not offer on the command line yet.
 
 Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), which is 6.02 dB below
 dsd-measure's convention, and then applies its gain. Each device in the suite gives the correction
 at a gain of 0 dB (`level_ref_db`: 6.0206 dB for PCM input, 0 for DSD input), and
-`tools/quality-compare.sh` passes dsd-measure `level_ref_db` minus the build's gain. The null test
-undoes each build's gain the same way before the two outputs are compared.
+`tools/quality-compare.sh` passes dsd-measure `level_ref_db` minus the build's gain.
 
 Not measured: alias (image) rejection. dsd-measure measures it for DSD-to-PCM devices only.
 
 ## Known limits
 
-- Null test, dsd-measure 0.1.2: it aligns the two outputs over their full bandwidth. When the
-  two builds' modulators take different paths (any change of level or settings in part (b)),
-  their shaped noise above 20 kHz is uncorrelated and, at DSD64 and DSD128, louder than the
-  audio band, so the alignment fails and reports a depth near 0 dB with inverted polarity and a
-  large delay. `tools/quality/null-chain.py` therefore low-passes both outputs at 24 kHz (and
-  undoes each build's gain) before the comparison: with it, part (b) of 0.1.0-rc1 against the
-  −6 dB default nulls by 96 dB (PCM to DSD64), 135 dB (PCM to DSD128), 142 dB (DSD64 to
-  DSD128) and 154 dB (PCM to DSD256). A null depth under 40 dB is still checked by hand before it
-  is quoted.
 - Dynamic range at DSD128: the noise under a −60 to −80 dB SACD tone at DSD128 depends on the
   signal's history. Started with a ramp it sits about 10 dB below the converter's noise at
   higher levels (A-weighted dynamic range about 162 dB); started abruptly, after a louder
@@ -110,9 +101,6 @@ Not measured: alias (image) rejection. dsd-measure measures it for DSD-to-PCM de
   profile, and a change elsewhere in the chain can move the figure by about 10 dB without any
   change of the converter's noise. A DSD128 dynamic-range change beyond repeatability is
   therefore checked against the state of both builds before it is explained or failed.
-  `tools/quality/low-level-state.py CLI 48000 128 -3 -60` shows it: one line per start (abrupt,
-  ramped, after a louder passage, after silence), the dynamic range of each 0.74 s window over
-  12 s.
 
 ## Repeatability
 
@@ -139,10 +127,11 @@ case counts, the builds' SHA-256 and a run in which the check fails on purpose.
 
 ## Run it
 
-On Linux, with dsd-measure 0.1.4 installed (`pipx install
-git+https://github.com/dsd-toolbox/dsd-measure@905a1551a7fd18b56f79c2f4bfb694d1543d094a`, the pinned commit; tags can move) and the two release binaries:
+On Linux, with Rust, Python 3.11 or later (its standard library) and the two release binaries. The first
+command builds the pinned dsd-measure and prints the path of the program; put that folder on your `PATH`:
 
 ```sh
+tools/quality/build-dsd-measure.sh target/dsd-measure
 tools/quality-compare.sh old/dsd-upsample new/dsd-upsample 0.1.0
 ```
 
@@ -167,12 +156,7 @@ machine and run once more with a `--merge` for each. Every device report and nul
 where it ran (host, CPU, wall time, peak memory of its largest process) next to it
 (`NAME.host.json`); the page names the CPUs and `summary.json` keeps the rest.
 
-The gate uses dsd-measure's full profile (the suite's `profile`). Memory is no longer the limit: with
-dsd-measure 0.1.4 the PCM to DSD128, PCM to DSD256 and DSD64 to DSD256 devices, one after the other with their
-converters and the file cache counted, stayed under 5 GiB, and the largest single process under 2 GiB
-(23 December 2026). dsd-measure 0.1.2 kept whole 60 s records in memory and needed up to 36 GB for one DSD256
-conversion, so a gate run of an old tag, which installs 0.1.2, still needs that much. The peak memory in
-`NAME.host.json` leaves out dsd-measure's worker processes. While iterating, run
+The gate uses dsd-measure's full profile (the suite's `profile`). While iterating, run
 `tools/quality-compare.sh --dry-run --profile quick OLD-CLI NEW-CLI VERSION`: both parts for two
 builds take about 30 minutes with `--jobs 8` on a Ryzen AI 9 HX 370 with 12 threads (the
 DSD64-input rows take longest: the reference modulator runs in every test) and stay under 20 GB.

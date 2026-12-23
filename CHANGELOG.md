@@ -4,13 +4,6 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
-
-### Fixed
-- A WAV file that ends before the length its header declares is refused, like DSF, DFF and FLAC files.
-  Before, it was converted without a word up to where it ended. `--salvage` converts what is there and says
-  what is missing. A streamed WAV without a length (sizes 0 or 0xFFFFFFFF) is still accepted.
-
 ## 0.3.0 - 2026-12-24
 
 Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of
@@ -67,11 +60,17 @@ processor instructions. The Rust interface changes in ways that break callers (s
   instead of as `\u2028` and `\u2029`. Both are valid JSON.
 
 ### Fixed
+- A WAV file that ends before the length its header declares is refused, like DSF, DFF and FLAC files.
+  Before, it was converted without a word up to where it ended. `--salvage` converts what is there and says
+  what is missing. A streamed WAV without a length (sizes 0 or 0xFFFFFFFF) is still accepted.
 - `Stream`: an error from the `emit` callback makes every later call fail. Before, the output of that
   call was lost and the stream went on, with a gap and a wrong length. In the C interface, a callback
   that returns non-zero makes the stream unusable after `DSDUP_ERR_CANCELLED` (free it).
 
 ### Tests and tools
+- The release comparison and the DSD512/DSD1024 check use the Rust version of dsd-measure, at the commit
+  `suites/upconverter.toml` names. The comparison says whether two builds write the same bytes; it gives no null
+  depth any more.
 - A registered filter or modulator is measured before it can ship: stability, flatness and in-band
   noise (`tests/registry_gate.rs`).
 - Peak memory does not grow with track length (`mem_length`): 44.1 to 192 kHz and DSD64 in, stereo and
