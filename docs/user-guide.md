@@ -242,7 +242,16 @@ mode is what uses a large machine.
 
 ## DSD512 and DSD1024
 
-**Not yet quality-checked:** the dsd-measure validation of these two rates follows in 0.2.1.
+**Quality:** every order (5 to 8) of the default modulator meets all limits of dsd-measure's check for DSD512 and DSD1024
+modulators ([report](quality/dsd512-1024.md)). With the defaults, from PCM:
+
+| | DSD256 | DSD512 | DSD1024 |
+|---|--:|--:|--:|
+| Noise 20 Hz to 20 kHz, dBFS | −182.8 | −191.8 | −192.5 |
+| Noise 20 Hz to 100 kHz, dBFS | −101.8 | −140.8 | −179.2 |
+| THD+N, 1 kHz at 0 dB SACD input, dB | −167.2 | −177.1 | −173.1 |
+
+The `second-order` modulator does not meet them. The gain over DSD256 is above the audio band; in the band all three are far below any source.
 
 `--rate 512` writes DSD512 (22.5792 MHz) and `--rate 1024` writes DSD1024 (45.1584 MHz), from
 every input the converter accepts. Three things differ from the lower rates:
@@ -269,8 +278,7 @@ every input the converter accepts. Three things differ from the lower rates:
   typical hardware does not have ([design note, players and DACs](dsd512-1024-design.md#players-and-dacs)).
 
 The settings are the same as at the other rates: order 6 by default, orders 5 to 8 accepted,
-gain −6 dB. The noise and distortion figures of the two rates are not published yet: they
-come with the validation report ([design note, validation plan](dsd512-1024-design.md#validation-plan)).
+gain −6 dB.
 DSD512 and DSD1024 are output rates only; as input the converter reads DSD64, DSD128 and
 DSD256.
 
