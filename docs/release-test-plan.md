@@ -130,7 +130,7 @@ The pinned measurement suite (`suites/upconverter.toml` in this repository, whic
 [dsd-measure](https://github.com/dsd-toolbox/dsd-measure) version it runs with)
 runs on the candidate and on the previous release (before the first release: the previous
 candidate), on the same machine and inputs: PCM to DSD at every output rate, with dsd-measure's
-full profile (about 24 GB of memory per parallel job).
+full profile (under 5 GB of memory per parallel job).
 
 - Run: `tools/quality-compare.sh PREVIOUS-CLI CANDIDATE-CLI VERSION`
   ([how it measures](quality/README.md)).
@@ -141,6 +141,16 @@ full profile (about 24 GB of memory per parallel job).
 - Passes when: no change beyond the suite's stated repeatability, in either part (equal explicit
   settings, and each build's defaults), or a change that is explained and accepted in the design
   decisions and recorded in the suite, which marks it "explained by decision".
+
+**DSD512 and DSD1024.** The suite above ends at DSD256, because its profile is made for the lower
+rates. The two high rates are judged by dsd-measure's `modcheck` against its fixed limits:
+
+- Run: `tools/quality/modcheck.py CANDIDATE-CLI --out target/quality/modcheck` (gate form, all
+  shipped orders from PCM and order 6 from DSD64). When a modulator table, an interpolation filter or
+  the default gain changes, run it with `--full` and write
+  [the report](quality/dsd512-1024.md) again from `--tables`.
+- Passes when: every row of every shipped order is inside its limit at both rates, and the control
+  (`second-order`, a far simpler modulator) fails. The script's exit status says both.
 
 Salvage mode needs no measurement of its own. The undamaged parts of a salvaged output are
 byte-identical to the normal conversion of a file holding the same samples, with each gap
@@ -155,7 +165,7 @@ input filter, or the combinations of order and output rate the library accepts
 (`accepted_orders`), the 60 s set of
 [modulator design](modulator-design.md#acceptance-gate) runs on every accepted combination at
 the defaults and with `--gain -3`:
-`python tools/stability/gate.py run --work target/gate --cands 64:5:default,64:6:default,64:7:default,64:8:default,128:5:default,128:6:default,128:7:default,256:5:default,256:6:default,256:7:default,256:8:default --louder`
+`python tools/stability/gate.py run --work target/gate --cands 64:5:default,64:6:default,64:7:default,64:8:default,128:5:default,128:6:default,128:7:default,256:5:default,256:6:default,256:7:default,256:8:default,512:5:default,512:6:default,512:7:default,512:8:default,1024:5:default,1024:6:default,1024:7:default,1024:8:default --louder`
 (the full command with `--hot` and the table and headroom steps is in
 [modulator design](modulator-design.md#acceptance-gate)). The 1.5 s version
 of the same set is part of every change (`tests/stability.rs`).

@@ -10,7 +10,7 @@ conclusion.
 Releases: [0.1.0](0.1.0.md) (against its previous candidate), [0.1.1](0.1.1.md) (byte
 identity with 0.1.0). [Filter presets](filter-presets.md): the measured figures of the
 minimum-phase, apodizing and long filters. [Modulators](modulators.md): the registered
-modulators.
+modulators. [DSD512 and DSD1024](dsd512-1024.md): both high rates against dsd-measure's limits.
 
 ## What is measured
 
@@ -167,9 +167,12 @@ machine and run once more with a `--merge` for each. Every device report and nul
 where it ran (host, CPU, wall time, peak memory of its largest process) next to it
 (`NAME.host.json`); the page names the CPUs and `summary.json` keeps the rest.
 
-The gate uses dsd-measure's full profile (the suite's `profile`). With dsd-measure 0.1.2 it needed
-more than 20 GB for a single DSD256 conversion (the 60 s stability holds are held in memory
-whole; the peak with 0.1.4 is not yet measured: the first candidate gate with it, on v0.2.0-rc3, was killed (-9, out of memory) in a DSD256 conversion before it wrote any `NAME.host.json`), so `--jobs` is set by memory, not by cores: plan for 24 GB per job. While iterating, run
+The gate uses dsd-measure's full profile (the suite's `profile`). Memory is no longer the limit: with
+dsd-measure 0.1.4 the PCM to DSD128, PCM to DSD256 and DSD64 to DSD256 devices, one after the other with their
+converters and the file cache counted, stayed under 5 GiB, and the largest single process under 2 GiB
+(23 December 2026). dsd-measure 0.1.2 kept whole 60 s records in memory and needed up to 36 GB for one DSD256
+conversion, so a gate run of an old tag, which installs 0.1.2, still needs that much. The peak memory in
+`NAME.host.json` leaves out dsd-measure's worker processes. While iterating, run
 `tools/quality-compare.sh --dry-run --profile quick OLD-CLI NEW-CLI VERSION`: both parts for two
 builds take about 30 minutes with `--jobs 8` on a Ryzen AI 9 HX 370 with 12 threads (the
 DSD64-input rows take longest: the reference modulator runs in every test) and stay under 20 GB.
