@@ -59,8 +59,12 @@ NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`,
 branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
 workflow. `lab-perf` has one slot: performance jobs never overlap.
 
-`lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: one PCM to DSD256 conversion peaks at
-33 to 36 GiB, above the 24 GB cap of `lab-gate`. The `quality` merge job stays on `lab-gate`.
+`lab-bigmem` (one slot, container limit 38 GiB) runs `quality-dsd256` and `quality-low`: with dsd-measure 0.1.2 one
+PCM to DSD256 conversion needed 33 to 36 GiB, above the 24 GB cap of `lab-gate`. With 0.1.4 it stays under
+5 GiB, so both jobs can go back to `lab-gate`; gates of tags older than that pin still need the large runner. The `quality` merge job stays on `lab-gate`.
+
+`lab-long` runs the jobs of `deep-campaign.yml`. Its runners serve no pull request jobs, so a suite of
+several hours holds no slot that a check waits for.
 
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
 build argument, default `<lab-registry>/lab/ci-gate@sha256:2dec6c217647a76b6f7135c9096cd537c5c9fc017dd8c69597c60e341b09232d`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and

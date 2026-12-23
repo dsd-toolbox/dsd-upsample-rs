@@ -9,6 +9,8 @@
 //!
 //! The table of peaks is printed, and written to the file named by `MEM_LENGTH_TSV`.
 //! `MEM_LENGTH_SCALE` multiplies both lengths (default 1; the gate may use more).
+//! `MEM_LENGTH_CASES` (comma-separated case names) runs only those cases, so CI can spread them over jobs (tools/test-shard.py);
+//! an unknown name is an error, and unset runs every case.
 //!
 //! DSD2048 is not an output of this release; the design rule (peak depends on the block
 //! size and the rate, not the length) is checked up to DSD1024, the highest output.
@@ -240,12 +242,30 @@ fn main() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1.0);
+    let only: Option<Vec<String>> = std::env::var("MEM_LENGTH_CASES")
+        .ok()
+        .map(|v| v.split(',').map(str::to_owned).collect());
+    if let Some(only) = &only {
+        for n in only {
+            assert!(
+                CASES.iter().any(|c| c.name == n),
+                "MEM_LENGTH_CASES names an unknown case: {n}"
+            );
+        }
+    }
     let dir = std::env::temp_dir().join(format!("dsdup-memlen-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("out.dsf");
     let mut table = String::from("case\tshort_s\tlong_s\tshort_peak_bytes\tlong_peak_bytes\tshort_serial_bytes\tlong_serial_bytes\n");
     let mut failed = Vec::new();
     for c in &CASES {
+        if only
+            .as_ref()
+            .is_some_and(|o| !o.iter().any(|n| n == c.name))
+        {
+            continue;
+        }
+        let started = std::time::Instant::now();
         let ext = match c.src {
             Src::Pcm { .. } => "wav",
             Src::Dsd { .. } => "dsf",
@@ -281,6 +301,7 @@ fn main() {
             mib(long_serial),
             if ok { "ok" } else { "GROWS" }
         );
+        println!("  ({:.1} s)", started.elapsed().as_secs_f64());
         table.push_str(&format!(
             "{}\t{s_short}\t{s_long}\t{short}\t{long}\t{short_serial}\t{long_serial}\n",
             c.name

@@ -20,15 +20,17 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | Job | Where | Trigger |
 |---|---|---|
 | `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
-| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (10m cap, cancel-in-progress) |
-| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (the only lab job left on a push of `main`: the pipeline and gate self-tests have no GitHub twin; devsys#2410) (always runs, 10m cap) |
-| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR (15m cap; 4m fuzz + cold build headroom) |
-| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
-| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR (10m cap) |
+| `test-shard` (4 jobs, `make check` split: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (cancel-in-progress), push to `main` (10m cap per shard) |
+| `test` (green when every shard passed) | `.forgejo/workflows/ci.yml` | PR |
+| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
+| `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR, push to `main` (15m cap; 4m fuzz + cold build headroom) |
+| `msrv` (`cargo check --all-targets` on Rust 1.83) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `musl` (musl shared library link check) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `asan` (C leak loop, 100 iterations) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `deny` (`cargo deny` workspace + `fuzz/`) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `fast-ok` (every job above passed) | `.forgejo/workflows/ci.yml` | PR (5m cap) |
 | `published-text`, `fast-lane`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
 | `gate-dry-run` (not a workflow check yet) | `.forgejo/pipeline/gate_dry_run.py` | no workflow runs it; a pull request that changes the candidate gate is dry-run by hand (see `docs/lab-ci.md`) |
 | `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
@@ -71,12 +73,26 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 
 ## Before merge
 
-`.forgejo/workflows/ci.yml` runs on every pull request, and on every push to `main` only the `doc` job (devsys#2410: GitHub runs the rest on public main). The jobs run at
-the same time, so the wall clock is the slowest job, not the sum. A new push to the same branch
-cancels the run already in progress (`cancel-in-progress: true`).
+`.forgejo/workflows/ci.yml` runs on every pull request and on every push to `main`. The jobs run at
+the same time, so the wall clock is the slowest job, not the sum. A new push to a pull request
+cancels the run already in progress. Runs on `main` are set to queue behind each other instead.
+On 23 December 2026 three runs on `main` still ended cancelled after a newer merge, and the cause is
+not known yet. A cancelled run says nothing about its commit: read the newest finished run on `main`.
+
+The debug tests (`make check`) run as four `test-shard` jobs, because two test programs take most of
+the time. `mem_length-1` and `mem_length-2` each run part of the `mem_length` cases, `stability` runs
+the stability tests, and `rest` runs the lints, the Python tests and every other test. A new test
+program runs in `rest` without any change to the split. Before its tests, `rest` runs
+`tools/test-shard.py --check`, which fails when a `mem_length` case is in no part or in two. The job
+`test` is green only when all four shards passed, or when the change is documentation only.
+
+`fast-ok` runs last on a pull request and gives one result for the whole workflow. It is green only
+when every other job succeeded: a failed, cancelled or unexpectedly skipped job makes it red. On a
+push to `main` it does not run, so read the result of each job there.
 
 A pull request that only edits Markdown under `docs/` (not `docs/quality/` or `docs/options.md`)
-skips the Rust jobs. The documentation job still runs the Python checks and the release-notes check.
+skips the Rust jobs, and `fast-ok` accepts those skips. The documentation job still runs the Python
+checks and the release-notes check. A push to `main` always runs the Rust jobs.
 
 Most jobs stop after 10 minutes. `fuzz-smoke` stops after 15 minutes so a cold build plus four
 60-second fuzz targets has headroom (5m10s measured warm). On the PR #359 head, measured durations
@@ -130,8 +146,9 @@ machine. The per-test split of that run was not recorded.
 ### The deep campaign runs in small units
 
 `deep-campaign.yml` runs one suite as up to 16 shards (8 by default), two at a time. Under Miri every
-test of the four crates is a unit of its own with a limit of one hour, so a slow test cannot hide
-the others. A unit counts only if it finished: `summary` lists each shard's scope, host and
+unit test of the three library crates is a unit of its own with a limit of one hour, so a slow test
+cannot hide the others. The suites `miri`, `asan`, `lsan` and `valgrind` build with `--lib`, so the
+unit tests of the command-line crate, which has no library, are in none of them. A unit counts only if it finished: `summary` lists each shard's scope, host and
 duration, and is red when a shard failed, ran out of time or left no result. Tests marked
 `#[ignore]` (studies and timings) are not units and are listed by name.
 
@@ -166,8 +183,9 @@ minutes, and the leak loop 2 minutes 5 seconds.
 
 ## After this change
 
-A code pull request runs 10 jobs in `.forgejo/workflows/ci.yml` plus the helper checks, all
-finishing in about 5 minutes wall clock (measured on PR #359). A push to `main` on GitHub starts
+A code pull request runs 15 jobs in `.forgejo/workflows/ci.yml` (four of them test shards) plus the
+helper checks. Before the tests were split it was 11 jobs, finishing in about 5 minutes wall clock
+(measured on PR #359). A push to `main` on GitHub starts
 only 2 short jobs (`check` and `lint`) instead of the full matrix, Miri shards, fuzz and TSan.
 Heavy checks stay on the GitHub nightly schedule (staggered on odd minutes), `workflow_dispatch`,
 `v*` tags, and the release-candidate gate.
