@@ -46,11 +46,12 @@ fn main() {
 #[cfg(target_os = "linux")]
 mod linux {
     use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-    use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdRead, DsdWrite};
     use dsd_upsample::dsd2pcm::wav::WavFormat;
-    use dsd_upsample::dsd2pcm::{Error, Input, PcmRate};
+    use dsd_upsample::dsd2pcm::PcmRate;
+    use dsd_upsample::io::{DsdInfo, DsdRead, DsdWrite};
     use dsd_upsample::testsignal::{self, Sine};
     use dsd_upsample::{convert, convert_file, convert_file_with, is_cancelled, Options, Output};
+    use dsd_upsample::{Error, Input};
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::io::Cursor;
     use std::path::{Path, PathBuf};
@@ -140,11 +141,7 @@ mod linux {
 
     impl DsdRead for Short {
         fn info(&self) -> DsdInfo {
-            DsdInfo {
-                channels: 2,
-                sample_rate: 11_289_600,
-                samples: 1 << 32,
-            }
+            DsdInfo::new(2, 11_289_600, 1 << 32)
         }
         fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             if self.0 == 0 {
@@ -366,10 +363,10 @@ mod linux {
     fn run(ins: &Inputs, rounds: usize, fault: Fault, warm: bool) -> (Vec<Row>, Vec<String>) {
         let inject = |kind: usize| match fault {
             Fault::None => {}
-            Fault::LeakEvery(n) => std::mem::forget(vec![0u8; n]),
+            Fault::LeakEvery(n) => std::mem::forget(std::hint::black_box(vec![0u8; n])),
             Fault::LeakOn(k, n) => {
                 if KINDS[kind].name == k {
-                    std::mem::forget(vec![0u8; n]);
+                    std::mem::forget(std::hint::black_box(vec![0u8; n]));
                 }
             }
             Fault::StrayThreadOn(k, d) => {

@@ -2,6 +2,7 @@
 name = "dsd-upsample-fuzz"
 version = "0.0.0"
 publish = false
+license = "MIT OR Apache-2.0"
 edition = "2021"
 
 [package.metadata]
@@ -26,15 +27,15 @@ doc = false
 bench = false
 
 [[bin]]
-name = "cli_args"
-path = "fuzz_targets/cli_args.rs"
+name = "salvage"
+path = "fuzz_targets/salvage.rs"
 test = false
 doc = false
 bench = false
 
 [[bin]]
-name = "salvage"
-path = "fuzz_targets/salvage.rs"
+name = "capi"
+path = "fuzz_targets/capi.rs"
 test = false
 doc = false
 bench = false

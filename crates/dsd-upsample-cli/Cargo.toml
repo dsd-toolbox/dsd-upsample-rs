@@ -4,7 +4,7 @@ description = "Command-line DSD upconverter"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-rust-version.workspace = true
+rust-version = "1.85"
 repository.workspace = true
 readme = "../../README.md"
 keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
@@ -15,6 +15,14 @@ name = "dsd-upsample"
 path = "src/main.rs"
 
 [dependencies]
-dsd-upsample = { path = "../dsd-upsample", version = "=0.2.0" }
-ctrlc = { version = "3.4", features = ["termination"] }
-same-file = "1.0.6"
+dsd-upsample.workspace = true
+clap.workspace = true
+# SIGINT, SIGTERM (and SIGHUP on Unix) set the cancel flag.
+signal-hook.workspace = true
+# The `--json` lines.
+serde.workspace = true
+serde_json.workspace = true
+same-file.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

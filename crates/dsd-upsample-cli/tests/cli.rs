@@ -8,12 +8,13 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_dsd-upsample"))
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let d =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::Builder::new()
+        .prefix(&format!("dsdup-{name}-"))
+        .tempdir()
+        .unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 fn names(dir: &Path) -> Vec<Vec<u8>> {
@@ -48,7 +49,7 @@ fn version() {
 fn latin1_file_names() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
-    let d = scratch("latin1");
+    let (_guard, d) = scratch("latin1");
     let inp = d.join(OsStr::from_bytes(b"caf\xe9.dsf"));
     let st = bin()
         .arg("gen")
@@ -102,7 +103,7 @@ fn latin1_file_names() {
 #[test]
 fn ctrl_c_removes_the_partial_output() {
     use std::io::BufRead;
-    let d = scratch("sigint");
+    let (_guard, d) = scratch("sigint");
     let inp = d.join("in.dsf");
     let st = bin()
         .arg("gen")
@@ -134,11 +135,13 @@ fn ctrl_c_removes_the_partial_output() {
             first.contains(r#""event":"progress""#),
             "first event: {first}"
         );
-        let kill = Command::new("kill")
-            .args(["-INT", &child.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(kill.success());
+        // Not the `kill` program: minimal userlands (debian:12 without procps) lack it.
+        extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        const SIGINT: i32 = 2;
+        // SAFETY: plain syscall wrapper on the pid of our own live child.
+        assert_eq!(unsafe { kill(child.id() as i32, SIGINT) }, 0);
         let rest: Vec<String> = lines.map(|l| l.unwrap()).collect();
         let o = child.wait_with_output().unwrap();
         assert_eq!(
@@ -181,7 +184,7 @@ fn help() {
 /// Exit statuses: 2 for a usage error (nothing converted), 1 for a conversion or I/O error.
 #[test]
 fn exit_statuses() {
-    let d = scratch("exit");
+    let (_guard, d) = scratch("exit");
     let inp = d.join("in.dsf");
     assert!(bin()
         .arg("gen")
@@ -271,7 +274,7 @@ fn exit_statuses() {
 /// `--help` or `--version` after it are file names.
 #[test]
 fn double_dash_ends_options() {
-    let d = scratch("dashdash");
+    let (_guard, d) = scratch("dashdash");
     let st = bin()
         .current_dir(&d)
         .args(["gen", "--seconds", "0.05", "--", "-in.dsf"])
@@ -286,14 +289,16 @@ fn double_dash_ends_options() {
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(d.join("--out.dsf").is_file());
-    // without `--`, "--out.dsf" is an (unknown) option
+    // without `--`, "-in.dsf" and "--out.dsf" are (unknown) options
     let o = bin()
         .current_dir(&d)
         .args(["-in.dsf", "--out.dsf", "--rate", "128"])
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("unknown option --out.dsf"));
+    // clap reads "-in.dsf" as short flags, so it names the first unknown flag
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("unknown option"), "{err}");
     // --help after `--` is a file name, not a request for help
     let o = bin()
         .current_dir(&d)
@@ -311,10 +316,40 @@ fn double_dash_ends_options() {
     std::fs::remove_dir_all(&d).unwrap();
 }
 
+/// An option's value may start with `-` or `--`: it is the value, not another option.
+#[test]
+fn option_values_may_start_with_a_dash() {
+    let (_guard, d) = scratch("dashvalue");
+    let inp = d.join("in.dsf");
+    assert!(bin()
+        .arg("gen")
+        .arg(&inp)
+        .args(["--seconds", "0.05"])
+        .status()
+        .unwrap()
+        .success());
+    for dir in ["-out", "--out"] {
+        std::fs::create_dir(d.join(dir)).unwrap();
+        let o = bin()
+            .current_dir(&d)
+            .arg(&inp)
+            .args(["--rate", "128", "--out-dir", dir])
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "{dir}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(names(&d.join(dir)), [b"in.dsf".to_vec()], "{dir}");
+    }
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
 /// Options of the other mode are refused with a message naming the mode, not ignored.
 #[test]
 fn options_of_the_other_mode_are_refused() {
-    let d = scratch("modes");
+    let (_guard, d) = scratch("modes");
     let inp = d.join("in.dsf");
     assert!(bin()
         .arg("gen")
@@ -396,7 +431,7 @@ fn json_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 /// convert to an empty file without a word).
 #[test]
 fn zero_sample_header_is_refused() {
-    let d = scratch("zero");
+    let (_guard, d) = scratch("zero");
     let inp = d.join("in.dsf");
     gen_tone(&inp, "-6", "0.1");
     let mut b = std::fs::read(&inp).unwrap();
@@ -424,7 +459,7 @@ fn zero_sample_header_is_refused() {
 /// totals, and a warning when a large share of the samples was limited.
 #[test]
 fn json_done_events_carry_the_counters() {
-    let d = scratch("json");
+    let (_guard, d) = scratch("json");
     let (quiet, loud) = (d.join("quiet.dsf"), d.join("loud.dsf"));
     gen_tone(&quiet, "-20", "0.1");
     gen_tone(&loud, "0", "0.1");
@@ -482,7 +517,7 @@ fn json_done_events_carry_the_counters() {
 /// single-file mode; the output is converted unchanged.
 #[test]
 fn dc_offset_warning() {
-    let d = scratch("dc");
+    let (_guard, d) = scratch("dc");
     // Channel 0: a first-order sigma-delta stream of -0.71 DC plus a 1 kHz tone.
     let n = 2_822_400 / 10 / 8 * 8;
     let mut ch = vec![vec![0u8; n / 8]; 2];
@@ -498,7 +533,7 @@ fn dc_offset_warning() {
     ch[1] = vec![0x69; n / 8];
     let inp = d.join("dc.dsf");
     {
-        use dsd_upsample::dsd2pcm::io::DsdWrite;
+        use dsd_upsample::io::DsdWrite;
         let f = std::io::BufWriter::new(std::fs::File::create(&inp).unwrap());
         let mut w = dsd_upsample::dsd2pcm::dsf::DsfWriter::new(f, 2, 2_822_400, None).unwrap();
         w.write_bytes(&ch).unwrap();
@@ -548,7 +583,7 @@ fn wav_with_burst(path: &Path, burst: usize) {
 /// with none gets no such line, and batch mode adds a total.
 #[test]
 fn limited_samples_are_reported_however_few() {
-    let d = scratch("limited");
+    let (_guard, d) = scratch("limited");
     let (clean, loud) = (d.join("clean.wav"), d.join("loud.wav"));
     wav_with_burst(&clean, 0);
     wav_with_burst(&loud, 40);
@@ -623,7 +658,7 @@ fn limited_samples_are_reported_however_few() {
 /// the gap on stderr and exit status 3; a whole input is converted as usual (exit 0).
 #[test]
 fn salvage_exit_status_and_report() {
-    let d = scratch("salvage");
+    let (_guard, d) = scratch("salvage");
     let whole = d.join("whole.dsf");
     gen_tone(&whole, "-20", "0.3");
     let bytes = std::fs::read(&whole).unwrap();
@@ -730,7 +765,7 @@ fn salvage_note_needs_salvage_and_reaches_the_tag() {
         bytes.windows(needle.len()).any(|w| w == needle)
     }
     const NOTE: &[u8] = b"damaged input converted in salvage mode";
-    let d = scratch("salvage-note");
+    let (_guard, d) = scratch("salvage-note");
     let whole = d.join("whole.dsf");
     gen_tone(&whole, "-20", "0.3");
     let bytes = std::fs::read(&whole).unwrap();

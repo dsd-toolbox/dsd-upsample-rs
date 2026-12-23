@@ -72,7 +72,9 @@ as the release workflow makes them). On an older system, build from crates.io in
 
 ## Tested
 
-Linux x86_64 (since 0.1.0). Linux aarch64 archives (`aarch64-unknown-linux-gnu`, same layout and checks) are added to a release a little after the other files; the release notes say "the Linux aarch64 files follow" until they are there. If a release does not list one yet, build with `cargo install`. The [ARM test plan](../arm64-test-plan.md) says what is tested.
+Linux x86_64 (since 0.1.0). Linux aarch64 release archives are built and tested natively by a
+separate workflow (`release-arm.yml`) and added after the other release files; the candidate gate
+also runs an advisory `arm64` job on real ARM hardware ([ARM test plan](../arm64-test-plan.md)).
 
 ## See also
 

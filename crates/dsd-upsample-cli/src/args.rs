@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Argument parsing: splitting the command line and reading the conversion options. No
-//! files are touched here, so the fuzz target `cli_args` can include this file and feed
-//! it arbitrary argument vectors.
+//! Argument parsing: splitting the command line (clap) and reading the conversion options.
+//! No files are touched here.
 
+use clap::{value_parser, Arg, ArgAction, Command};
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::{FilterPreset, Options, Output};
 use std::ffi::{OsStr, OsString};
@@ -51,9 +51,21 @@ pub(crate) struct Args {
 pub(crate) const OS_OPTIONS: [&str; 4] = ["out-dir", "suffix", "preset", "room"];
 
 /// Options of a conversion that take a value (`--tag` among them).
-pub(crate) const CONVERT_VALUES: [&str; 13] = [
-    "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
-    "filter", "preset", "room",
+pub(crate) const CONVERT_VALUES: [&str; 14] = [
+    "rate",
+    "order",
+    "gain",
+    "cutoff",
+    "limit",
+    "format",
+    "tag",
+    "out-dir",
+    "jobs",
+    "suffix",
+    "filter",
+    "preset",
+    "room",
+    "modulator",
 ];
 /// Options of a conversion without a value.
 pub(crate) const CONVERT_FLAGS: [&str; 6] = [
@@ -73,24 +85,50 @@ pub(crate) fn before_end(args: &[OsString]) -> impl Iterator<Item = &OsString> {
     args.iter().take_while(|a| *a != "--")
 }
 
-/// Splits the arguments of a conversion or (`gen`) of the test signal generator. Arguments
-/// are [`OsString`]s: positional arguments (paths) and the values of [`OS_OPTIONS`] need
-/// not be valid UTF-8; option names and other values must be. An argument starting with
-/// `--` is an option; after a bare `--`, every argument is positional. Options of the other
-/// mode and unknown options are usage errors.
-pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
+/// The clap command for a conversion or (`gen`) of the test signal generator. `--help`,
+/// `--version` and the `--list-*` options are handled by `main` before this runs.
+fn command(gen: bool) -> Command {
     let (values, flags): (&[&str], &[&str]) = if gen {
         (&GEN_VALUES, &[])
     } else {
         (&CONVERT_VALUES, &CONVERT_FLAGS)
     };
-    let mut a = Args {
-        pos: Vec::new(),
-        kv: Vec::new(),
-        os_kv: Vec::new(),
-        tags: Vec::new(),
-        flags: Vec::new(),
-    };
+    let mut cmd = Command::new("dsd-upsample")
+        .disable_help_flag(true)
+        .disable_version_flag(true)
+        .disable_help_subcommand(true)
+        .arg(
+            Arg::new("pos")
+                .num_args(0..)
+                .value_parser(value_parser!(OsString)),
+        );
+    for &k in values {
+        cmd = cmd.arg(
+            Arg::new(k)
+                .long(k)
+                .num_args(1)
+                .allow_hyphen_values(true)
+                .action(ArgAction::Append)
+                .value_parser(value_parser!(OsString)),
+        );
+    }
+    for &k in flags {
+        cmd = cmd.arg(Arg::new(k).long(k).action(ArgAction::SetTrue));
+    }
+    cmd
+}
+
+/// Splits the arguments of a conversion or (`gen`) of the test signal generator with clap.
+/// Arguments are [`OsString`]s: positional arguments (paths) and the values of
+/// [`OS_OPTIONS`] need not be valid UTF-8; option names and other values must be. An
+/// argument starting with `--` is an option; after a bare `--`, every argument is
+/// positional. Options of the other mode and unknown options are usage errors.
+pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
+    let m = command(gen)
+        .try_get_matches_from(
+            std::iter::once(OsString::from("dsd-upsample")).chain(args.iter().cloned()),
+        )
+        .map_err(|e| refusal(&e, gen))?;
     let utf8 = |what: &str, v: &OsString| -> Result<String, Fail> {
         v.to_str().map(str::to_string).ok_or_else(|| {
             usage(format!(
@@ -99,24 +137,25 @@ pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
             ))
         })
     };
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        if arg == "--" {
-            a.pos.extend(it.by_ref().map(PathBuf::from));
-            break;
-        }
-        if !arg.as_encoded_bytes().starts_with(b"--") {
-            a.pos.push(PathBuf::from(arg));
-            continue;
-        }
-        let s = utf8("option", arg)?;
-        let k = &s[2..];
-        if flags.contains(&k) {
-            a.flags.push(s);
-        } else if values.contains(&k) {
-            let v = it
-                .next()
-                .ok_or_else(|| usage(format!("{s} needs a value")))?;
+    let mut a = Args {
+        pos: m
+            .get_many::<OsString>("pos")
+            .into_iter()
+            .flatten()
+            .map(PathBuf::from)
+            .collect(),
+        kv: Vec::new(),
+        os_kv: Vec::new(),
+        tags: Vec::new(),
+        flags: Vec::new(),
+    };
+    let (values, flags): (&[&str], &[&str]) = if gen {
+        (&GEN_VALUES, &[])
+    } else {
+        (&CONVERT_VALUES, &CONVERT_FLAGS)
+    };
+    for &k in values {
+        for v in m.get_many::<OsString>(k).into_iter().flatten() {
             if k == "tag" {
                 let v = utf8("--tag", v)?;
                 let (key, val) = v
@@ -126,21 +165,49 @@ pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
             } else if OS_OPTIONS.contains(&k) {
                 a.os_kv.push((k.to_string(), v.clone()));
             } else {
-                a.kv.push((k.to_string(), utf8(&s, v)?));
+                a.kv.push((k.to_string(), utf8(&format!("--{k}"), v)?));
             }
-        } else if gen && (CONVERT_VALUES.contains(&k) || CONVERT_FLAGS.contains(&k)) {
-            return Err(usage(format!(
-                "{s} is a conversion option; it does not apply to gen"
-            )));
-        } else if !gen && GEN_VALUES.contains(&k) {
-            return Err(usage(format!(
-                "{s} is a gen option (test signals); it does not apply to a conversion"
-            )));
-        } else {
-            return Err(usage(format!("unknown option {s}")));
+        }
+    }
+    for &k in flags {
+        if m.get_flag(k) {
+            a.flags.push(format!("--{k}"));
         }
     }
     Ok(a)
+}
+
+/// A refused command line as a usage error; options of the other mode are named as such.
+fn refusal(e: &clap::Error, gen: bool) -> Fail {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    let arg = match e.get(ContextKind::InvalidArg) {
+        Some(ContextValue::String(s)) => Some(s.clone()),
+        _ => None,
+    };
+    if e.kind() == ErrorKind::UnknownArgument {
+        if let Some(s) = arg {
+            let k = s
+                .split(['=', ' '])
+                .next()
+                .unwrap_or("")
+                .trim_start_matches('-');
+            if gen && (CONVERT_VALUES.contains(&k) || CONVERT_FLAGS.contains(&k)) {
+                return usage(format!(
+                    "--{k} is a conversion option; it does not apply to gen"
+                ));
+            }
+            if !gen && GEN_VALUES.contains(&k) {
+                return usage(format!(
+                    "--{k} is a gen option (test signals); it does not apply to a conversion"
+                ));
+            }
+            return usage(format!("unknown option {s}"));
+        }
+    }
+    // clap's own text, without its trailing usage block and the "error: " prefix
+    let text = e.render().to_string();
+    let first = text.lines().next().unwrap_or("");
+    usage(first.trim_start_matches("error: ").to_string())
 }
 
 impl Args {
@@ -332,9 +399,14 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
     o.filter = match a.get("filter") {
         Some(f) => f
             .parse()
-            .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?,
+            .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?,
         None => preset.and_then(|p| p.filter).unwrap_or_default(),
     };
+    if let Some(m) = a.get("modulator") {
+        o.modulator = m
+            .parse()
+            .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?;
+    }
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
     o.salvage = a.flag("--salvage");

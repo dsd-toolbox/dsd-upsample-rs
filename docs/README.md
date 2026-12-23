@@ -17,14 +17,15 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 ## Use
 
-- [User guide](user-guide.md): converting files, batch mode, test tones, JSON progress,
-  troubleshooting
+- [User guide](user-guide.md): converting files, batch mode, filter presets, modulators, room
+  correction, salvage mode, test tones, JSON progress, troubleshooting
 
 ## Reference
 
 - [Options](options.md): every command-line option
 - [C interface](c-api.md): `libdsd_upsample`
 - [Rust API](https://docs.rs/dsd-upsample) on docs.rs
+- [dsd-dsp for other programs](dsd-dsp-for-consumers.md): module map, version policy and real-time rule of the DSP crate
 
 ## Internals
 
@@ -34,6 +35,8 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
   modulator defaults
 - [DSD512 and DSD1024 design note](dsd512-1024-design.md): proposal for the two new output rates and their validation plan
 - [DSD512 and DSD1024 research spike](research/dsd512-dsd1024-spike.md): implementations, papers and what they mean for the design note and its pass limits
+- [Trellis modulator research note](research/trellis.md): a small look-ahead trellis measured against the shipped loop on the acceptance gate; recommendation: no registry entry
+- [A second noise-shaping band](research/second-band.md): candidates for lower ultrasonic noise at DSD128 and DSD256, measured, with a go or no-go
 - [Resampler design](resampler-design.md): the 147/160 filter for 48 kHz-family input, its
   specification and measurements
 - [Measurements](measurements.md): noise floor, distortion, IMD, idle tones, overload, speed,
@@ -45,6 +48,7 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 - [Changelog](../CHANGELOG.md)
 - [Security policy](../SECURITY.md): how to report a vulnerability
+- [CI](ci.md): which check runs before a merge, and which runs after
 - [Release process](release.md)
 - [Release test plan](release-test-plan.md): what a release candidate must pass
 - [ARM test plan](arm64-test-plan.md): the aarch64 Linux legs, what they prove and what is not covered

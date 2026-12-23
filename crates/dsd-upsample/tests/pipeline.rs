@@ -5,10 +5,10 @@
 //! change to them is a change to the output and must be deliberate.
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
-use dsd_upsample::dsd2pcm::io::{DsdRead, PcmRead};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::dsd2pcm::Input;
+use dsd_upsample::io::{DsdRead, PcmRead};
 use dsd_upsample::testsignal::{self, Sine};
+use dsd_upsample::Input;
 use dsd_upsample::{convert, Options, Output};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
@@ -422,17 +422,20 @@ fn hot_input_is_limited_not_unstable() {
 fn bad_options_are_errors() {
     let input = dsd_input(64, &sine(-6.0, 0.01));
     for o in [
-        Options {
-            order: 4,
-            ..Options::new(Output::Dsd { mult: 256 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.order = 4;
+            o
         },
-        Options {
-            gain_db: 30.0,
-            ..Options::new(Output::Dsd { mult: 256 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.gain_db = 30.0;
+            o
         },
-        Options {
-            input_limit: Some(0.0),
-            ..Options::new(Output::Dsd { mult: 128 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 128 });
+            o.input_limit = Some(0.0);
+            o
         },
         Options::new(Output::Dsd { mult: 2048 }),
     ] {
@@ -444,7 +447,8 @@ fn bad_options_are_errors() {
 /// Converting a file onto itself (same path, or a hard link) is refused and leaves it intact.
 #[test]
 fn output_onto_input_is_refused() {
-    let dir = std::env::temp_dir().join(format!("dsdup-same-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("in.dsf");
     let bytes = dsd_input(64, &sine(-6.0, 0.01));
@@ -478,21 +482,24 @@ fn hostile_options_are_errors() {
         -120.5,
         1e308,
     ] {
-        bad.push(Options {
-            gain_db: g,
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.gain_db = g;
+            o
         });
     }
     for l in [f64::NAN, 0.0, -0.5, 1.000_001, f64::INFINITY] {
-        bad.push(Options {
-            input_limit: Some(l),
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.input_limit = Some(l);
+            o
         });
     }
     for order in [0, 1, 4, 9, usize::MAX] {
-        bad.push(Options {
-            order,
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.order = order;
+            o
         });
     }
     for mult in [0, 1, 32, 127, 2048, 4096, u32::MAX] {
@@ -548,12 +555,8 @@ fn odd_channel_counts_and_empty_inputs() {
 fn short_input_is_an_error_not_endless_silence() {
     struct Short(u16);
     impl DsdRead for Short {
-        fn info(&self) -> dsd_upsample::dsd2pcm::io::DsdInfo {
-            dsd_upsample::dsd2pcm::io::DsdInfo {
-                channels: self.0,
-                sample_rate: 2_822_400,
-                samples: 1 << 40,
-            }
+        fn info(&self) -> dsd_upsample::io::DsdInfo {
+            dsd_upsample::io::DsdInfo::new(self.0, 2_822_400, 1 << 40)
         }
         fn read_bytes(&mut self, _: usize, _: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             Ok(0)
@@ -582,7 +585,7 @@ fn short_input_is_an_error_not_endless_silence() {
 /// limit).
 #[test]
 fn short_source_is_refused_before_any_made_up_output() {
-    use dsd_upsample::dsd2pcm::io::{DsdInfo, DsdWrite, PcmInfo};
+    use dsd_upsample::io::{DsdInfo, DsdWrite, PcmInfo};
     /// Declares `declared` samples per channel, delivers `given` (DSD: bits; PCM: frames);
     /// PCM at `rate`.
     struct Src {
@@ -592,11 +595,7 @@ fn short_source_is_refused_before_any_made_up_output() {
     }
     impl DsdRead for Src {
         fn info(&self) -> DsdInfo {
-            DsdInfo {
-                channels: 2,
-                sample_rate: 2_822_400,
-                samples: self.declared,
-            }
+            DsdInfo::new(2, 2_822_400, self.declared)
         }
         fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             let n = (self.given / 8).min(max as u64) as usize;
@@ -609,11 +608,7 @@ fn short_source_is_refused_before_any_made_up_output() {
     }
     impl PcmRead for Src {
         fn info(&self) -> PcmInfo {
-            PcmInfo {
-                channels: 2,
-                sample_rate: self.rate,
-                frames: self.declared,
-            }
+            PcmInfo::new(2, self.rate, self.declared)
         }
         fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
             let n = self.given.min(max as u64) as usize;
@@ -688,7 +683,7 @@ fn short_source_is_refused_before_any_made_up_output() {
 /// (fuzzing: the input mean indexed every channel up to the count the source returned).
 #[test]
 fn unequal_channel_lengths_are_an_error() {
-    use dsd_upsample::dsd2pcm::io::{DsdInfo, PcmInfo};
+    use dsd_upsample::io::{DsdInfo, PcmInfo};
     /// Gives channel `c` `n - c` samples (or `n + c` when `longer`) and returns `n`.
     struct Skew {
         longer: bool,
@@ -704,11 +699,7 @@ fn unequal_channel_lengths_are_an_error() {
     }
     impl DsdRead for Skew {
         fn info(&self) -> DsdInfo {
-            DsdInfo {
-                channels: 2,
-                sample_rate: 2_822_400,
-                samples: 8 * 4096,
-            }
+            DsdInfo::new(2, 2_822_400, 8 * 4096)
         }
         fn read_bytes(&mut self, _: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
             for (c, o) in out.iter_mut().enumerate() {
@@ -719,11 +710,7 @@ fn unequal_channel_lengths_are_an_error() {
     }
     impl PcmRead for Skew {
         fn info(&self) -> PcmInfo {
-            PcmInfo {
-                channels: 2,
-                sample_rate: 44_100,
-                frames: 1024,
-            }
+            PcmInfo::new(2, 44_100, 1024)
         }
         fn read_frames(&mut self, _: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
             for (c, o) in out.iter_mut().enumerate() {
@@ -757,7 +744,8 @@ fn unequal_channel_lengths_are_an_error() {
 #[test]
 fn file_output_container_and_tags() {
     use dsd_upsample::{convert_file_to, Container, FileOutput};
-    let dir = std::env::temp_dir().join(format!("dsdup-tags-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 0.01))).unwrap();
@@ -766,12 +754,9 @@ fn file_output_container_and_tags() {
         ("title".to_string(), "T".to_string()),
         ("SOURCE".to_string(), "x".to_string()),
     ];
-    let file = FileOutput {
-        container: Some(Container::Dsf),
-        tags: tags.clone(),
-        no_overwrite: false,
-        salvage_note: false,
-    };
+    let mut file = FileOutput::default();
+    file.container = Some(Container::Dsf);
+    file.tags = tags.clone();
     let o = Options::new(Output::Dsd { mult: 128 });
     convert_file_to(&inp, &out, &o, &file, None).unwrap();
     let r = DsfReader::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).unwrap();
@@ -781,20 +766,15 @@ fn file_output_container_and_tags() {
     );
     // DFF and WAV output take no tags
     for c in [Container::Dff, Container::Wav] {
-        let f = FileOutput {
-            container: Some(c),
-            tags: tags.clone(),
-            no_overwrite: false,
-            salvage_note: false,
-        };
+        let mut f = FileOutput::default();
+        f.container = Some(c);
+        f.tags = tags.clone();
         assert!(convert_file_to(&inp, &out, &o, &f, None).is_err());
     }
     // no_overwrite: the existing output is refused and left as it was
     let before = std::fs::read(&out).unwrap();
-    let f = FileOutput {
-        no_overwrite: true,
-        ..FileOutput::default()
-    };
+    let mut f = FileOutput::default();
+    f.no_overwrite = true;
     let dsf_out = dir.join("out.dsf");
     std::fs::write(&dsf_out, &before).unwrap();
     assert!(convert_file_to(&inp, &dsf_out, &o, &f, None).is_err());
@@ -806,7 +786,8 @@ fn file_output_container_and_tags() {
 #[test]
 fn pcm_output_progress_and_cancel() {
     use dsd_upsample::dsd2pcm::PcmRate;
-    let dir = std::env::temp_dir().join(format!("dsdup-pcmcancel-{}", std::process::id()));
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
     std::fs::create_dir_all(&dir).unwrap();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 1.0))).unwrap();
@@ -862,7 +843,7 @@ fn dc_offset_dsf(seconds: f64) -> Vec<u8> {
         |i: usize| 0.2 * (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 2_822_400.0).sin();
     let ch = [sdm_bytes(n, |i| -0.71 + tone(i)), sdm_bytes(n, tone)];
     let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 2_822_400, None).unwrap();
-    use dsd_upsample::dsd2pcm::io::DsdWrite;
+    use dsd_upsample::io::DsdWrite;
     w.write_bytes(&ch).unwrap();
     w.finish(n as u64).unwrap();
     w.into_inner().into_inner()
@@ -925,8 +906,8 @@ fn input_mean_measures_the_dc_offset() {
 /// output).
 #[test]
 fn zero_sample_header_with_data_is_refused() {
-    let d = std::env::temp_dir().join(format!("dsdup-zero-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
+    let _guard = tempfile::tempdir().unwrap();
+    let d = _guard.path().to_path_buf();
     std::fs::create_dir_all(&d).unwrap();
     let mut bad = dsd_input(64, &sine(-6.0, 0.1));
     bad[64..72].copy_from_slice(&0u64.to_le_bytes());

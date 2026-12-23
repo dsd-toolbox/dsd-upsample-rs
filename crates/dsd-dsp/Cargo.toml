@@ -1,0 +1,13 @@
+[package]
+name = "dsd-dsp"
+description = "DSP core of dsd-upsample: filter tables, polyphase FIR, sigma-delta modulators (no I/O)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["dsd", "audio", "dsp", "sigma-delta", "fir"]
+categories = ["multimedia::audio", "algorithms"]
+
+[dependencies]

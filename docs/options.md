@@ -15,7 +15,8 @@ dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--chann
 ```
 
 `dsd-upsample --help` (or `-h`) prints the same summary on stdout; `dsd-upsample --version`
-(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.2.0`. Both succeed
+(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.2.0`. `--list-filters` and `--list-modulators` print the registered filters and
+modulators, one per line as name, a tab and a one-line description. All of them succeed
 whatever else is on the command line. File names need not be valid UTF-8. `--` ends the
 options: every argument after it is a file name, even one starting with `-`
 (`dsd-upsample --rate 128 -- -take1.dsf out.dsf`). Options of the other mode are refused:
@@ -36,7 +37,8 @@ conversion succeeds; a failure or Ctrl-C removes it.
 | 0 | Success |
 | 1 | A conversion or I/O error (an unreadable or invalid input, a write error); in batch mode, any file failed |
 | 2 | A usage error: the command line is invalid (an unknown option, a value out of range, an output that is the input); nothing was converted |
-| 130 | Interrupted: Ctrl-C (or SIGTERM, SIGHUP) stopped a conversion before it finished. A Ctrl-C after every conversion has finished changes nothing |
+| 3 | Converted with `--salvage`, but the input was damaged and has gaps (in batch mode: no file failed and at least one has gaps) |
+| 130 | Interrupted: Ctrl-C, SIGTERM, or (on Unix) SIGHUP stopped a conversion before it finished; no "stopping" line is printed, and a second signal quits at once with status 130 (which may leave a temporary file). A signal after every conversion has finished changes nothing |
 
 ## Conversion
 
@@ -47,9 +49,10 @@ conversion succeeds; a failure or Ctrl-C removes it.
 | `--order 5..8` | Modulator order (default 6). DSD128 output accepts 5 to 7; DSD64, DSD256, DSD512 and DSD1024 accept 5 to 8. An accepted order clipped no modulator state on legal input in the 60 s [stability study](modulator-design.md#stability-study) (DSD512 and DSD1024: in the 1.5 s runs of the test suite so far; their 60 s study is part of the validation before a release); order 8 at DSD128 did, so it is refused (exit status 2). Orders 7 and 8 lower the in-band noise but can overload on input above full scale; see [modulator design](modulator-design.md#orders-7-and-8) |
 | `--gain DB` | Gain before the modulator: default -6 for DSD output, 0 for PCM. At 0 dB, PCM full scale is 0 dB SACD (50 % modulation), the reference level of Super Audio CD; at the default it is 6 dB lower (25 % modulation), and DSD input comes out 6 dB lower than it went in. The default leaves 6 dB of headroom, so that legal input is not limited: PCM true peaks up to +6 dBTP, and DSD up to 100 % modulation after the input filter ([design, Decisions](design.md#decisions)). A higher gain is the louder setting: for example `--gain -3` raises the signal 3 dB against the modulator's noise, and samples above the input limit are then limited and counted in the report |
 | `--cutoff 30\|40\|wide` | DSD64 decimation filter: the 30, 40 or 80 kHz PCM filters (default for DSD output: a 140 dB Kaiser filter; for PCM output: 40). Against the default filter, they change the level of a 1 kHz tone by +0.0034 dB (30), -0.0026 dB (40) and -0.0009 dB (wide) |
+| `--modulator crfb\|second-order` | The modulator (default `crfb`, the modulator of every earlier release: the output is byte-identical to it). `second-order`: two integrators, noise transfer function (1 − z⁻¹)²; it ignores `--order`. DSD output only. `--list-modulators` lists the registered modulators with their sources; figures: [modulators](quality/modulators.md) |
 | `--filter linear\|minimum\|apodizing\|long` | The filter of the audio band (default `linear`, the filter set of every earlier release: the output is byte-identical to it). `minimum`: the same magnitude response with minimum phase; `apodizing`: a gentle edge that removes the ringing of the source's own filter; `long`: a very steep edge with about eight times the taps. DSD output only, and not with `--cutoff`. How they differ and what they cost: [user guide](user-guide.md#filter-presets) |
 | `--preset NAME\|FILE` | Settings from a built-in preset (`compact`, `reference`, `minimum-phase`, `apodizing`, `long-sinc`) or from a small text file, so that `--rate` becomes optional. A file has lines `key = value` with the keys `rate`, `filter`, `order`, `gain` and `limit`; empty lines and lines starting with `#` are ignored; a file is at most 4096 bytes. An option on the command line overrides the preset's value. See the [user guide](user-guide.md#saved-settings-presets) |
-| `--room FILE` | Room correction: applies an impulse response (WAV or FLAC, as REW, Acourate and rePhase export it; up to 131072 taps) before the modulator. DSD output only. Mono for every channel, one channel per channel of the music, or repeat the option, one mono file per channel in channel order. The filter's rate must be 44.1, 88.2, 176.4 or 352.8 kHz and at or above the input's; any other is refused. Its delay is removed. See the [user guide](user-guide.md#room-correction) |
+| `--room FILE` | Room correction: applies an impulse response (WAV or FLAC, as REW, Acourate and rePhase export it; up to 6 channels and 131072 taps) before the modulator. DSD output only. Mono for every channel, one channel per channel of the music, or repeat the option, one mono file per channel in channel order. The filter's rate must be 44.1, 88.2, 176.4 or 352.8 kHz and at or above the input's; any other is refused. Its delay is removed. See the [user guide](user-guide.md#room-correction) |
 | `--dither` | TPDF dither before the modulator |
 | `--limit FRACTION` | Modulator input limit, default 0.51 (0.17 dB above 0 dB SACD; [modulator design](modulator-design.md#input-limit)). The stability results hold at the default; a higher limit lets more through to the modulator and can make it clip its states |
 | `--tag KEY=VALUE` | ID3v2 tag in DSF output, repeatable, replacing the source's: title, artist, album, albumartist, track, disc, date, genre, composer, comment, or any other key (stored as a user text frame); single files only |
@@ -66,7 +69,7 @@ conversion succeeds; a failure or Ctrl-C removes it.
 | `--out-dir DIR` | Convert every IN to `DIR/<name><suffix>.<format>` (format default: DSF, or WAV for PCM rates); DIR must exist |
 | `--jobs N` | Files converted at a time (default: CPU threads / 4) |
 | `--suffix TEXT` | Text between the name and the extension; no path separators |
-| `--json` | One JSON object per line on stdout: progress and done events; a done event carries the output length and the `limited`, `clipped`, `resets` and `clamped` totals ([fields](user-guide.md#follow-progress-from-another-program)) |
+| `--json` | One JSON object per line on stdout: progress and done events; a done event carries the output length, the `limited`, `clipped`, `resets` and `clamped` totals, `damaged` and `gaps` with `--salvage`, and `warning` when present ([fields](user-guide.md#follow-progress-from-another-program)) |
 
 `--jobs`, `--suffix` and `--json` need `--out-dir`.
 

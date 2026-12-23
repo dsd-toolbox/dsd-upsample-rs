@@ -1,8 +1,11 @@
 # Rules for contributors and agents
 
 - **Before every push run `make check`** (format, clippy with `-D warnings`, the debug tests and the
-  Python unit tests; quiet when green). CI runs heavier checks on top: release tests, heap-flat, the C
-  smoke test and leak loop, musl, docs, fuzz build and MSRV; Miri when the C interface changes (`tools/local-ci.sh` runs most on one machine).
+  Python unit tests; quiet when green). Before merge, CI also builds the release profile, runs the C
+  smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check, the musl library
+  link check and a short AddressSanitizer loop. Release tests, the full musl suite, full MSRV tests,
+  ThreadSanitizer, full Miri, the longer fuzz, and macOS and Windows run after merge (`docs/ci.md`).
+  `tools/local-ci.sh` still runs the full Linux set on one machine.
 - **Licence boundary.** No GPL or LGPL code, tables or coefficients are copied into this
   repository's crates. Designs come from published literature and permissively licensed
   tools; record the source of every borrowed idea, design method or table in
@@ -12,14 +15,10 @@
   libm, no FFT libraries that choose algorithms per CPU in the output path. The golden
   hashes in `crates/dsd-upsample/tests` change only on purpose, in a change that says why and
   adds the change and its measured effect to `CHANGELOG.md`.
-- **Pull requests** with green required checks: `cargo fmt --check`,
-  `cargo clippy --all-targets -- -D warnings`, tests in debug and release on Linux
-  (x86_64), macOS (arm64) and Windows x64, and the C smoke test (`tools/c-smoke.sh`).
+- **Pull requests** need green checks for `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, the debug tests (`make check`), `cargo doc` and a
+  release build, plus the other short jobs in that workflow. Release tests on macOS and Windows,
+  and the rest of the full set, run after merge (`docs/ci.md`).
 - **Unsafe code** lives only in `crates/dsd-upsample-capi`; every `unsafe` block carries a
   `SAFETY:` comment.
 - Every change updates the README and docs where needed.
-
-## Where the truth lives (pipeline, 1 Dec 2026)
-- Internal main of this repository is public main plus the merged, not yet released work. GitHub receives it by the mirror; nothing is merged on GitHub. Issues are worked on the internal twin here, never on GitHub.
-- The old `-dev` and `-work` repositories of this product are reference only. Do not push to them.
-- Never delete history (branch, tag, commit): decide, then move the branch under `archive/`.

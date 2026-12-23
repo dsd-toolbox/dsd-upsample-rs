@@ -1,0 +1,69 @@
+# Publishes dsd-dsp, dsd-upsample and dsd-upsample-cli to crates.io for a release tag that already exists and whose
+# own release.yml had no crates.io step (v0.2.0), or to finish a partial publish. Normal releases publish
+# from release.yml. Run by hand from main: Actions, "Publish crates", Run workflow, `tag` = vX.Y.Z.
+# Trusted publishing: crates.io accepts this repository, this file and the environment "crates-io" only. That
+# environment holds no secret and allows only the branch main; no crates.io token is stored anywhere.
+# The environment must also have required reviewers (repository setting): a run waits for an approval
+# before it gets the OIDC token. The tag's commit must be an ancestor of origin/main, else the run fails.
+# The sources come from the tag, never from main. The tag must name the workspace version and CHANGELOG.md
+# must have its dated section. A crate version already on crates.io is skipped.
+name: Publish crates
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (vX.Y.Z)"
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  RUST_STABLE: 1.100.0
+defaults:
+  run:
+    shell: bash
+jobs:
+  publish-crates:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: crates-io
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write  # exchanged by crates-io-auth-action for a crates.io token valid for 30 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag commit is on main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::the tag's commit is not on main"; exit 1; }
+      - name: Tag matches the version and the changelog
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          case $TAG in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::not a release tag: $TAG"; exit 1 ;; esac
+          want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          [ "${TAG#v}" = "$want" ] || { echo "::error::tag $TAG is not v$want"; exit 1; }
+          .github/scripts/release-notes.sh "$want" >/dev/null
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - name: Authenticate with crates.io (trusted publishing)
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9  # v1.0.6
+      - name: Publish dsd-dsp, dsd-upsample, then dsd-upsample-cli
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          listed() { # is crate $1 at $ver in the index?
+            curl -fsS "https://crates.io/api/v1/crates/$1/$ver" -A "dsd-upsample-release" >/dev/null 2>&1
+          }
+          for crate in dsd-dsp dsd-upsample dsd-upsample-cli; do
+            if listed "$crate"; then echo "$crate $ver is already on crates.io; skipped"; continue; fi
+            cargo publish --locked -p "$crate"
+            for i in $(seq 1 30); do listed "$crate" && break; sleep 10; done
+            listed "$crate" || { echo "::error::$crate $ver not visible on crates.io after publishing"; exit 1; }
+          done
