@@ -20,14 +20,14 @@ step() {
     exit 1
   fi
 }
-# CHECK_SHARD (CI only) runs one shard of the tests (tools/test-shard.py): `rest` also runs the lints and the Python tests, `mem_length-1`/`mem_length-2`
-# and `stability` (the two slow test targets) run only their test. Unset: everything, as before.
+# CHECK_PARALLEL=1 (CI) builds the tests once and runs their groups at the same time (tools/test-shard.py parallel). CHECK_SHARD runs one group
+# alone (`rest` also runs the lints and the Python tests); both unset: everything one after the other, as before.
 case "${CHECK_SHARD:-}" in
-  mem_length-1|mem_length-2|stability) step "test ($CHECK_SHARD)" python3 -I tools/test-shard.py "$CHECK_SHARD"; echo "check: shard $CHECK_SHARD passed"; exit 0 ;;
+  mem_length-1|mem_length-2|stability|timing) step "test ($CHECK_SHARD)" python3 -I tools/test-shard.py "$CHECK_SHARD"; echo "check: shard $CHECK_SHARD passed"; exit 0 ;;
 esac
 step fmt cargo fmt --all --check
 step clippy cargo clippy --locked --workspace --all-targets -- -D warnings
-if [ "${CHECK_SHARD:-}" = rest ]; then step shard-check python3 -I tools/test-shard.py --check; step "test (rest)" python3 -I tools/test-shard.py rest; else step test cargo test --locked --workspace; fi
+if [ "${CHECK_SHARD:-}" = rest ]; then step shard-check python3 -I tools/test-shard.py --check; step "test (rest)" python3 -I tools/test-shard.py rest; elif [ "${CHECK_PARALLEL:-}" = 1 ]; then step "test (one build, groups at once)" python3 -I tools/test-shard.py parallel; else step test cargo test --locked --workspace; fi
 step quality-compare-tests python3 -I tools/quality/test_compare.py
 step gate-tests python3 -I tools/gate/test_check_candidate_gate.py
 step speed-tests python3 -I tools/speed/test_timeit.py
