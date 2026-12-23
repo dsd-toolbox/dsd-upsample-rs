@@ -347,6 +347,17 @@ fn wav_declared<R: Read + Seek>(r: &mut R, len: u64) -> Option<u64> {
     None
 }
 
+/// The frames a file's header declares when it is a WAV file that says so; `None` for any other
+/// file and for the placeholder sizes of a streamed WAV.
+pub(crate) fn declared_wav_frames<R: Read + Seek>(r: &mut R) -> Result<Option<u64>> {
+    let len = r.seek(SeekFrom::End(0))?;
+    Ok(if len >= 12 && read_magic(r)? == *b"RIFF" {
+        wav_declared(r, len)
+    } else {
+        None
+    })
+}
+
 fn read_magic<R: Read + Seek>(r: &mut R) -> Result<[u8; 4]> {
     r.seek(SeekFrom::Start(0))?;
     let mut m = [0u8; 4];
@@ -379,14 +390,7 @@ fn open_one<R: Read + Seek + Send + 'static>(
                 Input::Dsd(r) => r.info().samples,
                 Input::Pcm(r) => {
                     let frames = r.info().frames;
-                    let mut src = open()?;
-                    let len = src.seek(SeekFrom::End(0))?;
-                    let is_wav = read_magic(&mut src)? == *b"RIFF";
-                    let d = if is_wav {
-                        wav_declared(&mut src, len)
-                    } else {
-                        None
-                    };
+                    let d = declared_wav_frames(&mut open()?)?;
                     d.unwrap_or(frames).max(frames)
                 }
             };

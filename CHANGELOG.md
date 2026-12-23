@@ -6,6 +6,11 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Fixed
+- A WAV file that ends before the length its header declares is refused, like DSF, DFF and FLAC files.
+  Before, it was converted without a word up to where it ended. `--salvage` converts what is there and says
+  what is missing. A streamed WAV without a length (sizes 0 or 0xFFFFFFFF) is still accepted.
+
 ## 0.3.0 - 2026-12-24
 
 Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of
@@ -30,7 +35,7 @@ processor instructions. The Rust interface changes in ways that break callers (s
 - `Stream` for live playback: `push_pcm_into` and `push_dsd_into` borrow the input and append to
   vectors the caller owns, with no allocation once warmed up. `Stream::new_channel` builds channel `c` of
   `n`, so one mono stream per thread gives the bytes of one multi-channel stream, dither and room
-  correction included. `Stream::reset` flushes for a seek. `last_push_time` and `worst_push_time`
+  correction included. `Stream::reset` drops what it holds, for a seek. `last_push_time` and `worst_push_time`
   report how long a push took.
 - The crate `dsd-dsp`: filter tables, polyphase FIR, decimator, resampler, filter presets,
   sigma-delta modulators, dither and the FFT convolution, moved out of `dsd-upsample` for other
