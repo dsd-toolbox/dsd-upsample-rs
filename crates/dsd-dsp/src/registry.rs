@@ -288,7 +288,7 @@ mod tests {
     /// reset returns it to its start.
     #[test]
     fn second_order_is_stable_on_hot_and_ultrasonic_input() {
-        let n = 400_000;
+        let n = if cfg!(miri) { 40_000 } else { 400_000 };
         let signals: Vec<Vec<f64>> = vec![
             (0..n)
                 .map(|i| 0.51 * (f64::from(i) * 0.0009).sin())

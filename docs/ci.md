@@ -48,6 +48,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `fuzz-a`, `fuzz-b` (4h/target), `heap-flat` (100 rounds), `soak` (`SOAK_N=1200`), `c-leak` (1000), `bytes-at-exit`, `valgrind`, `hour-run`, `stability`, `quality-dsd256`, `quality-low`, `quality`, `perf`, `miri` (full), `tsan`, `verdict`, `arm64` (advisory, RC tags only) | `.forgejo/workflows/candidate-gate.yml` | `v*-rcN` tags, `workflow_dispatch` (`arm64`: RC tag refs only, skipped on nightly dispatches of `main`) |
 | `nightly-gate`, `arm-watch` | `.forgejo/workflows/nightly-gate.yml` | nightly (`7 5 * * *`), `workflow_dispatch` |
 | `perf-baseline` | `.forgejo/workflows/perf-baseline.yml` | push to `feat/perf-*`, `workflow_dispatch` |
+| `plan`, `deep` (matrix `DEEP_SHARD=i/N`), `summary`: one long suite (`fuzz`, `miri`, `asan`, `lsan`, `tsan`, `valgrind`, `deny`, `mutants`) over the whole workspace | `.forgejo/workflows/deep-campaign.yml` | `workflow_dispatch`, by hand or while the runners are idle; not a merge or release check |
 | `arm64` (`test-arm64`, `musl-arm64`, `userlands-arm64`) | `.forgejo/workflows/arm64.yml` | `workflow_dispatch` |
 | `tag`, `release-major`, `try` | `.forgejo/workflows/` | push to `main`/`v*-rc*` + schedule (`tag`), `workflow_dispatch` |
 
@@ -143,6 +144,18 @@ change how much work that job does.
 
 A second successful Miri workflow (run 21969) took 87 minutes including the wait for a
 machine. The per-test split of that run was not recorded.
+
+### The deep campaign runs in small units
+
+`deep-campaign.yml` runs one suite as up to 16 shards (8 by default), two at a time. Under Miri every
+unit test of the three library crates is a unit of its own with a limit of one hour, so a slow test
+cannot hide the others. The suites `miri`, `asan`, `lsan` and `valgrind` build with `--lib`, so the
+unit tests of the command-line crate, which has no library, are in none of them. A unit counts only if it finished: `summary` lists each shard's scope, host and
+duration, and is red when a shard failed, ran out of time or left no result. Tests marked
+`#[ignore]` (studies and timings) are not units and are listed by name.
+
+The signal tests use shorter inputs under Miri (`cfg!(miri)`), because the full lengths would take
+hours there. When a unit does not finish, make it smaller in the same way; do not raise the limit.
 
 ### Sanitizers
 

@@ -2019,8 +2019,11 @@ mod cutoff_gain {
         }
     }
 
+    /// One tenth of the signal under Miri, which is too slow for a whole second.
+    const DIV: usize = if cfg!(miri) { 10 } else { 1 };
+
     /// Amplitude of the 1 kHz component of the decimator's 352.8 kHz output, over 500
-    /// whole periods after the first 0.1 s.
+    /// whole periods after the first 0.1 s (50 periods after 0.01 s under Miri).
     fn level_1k(dsd: &[u8], cutoff: Option<Cutoff>) -> f64 {
         let mut o = Options::new(Output::Dsd { mult: 128 });
         o.gain_db = 0.0;
@@ -2029,7 +2032,7 @@ mod cutoff_gain {
         let f = &mut b.fronts[0];
         f.process(&Chunk::Dsd(dsd.to_vec()), &mut |_| {});
         let x: Vec<f64> = f.front_out.iter().map(|v| v * f.scale).collect();
-        let (start, n) = (35_280usize, 176_400usize);
+        let (start, n) = (35_280 / DIV, 176_400 / DIV);
         assert!(x.len() >= start + n);
         let (mut s, mut c) = (0.0, 0.0);
         for (i, v) in x[start..start + n].iter().enumerate() {
@@ -2046,7 +2049,7 @@ mod cutoff_gain {
         let tone = Sine {
             freq: 1000,
             level_db: -6.0,
-            seconds: 1.0,
+            seconds: 1.0 / DIV as f64,
             channels: 1,
         };
         write_dsd_to(&mut cap, 64, &tone).unwrap();
@@ -2074,12 +2077,18 @@ mod alignment {
     use crate::testsignal::sin_turns;
 
     fn max_error(rate: u32, mult: u32) -> f64 {
+        // the input length and the compared span, as divisors of one second
+        let (len, from, to) = if cfg!(miri) {
+            (25, 100, 50)
+        } else {
+            (5, 50, 10)
+        };
         let mut o = Options::new(Output::Dsd { mult });
         o.gain_db = 0.0;
         let b = build(InputFormat::Pcm { rate }, 1, &o).unwrap();
         let skip = b.mods[0].packer.skip as usize;
         let mut f = b.fronts.into_iter().next().unwrap();
-        let n = rate as usize / 5;
+        let n = rate as usize / len;
         let x: Vec<f64> = (0..n as u64)
             .map(|i| 0.5 * sin_turns(i * 1000, u64::from(rate)))
             .collect();
@@ -2087,7 +2096,7 @@ mod alignment {
         f.process(&Chunk::Pcm(x), &mut |blk| u.extend_from_slice(blk));
         let fout = BASE * mult;
         // compare the middle (away from the start-up and the missing tail)
-        let (a, z) = (fout as usize / 50, fout as usize / 10);
+        let (a, z) = (fout as usize / from, fout as usize / to);
         assert!(u.len() >= skip + z);
         (a..z)
             .map(|m| (u[skip + m] - 0.25 * sin_turns(m as u64 * 1000, u64::from(fout))).abs())
@@ -2108,6 +2117,7 @@ mod alignment {
             }
             v
         };
+        let short = if cfg!(miri) { 10 } else { 1 };
         for mult in [512u32, 1024] {
             let fout = BASE * mult;
             let plan = chain(fout);
@@ -2116,7 +2126,7 @@ mod alignment {
                 .iter()
                 .map(|t| t.delay as u64 * u64::from(fout / t.out_rate))
                 .sum();
-            let n = PCM_RATE as usize / 100;
+            let n = PCM_RATE as usize / (100 * short);
             let x: Vec<f64> = (0..n as u64)
                 .map(|i| 0.5 * sin_turns(i * 1000, u64::from(PCM_RATE)))
                 .collect();
@@ -2137,7 +2147,7 @@ mod alignment {
             };
             let u = run(1024);
             assert_eq!(u.len() as u64, n as u64 * u64::from(fout / PCM_RATE));
-            let (a, z) = (fout as usize / 500, fout as usize / 150);
+            let (a, z) = (fout as usize / (500 * short), fout as usize / (150 * short));
             let e = (a..z)
                 .map(|m| {
                     (u[delay as usize + m] - 0.5 * sin_turns(m as u64 * 1000, u64::from(fout)))
@@ -2155,10 +2165,11 @@ mod alignment {
 
     #[test]
     fn pcm_inputs_align_with_the_output() {
+        let mults: &[u32] = if cfg!(miri) { &[64] } else { &[64, 128, 256] };
         for rate in [
             44_100, 88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000,
         ] {
-            for mult in [64, 128, 256] {
+            for &mult in mults {
                 let e = max_error(rate, mult);
                 assert!(e < 1e-6, "{rate} Hz to DSD{mult}: max error {e:e}");
             }

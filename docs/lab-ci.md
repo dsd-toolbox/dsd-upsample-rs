@@ -63,6 +63,11 @@ workflow. `lab-perf` has one slot: performance jobs never overlap.
 PCM to DSD256 conversion needed 33 to 36 GiB, above the 24 GB cap of `lab-gate`. With 0.1.4 it stays under
 5 GiB, so both jobs can go back to `lab-gate`; gates of tags older than that pin still need the large runner. The `quality` merge job stays on `lab-gate`.
 
+`lab-long` runs the jobs of `deep-campaign.yml`, except the fuzzing itself. Its runners serve no pull
+request jobs, so a suite of several hours holds no slot that a check waits for. They give way to other
+work, so a job that runs for a set time would do less on a busy host and still pass. The `deep` job of the
+suite `fuzz` therefore runs on `lab-soak` (1 CPU, 8 GB); its `plan` and `summary` stay on `lab-long`.
+
 A second recipe, `.forgejo/gpu.Containerfile`, builds `ci-gpu` on top of the gate image (named by the `BASE`
 build argument, default `<lab-registry>/lab/ci-gate@sha256:2dec6c217647a76b6f7135c9096cd537c5c9fc017dd8c69597c60e341b09232d`): `ci-gate` plus `mesa-vulkan-drivers`, `vulkan-loader` and
 `vulkan-tools`, `libXext` and `libX11` (the last two for NVIDIA's Vulkan driver; Vulkan for AMD and Intel, and the lavapipe software device). `gate.Containerfile` stays a single
