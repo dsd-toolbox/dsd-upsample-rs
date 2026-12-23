@@ -155,12 +155,20 @@ mod tests {
     #[test]
     fn steep_stage_delay_and_gain() {
         use crate::filters::Interpolator;
-        let n = 6000usize;
-        let x: Vec<f64> = (0..n)
-            .map(|i| (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
-            .collect();
         for f in FilterPreset::ALL {
             let t = f.steep(88_200);
+            // Under Miri only the first 48 outputs after the filter's window is full, and just the
+            // input they need: with the full length this test does not finish in an hour there.
+            let (n, from, to) = if cfg!(miri) {
+                let span = t.phases.iter().map(|p| p.offset + p.taps.len()).max();
+                let from = 2 * span.unwrap() - t.delay;
+                (span.unwrap() + 24, from, from + 48)
+            } else {
+                (6000usize, 4000, 8000)
+            };
+            let x: Vec<f64> = (0..n)
+                .map(|i| (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
+                .collect();
             let mut it = Interpolator::new(t);
             let mut y = Vec::new();
             it.process(&x, &mut y);
@@ -170,7 +178,7 @@ mod tests {
                 1e-5
             };
             let mut worst = 0.0f64;
-            for m in 4000..8000 {
+            for m in from..to {
                 let want = (2.0 * std::f64::consts::PI * 1000.0 * m as f64 / 88_200.0).sin();
                 worst = worst.max((y[m + t.delay] - want).abs());
             }
@@ -185,9 +193,21 @@ mod tests {
         use crate::filters::Decimator;
         for f in FilterPreset::ALL {
             for m in [64u32, 128, 256] {
-                let mut d = Decimator::new(f.decimator(m));
+                // Under Miri every preset at DSD64 and every rate with the default: building the
+                // lookup tables of all twelve is slow there, and the code is the same.
+                if cfg!(miri) && m != 64 && f != FilterPreset::Linear {
+                    continue;
+                }
+                let t = f.decimator(m);
+                let len = if cfg!(miri) {
+                    // the window, and one output more
+                    t.taps.len() / 8 + t.ratio / 8
+                } else {
+                    30_000 * (m as usize / 64)
+                };
+                let mut d = Decimator::new(t);
                 let mut out = Vec::new();
-                d.push(&vec![0xFFu8; 30_000 * (m as usize / 64)], &mut out);
+                d.push(&vec![0xFFu8; len], &mut out);
                 let last = *out.last().unwrap();
                 assert!((last - 1.0).abs() < 1e-9, "{f} DSD{m}: {last}");
             }
