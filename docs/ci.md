@@ -20,7 +20,8 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | Job | Where | Trigger |
 |---|---|---|
 | `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
-| `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap, cancel-in-progress) |
+| `test-shard` (4 jobs, `make check` split: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (cancel-in-progress), push to `main` (10m cap per shard) |
+| `test` (green when every shard passed) | `.forgejo/workflows/ci.yml` | PR |
 | `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
 | `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
@@ -80,9 +81,9 @@ not known yet. A cancelled run says nothing about its commit: read the newest fi
 The debug tests (`make check`) run as four `test-shard` jobs, because two test programs take most of
 the time. `mem_length-1` and `mem_length-2` each run part of the `mem_length` cases, `stability` runs
 the stability tests, and `rest` runs the lints, the Python tests and every other test. A new test
-program runs in `rest` without any change to the split. Before its tests `rest` runs `tools/test-shard.py --check`,
-which fails when a `mem_length` case is in no part or in two. The job `test` is green only when
-all four shards passed, or when the change is documentation only.
+program runs in `rest` without any change to the split. Before its tests, `rest` runs
+`tools/test-shard.py --check`, which fails when a `mem_length` case is in no part or in two. The job
+`test` is green only when all four shards passed, or when the change is documentation only.
 
 `fast-ok` runs last on a pull request and gives one result for the whole workflow. It is green only
 when every other job succeeded: a failed, cancelled or unexpectedly skipped job makes it red. On a
