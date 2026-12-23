@@ -2166,7 +2166,11 @@ mod alignment {
                 })
                 .fold(0.0, f64::max);
             assert!(e < 1e-6, "DSD{mult}: max error {e:e}");
-            let v = run(333);
+            // Must be smaller than `n` (176 under Miri), or both runs feed one whole block.
+            let small = if cfg!(miri) { 77 } else { 333 };
+            assert!(small < n, "the second run does not split the input");
+            let v = run(small);
+            assert_eq!(u.len(), v.len());
             assert!(
                 u.iter().zip(&v).all(|(p, q)| p.to_bits() == q.to_bits()),
                 "DSD{mult}: output depends on the block size"
