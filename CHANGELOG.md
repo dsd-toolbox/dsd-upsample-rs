@@ -32,6 +32,13 @@ interface do not, and the converted bytes do not change: the 84 baseline convers
 - PCM output larger than 4 GiB is written as RF64. Before, the conversion failed when it reached 4 GiB, after all the
   time had been spent. Smaller files keep their bytes.
 
+### Corrected
+- **Not every order meets every limit at DSD512, as the notes of 0.3.0 said.** Order 5 misses one: its dynamic range
+  up to 100 kHz is 109.0 dB, and the limit is 114 dB. Order 6 (the default), 7 and 8 meet all of them at both rates.
+  The earlier check read noise and dynamic range at the level of the output, which the converter lowers by 12 dB at its
+  defaults, and so 12 dB too kindly. The page, the README and the help say so now, and the release check judges every
+  figure at the level of the input. The converted files are the same.
+
 ### Tests and tools
 - Quality is measured with audioproof 0.2.0, the new name of dsd-measure. Its check for DSD512 and DSD1024 also judges
   the level, and measures order 6 from a DSD64 source again.

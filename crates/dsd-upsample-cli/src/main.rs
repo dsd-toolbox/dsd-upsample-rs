@@ -32,7 +32,7 @@ const USAGE: &str = "usage:
   dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
 
 IN is DSF, DFF (DSD64..DSD256), WAV or FLAC (44.1, 88.2, 176.4, 352.8 kHz, or 48, 96, 192, 384 kHz, which are
-resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them. DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
+resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them; at 512 use order 6 (default) or higher, order 5 misses one of our quality limits there (noise from 50 to 100 kHz). DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).

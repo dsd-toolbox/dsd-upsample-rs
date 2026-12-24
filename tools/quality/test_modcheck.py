@@ -42,6 +42,29 @@ class Verdict(unittest.TestCase):
         self.assertFalse(mc.verdict(result(bad=["overload_dr_loss_db"]), mc.HIGH)[0])
 
 
+class KnownMiss(unittest.TestCase):
+    KEY = ("order5-pcm", "DSD512", "dr_100k_db")
+
+    def judge(self, case, value, rate="DSD512", key="dr_100k_db"):
+        res = result()
+        for r in res["rates"]:
+            if r["name"] == rate:
+                r["verdict"] = [{"key": key, "kind": "min", "value": value, "limit": 114.0, "pass": value >= 114.0}]
+        return mc.verdict(res, mc.HIGH, case)[0]
+
+    def test_only_the_documented_one(self):
+        self.assertEqual(list(mc.KNOWN_MISSES), [self.KEY])
+        self.assertTrue(self.judge("order5-pcm", 109.0))
+
+    def test_it_may_not_get_worse(self):
+        self.assertFalse(self.judge("order5-pcm", 108.8))
+
+    def test_nothing_else_is_excused(self):
+        self.assertFalse(self.judge("order6-pcm", 113.9))
+        self.assertFalse(self.judge("order5-pcm", 109.0, rate="DSD1024"))
+        self.assertFalse(self.judge("order5-pcm", 113.0, key="dr_50k_db"))
+
+
 class Control(unittest.TestCase):
     def test_the_control_must_fail_on_a_measurement(self):
         self.assertTrue(mc.as_expected("control-second-order", False, True))

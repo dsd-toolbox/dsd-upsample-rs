@@ -243,13 +243,14 @@ mode is what uses a large machine.
 
 ## DSD512 and DSD1024
 
-**Quality:** every order (5 to 8) of the default modulator meets all limits of audioproof's check for DSD512 and DSD1024
-modulators ([report](quality/dsd512-1024.md)). With the defaults, from PCM:
+**Quality:** orders 6 (the default), 7 and 8 meet all limits of audioproof's check for DSD512 and DSD1024 modulators, and
+order 5 all but one: at DSD512 its dynamic range up to 100 kHz is 109 dB, and the limit is 114
+([report](quality/dsd512-1024.md)). With the defaults, from PCM, read at the level of the input:
 
 | | DSD256 | DSD512 | DSD1024 |
 |---|--:|--:|--:|
-| Noise 20 Hz to 20 kHz, dBFS | −182.8 | −191.8 | −192.5 |
-| Noise 20 Hz to 100 kHz, dBFS | −101.8 | −140.8 | −179.2 |
+| Noise 20 Hz to 20 kHz, dBFS | −170.8 | −179.8 | −180.5 |
+| Noise 20 Hz to 100 kHz, dBFS | −89.8 | −128.8 | −167.2 |
 | THD+N, 1 kHz at 0 dB SACD input, dB | −167.2 | −177.1 | −173.1 |
 
 The `second-order` modulator does not meet them. The gain over DSD256 is above the audio band; in the band all three are far below any source.
