@@ -151,74 +151,115 @@ mod tests {
     /// A 1 kHz tone through each x2 stage comes out where the table's `delay` says, at
     /// unity gain: exact for the linear-phase tables, within the rounding of the delay to
     /// a whole sample (0.5 sample at the stage rate, 0.036 rad at 1 kHz and 88.2 kHz) for
-    /// minimum phase.
-    #[test]
-    fn steep_stage_delay_and_gain() {
+    /// minimum phase. One test per preset, so that each is a small unit under Miri.
+    fn steep_delay_and_gain(f: FilterPreset, tol: f64) {
         use crate::filters::Interpolator;
-        for f in FilterPreset::ALL {
-            // Under Miri without `long` (the same code with eight times the taps), and only the first
-            // 48 outputs after the filter's window is full, with just the input they need.
-            if cfg!(miri) && f == FilterPreset::Long {
-                continue;
-            }
-            let t = f.steep(88_200);
-            let (n, from, to) = if cfg!(miri) {
-                let span = t.phases.iter().map(|p| p.offset + p.taps.len()).max();
-                let from = 2 * span.unwrap() - t.delay;
-                (span.unwrap() + 24, from, from + 48)
-            } else {
-                (6000usize, 4000, 8000)
-            };
-            let x: Vec<f64> = (0..n)
-                .map(|i| (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
-                .collect();
-            let mut it = Interpolator::new(t);
+        let t = f.steep(88_200);
+        // Under Miri only the first 48 outputs after the filter's window is full, and just the
+        // input they need.
+        let (n, from, to) = if cfg!(miri) {
+            let span = t.phases.iter().map(|p| p.offset + p.taps.len()).max();
+            let from = 2 * span.unwrap() - t.delay;
+            (span.unwrap() + 24, from, from + 48)
+        } else {
+            (6000usize, 4000, 8000)
+        };
+        let x: Vec<f64> = (0..n)
+            .map(|i| (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
+            .collect();
+        let mut it = Interpolator::new(t);
+        let mut y = Vec::new();
+        it.process(&x, &mut y);
+        let mut worst = 0.0f64;
+        for m in from..to {
+            let want = (2.0 * std::f64::consts::PI * 1000.0 * m as f64 / 88_200.0).sin();
+            worst = worst.max((y[m + t.delay] - want).abs());
+        }
+        // 1 kHz is far inside every pass band, the apodizing one included
+        assert!(worst < tol, "{f}: worst error {worst}");
+    }
+
+    #[test]
+    fn steep_delay_and_gain_linear() {
+        steep_delay_and_gain(FilterPreset::Linear, 1e-5);
+    }
+
+    #[test]
+    fn steep_delay_and_gain_minimum() {
+        steep_delay_and_gain(FilterPreset::Minimum, 0.04);
+    }
+
+    #[test]
+    fn steep_delay_and_gain_apodizing() {
+        steep_delay_and_gain(FilterPreset::Apodizing, 1e-5);
+    }
+
+    #[test]
+    fn steep_delay_and_gain_long() {
+        if cfg!(miri) {
+            // A full window of this filter takes too long under Miri: the start of its impulse
+            // response instead, which must be the first taps of the two phases.
+            let t = FilterPreset::Long.steep(88_200);
+            let mut x = [0.0; 12];
+            x[0] = 1.0;
             let mut y = Vec::new();
-            it.process(&x, &mut y);
-            let tol = if f == FilterPreset::Minimum {
-                0.04
-            } else {
-                1e-5
-            };
-            let mut worst = 0.0f64;
-            for m in from..to {
-                let want = (2.0 * std::f64::consts::PI * 1000.0 * m as f64 / 88_200.0).sin();
-                worst = worst.max((y[m + t.delay] - want).abs());
+            crate::filters::Interpolator::new(t).process(&x, &mut y);
+            assert_eq!(y.len(), 2 * x.len());
+            for (m, v) in y.iter().enumerate() {
+                let p = &t.phases[m % 2];
+                let want = (m / 2)
+                    .checked_sub(p.offset)
+                    .map_or(0.0, |j| f64::from_bits(p.taps[j]));
+                assert_eq!(*v, want, "output {m}");
             }
-            // 1 kHz is far inside every pass band, the apodizing one included
-            assert!(worst < tol, "{f}: worst error {worst}");
+            return;
+        }
+        steep_delay_and_gain(FilterPreset::Long, 1e-5);
+    }
+
+    /// The decimators of a preset pass DC at unity once their window is full. One test per
+    /// preset, so that each is a small unit under Miri; there each runs at DSD64 only (the
+    /// default at DSD128 too), because building the lookup tables is slow, and its input ends
+    /// one output after the window is full.
+    fn decimators_pass_dc(f: FilterPreset) {
+        use crate::filters::Decimator;
+        let rates: &[u32] = match (cfg!(miri), f) {
+            (false, _) => &[64, 128, 256],
+            (true, FilterPreset::Linear) => &[64, 128],
+            (true, _) => &[64],
+        };
+        for &m in rates {
+            let t = f.decimator(m);
+            let len = if cfg!(miri) {
+                t.taps.len() / 8 + t.ratio / 8
+            } else {
+                30_000 * (m as usize / 64)
+            };
+            let mut d = Decimator::new(t);
+            let mut out = Vec::new();
+            d.push(&vec![0xFFu8; len], &mut out);
+            let last = *out.last().unwrap();
+            assert!((last - 1.0).abs() < 1e-9, "{f} DSD{m}: {last}");
         }
     }
 
-    /// Every decimator passes DC at unity once its window is full.
     #[test]
-    fn decimators_pass_dc() {
-        use crate::filters::Decimator;
-        for f in FilterPreset::ALL {
-            for m in [64u32, 128, 256] {
-                // Under Miri the small tables only: building the lookup tables is the slow part
-                // there, and the code is the same for all twelve.
-                let small = match f {
-                    FilterPreset::Linear => m <= 128,
-                    FilterPreset::Long => false,
-                    _ => m == 64,
-                };
-                if cfg!(miri) && !small {
-                    continue;
-                }
-                let t = f.decimator(m);
-                let len = if cfg!(miri) {
-                    // the window, and one output more
-                    t.taps.len() / 8 + t.ratio / 8
-                } else {
-                    30_000 * (m as usize / 64)
-                };
-                let mut d = Decimator::new(t);
-                let mut out = Vec::new();
-                d.push(&vec![0xFFu8; len], &mut out);
-                let last = *out.last().unwrap();
-                assert!((last - 1.0).abs() < 1e-9, "{f} DSD{m}: {last}");
-            }
-        }
+    fn decimators_pass_dc_linear() {
+        decimators_pass_dc(FilterPreset::Linear);
+    }
+
+    #[test]
+    fn decimators_pass_dc_minimum() {
+        decimators_pass_dc(FilterPreset::Minimum);
+    }
+
+    #[test]
+    fn decimators_pass_dc_apodizing() {
+        decimators_pass_dc(FilterPreset::Apodizing);
+    }
+
+    #[test]
+    fn decimators_pass_dc_long() {
+        decimators_pass_dc(FilterPreset::Long);
     }
 }
