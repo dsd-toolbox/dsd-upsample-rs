@@ -101,7 +101,10 @@ dsd-measure's convention, and then applies its gain. Each device in the suite gi
 at a gain of 0 dB (`level_ref_db`: 6.0206 dB for PCM input, 0 for DSD input), and
 `tools/quality-compare.sh` passes dsd-measure `level_ref_db` minus the build's gain.
 
-Not measured: alias (image) rejection. dsd-measure measures it for DSD-to-PCM devices only.
+Not measured here: alias and image rejection, which dsd-measure does for DSD-to-PCM devices only. For aliases
+of 48, 96 and 192 kHz input see [resampler design](../resampler-design.md) and the tones in
+[measurements](../measurements.md); for images of PCM input the stop bands in [filter presets](filter-presets.md).
+Identical output bytes mean that neither has changed since the previous release.
 
 ## Known limits
 

@@ -613,8 +613,9 @@ def compare(args, runner, cfg):
         lines += [f"## {title}", "", intro[part], "", "| " + " | ".join(hdr) + " |", "|" + "---|" * len(hdr)]
         lines += ["| " + " | ".join(row) + " |" for row in tables[part]]
         lines += [""]
-    lines += ["Alias rejection is not measured: dsd-measure measures image rejection for DSD-to-PCM devices "
-              "only. DSD64 input is made by dsd-measure's reference modulator, so those rows include its DSD64 stage. "
+    lines += ["Alias and image rejection are not measured here: dsd-measure does it for DSD-to-PCM devices only. They "
+              "rest on the filters: [resampler](../resampler-design.md) (stop band -244.6 dB, aliases measured in "
+              "[measurements](../measurements.md)) and [presets](filter-presets.md) (stop bands of the interpolators). DSD64 input is made by dsd-measure's reference modulator, so those rows include its DSD64 stage. "
               "Output bytes: a 32-tone multitone converted by both builds, compared by SHA-256.", "", "## Conclusion", "", concl]
     page = "\n".join(lines) + "\n"
     if args.dry_run:
