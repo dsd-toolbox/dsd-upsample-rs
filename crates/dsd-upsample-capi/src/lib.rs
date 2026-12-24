@@ -9,7 +9,7 @@
 //! - `dsdup_settings` is read only after `struct_size` shows the caller's struct is at
 //!   least as large as this version's;
 //! - structs the library fills (`dsdup_settings`, `dsdup_report`) come with the caller's
-//!   size, and the library writes exactly that many bytes (see "ABI evolution" in
+//!   size, and the library writes exactly that many bytes (see "Compatibility" in
 //!   docs/c-api.md).
 #![deny(unsafe_op_in_unsafe_fn)]
 #![allow(clippy::missing_safety_doc)]

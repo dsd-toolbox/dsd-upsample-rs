@@ -266,6 +266,9 @@ stereo, best of 3 runs (`tools/speed/baseline.sh`):
 | 176.4 kHz PCM | DSD512 | 5.13 | 2.14 | 95 MB |
 | 176.4 kHz PCM | DSD1024 | 2.66 | 1.09 | 178 MB |
 
+One channel on one thread, without reading and writing files, ran at 3.08 times real time at DSD512 and 1.58
+at DSD1024 on the same machine and day; the modulator takes about 70 % of that time.
+
 The output rate sets the speed: each step up halves it, because the modulator runs at the output rate and one
 channel cannot be split over threads. The input format hardly matters. Batch mode uses a large machine: eight
 stereo files from DSD64 to DSD256 ran at 26.1 times real time with the default `--jobs` on the i9-13900H.
