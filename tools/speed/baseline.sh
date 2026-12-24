@@ -9,6 +9,7 @@ bin=$1; work=$2; secs=${3:-30}; reps=${4:-3}
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$work"
 python3 "$here/gen_signals.py" "$work/pcm.wav" 176400 2 "$secs"
+rm -f "$work/dsd64.dsf" "$work/o.dsf"  # left by an earlier run; an existing output is refused since 0.4.2
 "$bin" "$work/pcm.wav" "$work/dsd64.dsf" --rate 64
 echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) threads; $(date -u +%F)"
 echo "| Input | Output | Threads | Wall s (best) | x real time | Peak RSS MB | CPU s |"

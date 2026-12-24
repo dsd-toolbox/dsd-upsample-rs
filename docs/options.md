@@ -50,7 +50,8 @@ Each of them succeeds whatever else is on the command line.
 | `--dither` | Add TPDF dither (±1 LSB at 24 bits) before the modulator |
 | `--tag KEY=VALUE` | ID3v2 tag in DSF output, repeatable, in place of the source's tag: `title`, `artist`, `album`, `albumartist`, `track`, `disc`, `date`, `genre`, `composer`, `comment`, or any other key (stored as a user text frame). Single files only |
 | `--format dsf\|dff\|wav` | The output format, whatever the output file is called |
-| `--no-overwrite` | Fail instead of replacing an existing output, also one that appears during the conversion |
+| `--overwrite` | Replace an existing output. Without it, an output that exists is refused with exit status 2 before anything is written; with `--out-dir` every output is checked first. The input and the `--room` and `--preset` files are never replaced, not even with this option |
+| `--no-overwrite` | The default since 0.4.2, still accepted for older scripts: an existing output is refused, also one that appears during the conversion (exit status 1). Together with `--overwrite` it is a usage error |
 | `--salvage` | Convert as much audio as can be read from a damaged input instead of refusing it ([user guide](user-guide.md#damaged-input-salvage-mode)). Exit status 3 means converted, with gaps |
 | `--salvage-note` | With `--salvage` and DSF output: write a `salvage` note into the tag of a damaged file. Without `--salvage` it is a usage error |
 | `--single-thread` | Run each conversion on one thread instead of two threads per channel. The output is identical; it takes longer. In batch mode `--jobs` still runs several files at a time |
@@ -79,13 +80,15 @@ Each of them succeeds whatever else is on the command line.
 | `--seconds S` | Length in seconds (default 5) |
 | `--channels N` | Channel count (default 2) |
 | `--bits 16\|24\|32\|f32\|f64` | WAV sample format (default 24) |
+| `--overwrite` | Replace an existing output. Without it, an output that exists is refused with exit status 2, and a file that appears under that name while the tone is written is kept (exit status 1) |
+| `--no-overwrite` | The default, accepted for scripts. Together with `--overwrite` it is a usage error |
 
 ## Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | A conversion or I/O error (an unreadable or invalid input, a write error); in batch mode, any file failed |
-| 2 | A usage error: the command line is invalid; nothing was converted |
+| 1 | A conversion or I/O error (an unreadable or invalid input, a write error, a file that appeared under the output's name during the conversion); in batch mode, any file failed |
+| 2 | A usage error: the command line is invalid, or an output exists and `--overwrite` is not given; nothing was converted |
 | 3 | Converted with `--salvage`, but the input was damaged and has gaps (in batch mode: no file failed and at least one has gaps) |
 | 130 | Interrupted: Ctrl-C, SIGTERM or (on Unix) SIGHUP stopped a conversion before it finished. Unfinished outputs are removed. A second signal quits at once and may leave a temporary file |

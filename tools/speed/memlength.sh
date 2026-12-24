@@ -16,6 +16,7 @@ for ch in 2 6; do
   for min in "$@"; do
     secs=$((min * 60))
     python3 "$here/gen_signals.py" "$work/pcm.wav" 192000 "$ch" "$secs"
+    rm -f "$work/dsd64.dsf" "$work/o.dsf"  # left by a stopped run; an existing output is refused since 0.4.2
     "$bin" "$work/pcm.wav" "$work/dsd64.dsf" --rate 64
     for src in pcm dsd64; do
       in=$work/pcm.wav; [ "$src" = dsd64 ] && in=$work/dsd64.dsf

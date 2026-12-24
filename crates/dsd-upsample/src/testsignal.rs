@@ -5,7 +5,7 @@
 //! (exact integer phase reduction, then Taylor series), so test files are identical on
 //! every platform and the golden hashes hold everywhere.
 
-use crate::convert::{commit, temp_in, DEFAULT_INPUT_LIMIT};
+use crate::convert::{commit, refuse_existing, temp_in, DEFAULT_INPUT_LIMIT};
 use crate::filters::ModTable;
 use crate::io::DsdWrite;
 use crate::modulator::{Counters, Modulator};
@@ -91,8 +91,16 @@ const SECOND_ORDER_BOUNDS: [f64; 2] = [4.0, 12.0];
 /// [`write_dsd_counted`] for the modulators and the level range.
 ///
 /// The signal is written to a temporary file next to `path` (`.dsd-upsample-XXXXXX.part`) and
-/// renamed when it is complete: after an error an existing file is as it was.
+/// renamed when it is complete: after an error an existing file is as it was. An existing file
+/// is replaced by a complete one; [`write_dsd_file`] can refuse that.
 pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
+    write_dsd_file(path, mult, s, false)
+}
+
+/// [`write_dsd`] with the choice of [`crate::FileOutput::no_overwrite`]: with `no_overwrite`, a
+/// file that exists, also one that appears while the signal is written, is never replaced; the
+/// result is an [`std::io::ErrorKind::AlreadyExists`] error.
+pub fn write_dsd_file(path: &Path, mult: u32, s: &Sine, no_overwrite: bool) -> Result<()> {
     check_level(s)?;
     tone_table(mult)?;
     let rate = 44_100 * mult;
@@ -106,7 +114,7 @@ pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
             "DSD test signal needs .dsf or .dff".into(),
         ));
     }
-    write_file(path, |out| {
+    write_file(path, no_overwrite, |out| {
         // The writers refuse a channel count they cannot store.
         let mut sink: Box<dyn DsdWrite> = if ext == "dsf" {
             Box::new(DsfWriter::new(out, s.channels, rate, None)?)
@@ -118,14 +126,22 @@ pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
 }
 
 /// Lets `write` fill a temporary file next to `path` and renames it to `path` when `write`
-/// succeeds; after an error the temporary file is removed and `path` is untouched.
-fn write_file(path: &Path, write: impl FnOnce(BufWriter<File>) -> Result<()>) -> Result<()> {
+/// succeeds; after an error the temporary file is removed and `path` is untouched. With
+/// `no_overwrite`, a `path` that exists before or after `write` is an error and stays.
+fn write_file(
+    path: &Path,
+    no_overwrite: bool,
+    write: impl FnOnce(BufWriter<File>) -> Result<()>,
+) -> Result<()> {
+    if no_overwrite {
+        refuse_existing(path)?;
+    }
     let (file, temp) = temp_in(path)?.into_parts();
     let sync = file.try_clone()?;
     write(BufWriter::new(file))?;
     sync.sync_all()?;
     drop(sync);
-    commit(temp, path, false)
+    commit(temp, path, no_overwrite)
 }
 
 /// The modulator table of a DSD test tone; an error for a rate without one.
@@ -250,8 +266,20 @@ pub fn write_dsd_counted(sink: &mut dyn DsdWrite, mult: u32, s: &Sine) -> Result
 }
 
 /// Writes a PCM sine as WAV (`format`) at `fs` Hz, through a temporary file as [`write_dsd`].
+/// An existing file is replaced; [`write_wav_file`] can refuse that.
 pub fn write_wav(path: &Path, fs: u32, format: WavFormat, s: &Sine) -> Result<()> {
-    write_file(path, |out| {
+    write_wav_file(path, fs, format, s, false)
+}
+
+/// [`write_wav`] with the choice `no_overwrite`, as [`write_dsd_file`].
+pub fn write_wav_file(
+    path: &Path,
+    fs: u32,
+    format: WavFormat,
+    s: &Sine,
+    no_overwrite: bool,
+) -> Result<()> {
+    write_file(path, no_overwrite, |out| {
         write_wav_to(out, fs, format, s)?.flush()?;
         Ok(())
     })
@@ -354,6 +382,41 @@ mod tests {
                 assert!(e.to_string().contains("+3.1 dB SACD"), "{e}");
             }
         }
+    }
+
+    /// A file that appears while the signal is written stays with `no_overwrite`, and no temporary
+    /// file is left; without it the file is replaced.
+    #[test]
+    fn a_file_that_appears_while_writing_is_kept_with_no_overwrite() {
+        let t = tempfile::Builder::new()
+            .prefix("dsdup-appears-")
+            .tempdir()
+            .unwrap();
+        let path = t.path().join("tone.dsf");
+        let write = |no_overwrite| {
+            write_file(&path, no_overwrite, |mut out| {
+                std::fs::write(&path, b"theirs").unwrap();
+                out.write_all(b"ours")?;
+                out.flush()?;
+                Ok(())
+            })
+        };
+        let files = || std::fs::read_dir(t.path()).unwrap().count();
+        let e = write(true).unwrap_err();
+        assert!(
+            matches!(&e, Error::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists),
+            "{e:?}"
+        );
+        assert!(e.to_string().contains("tone.dsf"), "{e}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+        assert_eq!(files(), 1);
+        write(false).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"ours");
+        assert_eq!(files(), 1);
+        // One that is there from the start is refused before anything is written.
+        let e = write_file(&path, true, |_| panic!("not called")).unwrap_err();
+        assert!(matches!(&e, Error::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists));
+        assert_eq!(std::fs::read(&path).unwrap(), b"ours");
     }
 
     #[test]

@@ -69,6 +69,8 @@ def tone(freqs, level_db, seconds=SECONDS, dc=0.0):
 
 
 def convert(binary, src, dst, *args):
+    if os.path.exists(dst):
+        os.remove(dst)  # an existing output is refused since 0.4.2
     r = subprocess.run([binary, src, dst, *args], capture_output=True, text=True, check=True)
     c = [tuple(map(int, m)) for m in
          re.findall(r"limited (\d+) clipped (\d+) resets (\d+)", r.stderr)]

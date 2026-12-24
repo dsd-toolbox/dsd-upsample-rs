@@ -136,7 +136,9 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
   name in `modulator_name`, which wins when it is not empty), dither, threads and no overwrite.
 - **A whole file:** `dsdup_convert_file`, with an optional progress callback that can cancel and an optional
   report. The output goes to a hidden temporary file next to it and is renamed on success. An error or a
-  cancel leaves no partial file.
+  cancel leaves no partial file. An existing output is replaced by the complete new one, unless `no_overwrite`
+  is set. The command sets it unless `--overwrite` is given (since 0.4.2). Set it too when your output names come
+  from a user or a wildcard.
 - **Salvage mode:** `dsdup_convert_file_salvage` converts a damaged input up to its last good data. It fills an
   array of `dsdup_gap` and returns `DSDUP_DAMAGED` (10) when there are gaps. That is not an error: the output is
   written.

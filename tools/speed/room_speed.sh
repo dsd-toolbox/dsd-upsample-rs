@@ -7,6 +7,7 @@ set -eu
 bin=$1; work=$2; secs=${3:-20}
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$work"
+rm -f "$work/o.dsf"  # left by a stopped run; an existing output is refused since 0.4.2
 python3 "$here/gen_signals.py" "$work/pcm.wav" 176400 2 "$secs"
 for fs in 176400 352800; do
 python3 -I - "$work/ir$fs.wav" "$fs" <<'PY'

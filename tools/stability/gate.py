@@ -162,6 +162,8 @@ def source(work, binary, name):
 
 def convert(binary, src, dst, args):
     """Counters of one conversion (first channel), or the error text."""
+    if os.path.exists(dst):
+        os.remove(dst)  # left by a stopped run; an existing output is refused since 0.4.2
     p = subprocess.run([binary, src, dst, *args], capture_output=True, text=True)
     if p.returncode:
         return p.stderr[-300:]

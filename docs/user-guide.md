@@ -15,17 +15,18 @@ This section is for a first conversion of your own files. The rest of the page h
      folder. Not run by us.
    - Windows: open PowerShell from the Start menu, then `cd "C:\Music\My Album"`, with your own folder. Not run
      by us.
-3. **Convert one file** to DSD256, into a new folder `dsd256`. Type your file's name in place of
+3. **Convert one file** to DSD256, into a new folder `first-try`. Type your file's name in place of
    `01 - First song.flac`:
 
    ```sh
-   mkdir dsd256
-   dsd-upsample "01 - First song.flac" "dsd256/01 - First song.dsf" --rate 256
+   mkdir first-try
+   dsd-upsample "01 - First song.flac" "first-try/01 - First song.dsf" --rate 256
    ```
 
-4. **Convert the whole folder** into the same folder `dsd256`. On Linux and macOS:
+4. **Convert the whole folder** into another new folder, `dsd256`. On Linux and macOS:
 
    ```sh
+   mkdir dsd256
    dsd-upsample *.dsf *.flac --out-dir dsd256 --rate 256
    ```
 
@@ -35,6 +36,7 @@ This section is for a first conversion of your own files. The rest of the page h
    us):
 
    ```powershell
+   mkdir dsd256
    dsd-upsample (Get-ChildItem *.dsf, *.flac).FullName --out-dir dsd256 --rate 256
    ```
 
@@ -103,8 +105,8 @@ report then counts the samples that were limited.
 While it runs, the converter writes to a hidden temporary file next to the output, named
 `.dsd-upsample-XXXXXX.part` with other characters in place of the Xs. It renames the file when the conversion
 has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed. So no half-written file appears under the output's name, and an
-existing output is replaced only by a complete one. A second Ctrl-C quits at once with status 130 and may leave
-the temporary file.
+existing output (with `--overwrite`) is replaced only by a complete one. A second Ctrl-C quits at once with
+status 130 and may leave the temporary file.
 
 `--tag KEY=VALUE` writes ID3v2 tags into DSF output. Without it, the tag of a DSF input is copied. Tags and
 pictures of FLAC and WAV input are not copied.
@@ -121,7 +123,8 @@ dsd-upsample tone.dsf tone256.dsf --out-dir out --rate 128
 Each output is named after its input, with the extension of the output format (`out/tone.dsf`,
 `out/tone256.dsf`). `--suffix TEXT` adds text between the name and the extension. `--jobs N` sets how many
 files convert at a time (default: the number of CPU threads divided by 4). The folder must exist. Inputs whose
-outputs would have the same name, or would replace an input, are refused before anything starts. Ctrl-C stops
+outputs would have the same name, or would replace an input, are refused before anything starts. So is the whole
+command when one of the outputs exists already, unless you add `--overwrite`. Ctrl-C stops
 the files in progress, removes their temporary files and starts no more.
 
 ## Follow progress from another program
@@ -349,8 +352,11 @@ the file converts as it is.
   wav)`**: DSD rates write DSF or DFF, PCM rates write WAV.
 - **A batch is refused before it starts:** two inputs would write the same output, or an output would replace
   an input. Use `--suffix` or another `--out-dir`.
-- **The output exists already:** it is replaced when the conversion succeeds. With `--no-overwrite` the
-  conversion fails instead (`tone.dsf: I/O error: tone256.dsf exists`).
+- **`tone256.dsf exists and would be replaced`** (exit status 2): since 0.4.2 an existing output is replaced only
+  with `--overwrite`. Nothing was written. The usual cause is a wildcard: `dsd-upsample --rate 256 *.dsf` in a
+  folder with two files takes the second file as the output. Use `--out-dir` to convert several files. Do not
+  add `--overwrite` to such a command: it would replace the second file. Version 0.4.1 and earlier replaced the
+  file unless `--no-overwrite` was given.
 - **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed, or Ctrl-C was pressed twice,
   before it could clean up. Delete the file. It is hidden: `ls -a` shows it.
 - **Exit status 130:** Ctrl-C stopped the conversion, and unfinished outputs were removed.

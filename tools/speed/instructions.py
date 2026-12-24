@@ -59,6 +59,7 @@ def count(cli):
             if r.returncode:
                 raise SystemExit(f"{case}: valgrind or the conversion failed ({r.returncode}):\n{r.stderr[-800:]}")
             now[case] = parse(r.stderr)
+            os.remove(os.path.join(d, "out.dsf"))  # the next case writes it again; an existing output is refused since 0.4.2
     return now
 
 

@@ -208,6 +208,8 @@ def convert(src, dst, cand, gain=None, dump=None, extra=()):
            "--single-thread", *extra]
     # the study's gain: -3 dB, the default when it was made (the default is now -6 dB)
     cmd += ["--gain", str(-3.0 if gain is None else gain)]
+    if os.path.exists(dst):
+        os.remove(dst)  # left by a stopped run; an existing output is refused since 0.4.2
     env = dict(os.environ)
     if dump:
         env["DSDUP_DUMP_U"] = dump

@@ -230,7 +230,10 @@ int32_t dsdup_settings_init_sized(dsdup_settings *settings, size_t size, uint32_
  * be NULL; `report` is filled on success only. An output that is the input is refused.
  * The output is written to a temporary file next to it (.dsd-upsample-XXXXXX.part) and
  * renamed to the output's name on success, so after an error or a cancel no output and no temporary
- * file are left, and an existing output is replaced only by a complete one. With
+ * file are left, and an existing output is replaced only by a complete one. The library
+ * replaces an existing output unless no_overwrite is set (the command line sets it unless
+ * --overwrite is given): a program that takes output names from a user or a wildcard should
+ * set it. An output that is the input file (same path, hard link, symlink) is never written. With
  * no_overwrite, the rename never replaces a file that appeared during the conversion
  * (DSDUP_ERR_EXISTS).
  * dsdup_convert_file is a macro that passes sizeof(dsdup_report) to

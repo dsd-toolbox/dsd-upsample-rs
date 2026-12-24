@@ -45,8 +45,10 @@ def write_all(root):
             write(os.path.join(sig, f"pcm{fs}_{ch}ch.wav"), fs, ch, 60.0)
     cli = os.path.join(root, "bin", "v2", "dsd-upsample")
     for ch in (2, 6):
-        subprocess.run([cli, os.path.join(sig, f"pcm176400_{ch}ch.wav"),
-                        os.path.join(sig, f"dsd64_{ch}ch.dsf"), "--rate", "64"], check=True)
+        dst = os.path.join(sig, f"dsd64_{ch}ch.dsf")
+        if os.path.exists(dst):
+            os.remove(dst)  # an existing output is refused since 0.4.2
+        subprocess.run([cli, os.path.join(sig, f"pcm176400_{ch}ch.wav"), dst, "--rate", "64"], check=True)
     for i in range(8):
         shutil.copyfile(os.path.join(sig, "dsd64_2ch.dsf"), os.path.join(sig, "batch", f"dsd64_{i}.dsf"))
         shutil.copyfile(os.path.join(sig, "pcm44100_2ch.wav"),
