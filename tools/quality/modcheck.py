@@ -47,7 +47,7 @@ CASES = {
 
 # Limits a shipped order is known to miss, with the figure it may not fall below: (case, rate, figure): floor.
 # Order 5 at DSD512 has more noise between 50 and 100 kHz than audioproof's limit of 114 dB allows: measured
-# 109.0 dB on 24 December 2026, read at the level of the input. It is documented where users choose an order
+# 109.0 dB on 24 December 2026, at the default gain and read at the level of the input (114.7 dB with --gain 0). It is documented where users choose an order
 # (docs/quality/dsd512-1024.md, docs/options.md, --help). Nothing else may miss.
 KNOWN_MISSES = {("order5-pcm", "DSD512", "dr_100k_db"): 108.9}
 

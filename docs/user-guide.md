@@ -244,7 +244,7 @@ mode is what uses a large machine.
 ## DSD512 and DSD1024
 
 **Quality:** orders 6 (the default), 7 and 8 meet all limits of audioproof's check for DSD512 and DSD1024 modulators, and
-order 5 all but one: at DSD512 its dynamic range up to 100 kHz is 109 dB, and the limit is 114
+order 5 all but one: at DSD512 and the default gain its dynamic range up to 100 kHz is 109 dB, and the limit is 114
 ([report](quality/dsd512-1024.md)). With the defaults, from PCM, read at the level of the input:
 
 | | DSD256 | DSD512 | DSD1024 |

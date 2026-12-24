@@ -34,7 +34,7 @@ interface do not, and the converted bytes do not change: the 84 baseline convers
 
 ### Corrected
 - **Not every order meets every limit at DSD512, as the notes of 0.3.0 said.** Order 5 misses one: its dynamic range
-  up to 100 kHz is 109.0 dB, and the limit is 114 dB. Order 6 (the default), 7 and 8 meet all of them at both rates.
+  up to 100 kHz is 109.0 dB at the default gain, and the limit is 114 dB (114.7 dB with `--gain 0`). Order 6 (the default), 7 and 8 meet all of them at both rates.
   The earlier check read noise and dynamic range at the level of the output, which the converter lowers by 12 dB at its
   defaults, and so 12 dB too kindly. The page, the README and the help say so now, and the release check judges every
   figure at the level of the input. The converted files are the same.

@@ -14,8 +14,8 @@ The library also converts block by block for players (`Stream` in Rust, `dsdup_s
 with the same bytes as a file conversion; whether that keeps up with playback depends on the
 output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
 At DSD512 and DSD1024 the default (order 6) and orders 7 and 8 meet the fixed limits of audioproof's check for these
-rates; order 5 misses one at DSD512, the dynamic range up to 100 kHz (109 dB, limit 114). At the level of the
-input, the default has −180 dBFS of noise in the audio band at both rates, and 1 kHz THD+N of −177 dB at DSD512 and
+rates; order 5 misses one at DSD512 at the default gain, the dynamic range up to 100 kHz (109 dB, limit 114). At the level of the
+input, the default order has −180 dBFS of noise in the audio band at both rates, and 1 kHz THD+N of −177 dB at DSD512 and
 −173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
 At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
 input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
