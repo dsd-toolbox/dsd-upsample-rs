@@ -1837,6 +1837,7 @@ mod file_tests {
     }
 
     use super::*;
+    use std::path::PathBuf;
 
     fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
         let t = tempfile::Builder::new()
