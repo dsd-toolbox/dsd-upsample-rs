@@ -74,7 +74,7 @@ slot). Wide matrix: everything else. Both run by hand only (`arm64.yml`); the re
 - FreeBSD and other non-Linux guests on ARM; Windows on ARM (not a release target, never run).
 - 32-bit ARM, and aarch64 CPUs other than the one in this board (other cores can differ in speed, not in output).
 - Kernels in virtual machines are by hand, not part of the pull request workflow.
-- Real music files (not on the runner), DSD512 and DSD1024 speed (see below).
+- Real music files (not on the runner), and DSD1024 speed (see below).
 
 ## What is published for ARM
 
@@ -100,8 +100,8 @@ files. The ARM check on the board is an advisory job of the candidate gate (post
   test is part of that change.
 - **Speed and memory on 7 GiB.** `product-arm64` records memory and runs the heap-flat test; the speed
   figure comes from `tools/speed` and is kept as a note, not a gate: the README promises no speed on ARM.
-  DSD512 and DSD1024 need a measurement first (the design note says below real time on slow cores is
-  expected).
+  In the `arm64` job of `v0.3.1-rc2`, 30 s of stereo DSD64 took 19.8 s to DSD256 (1.5 times real time) and 36.3 s to
+  DSD512 (0.8 times real time, so too slow for live conversion on this board). DSD1024 is not measured.
 - **Quality with audioproof on ARM.** The comparison of `tools/quality` runs on x86-64 in the
   candidate gate. Because output is byte-identical, an ARM run of it would be a repeat; the plan is one
   run per minor release by hand, comparing the hash of the output files with the x86-64 run, not the
