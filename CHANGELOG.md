@@ -9,7 +9,9 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 - `--help`, `--version` and the lists ended with a panic (exit status 101) when the reader of a pipe had closed it.
   That is a success now; a full disk is an I/O error (exit status 1).
-- An I/O error in single-file mode names the file, as in batch mode.
+- An I/O error in single-file mode names the file, as in batch mode, and an output that cannot be created or put in
+  place is named too.
+- Control characters in a file name are escaped in every error message, not only where the name stands first.
 - A mistake on the command line prints the error and one line that points to `--help`, not the whole help text.
 
 ### Documentation

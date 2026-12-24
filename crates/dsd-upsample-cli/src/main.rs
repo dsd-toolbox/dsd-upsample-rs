@@ -6,8 +6,8 @@
 mod args;
 
 use args::{
-    before_end, builtin_preset, options_with, parse_preset, shown, split, usage, Args, Fail,
-    Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
+    before_end, builtin_preset, options_with, parse_preset, printable, shown, split, usage, Args,
+    Fail, Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
 };
 use dsd_upsample::dsd2pcm::progress::FnProgress;
 use dsd_upsample::dsd2pcm::wav::WavFormat;
@@ -656,7 +656,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                                 ("error", J::T(&e.to_string())),
                             ]);
                         }
-                        eprintln!("{}: {e}", shown(inp));
+                        eprintln!("{}: {}", shown(inp), printable(&e.to_string()));
                     }
                 }
             }));
@@ -787,9 +787,12 @@ fn finish(res: Result<(), Fail>) -> ExitCode {
         // already reported with the gaps
         Fail::Damaged => {}
         Fail::Usage(e) => {
-            eprintln!("dsd-upsample: {e}\nTry 'dsd-upsample --help' for the options.")
+            eprintln!(
+                "dsd-upsample: {}\nTry 'dsd-upsample --help' for the options.",
+                printable(e)
+            )
         }
-        Fail::Run(e) => eprintln!("dsd-upsample: {e}"),
+        Fail::Run(e) => eprintln!("dsd-upsample: {}", printable(e)),
         Fail::Interrupted => {
             eprintln!("dsd-upsample: interrupted; unfinished outputs were removed")
         }

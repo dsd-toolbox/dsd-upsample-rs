@@ -466,9 +466,10 @@ fn convert_file_impl(
         (new_tag, note_only),
         progress,
         cancel,
-    )?;
+    )
+    .map_err(|e| name_if_full(output, e))?;
     report.gaps = gaps;
-    sync.sync_all()?;
+    sync.sync_all().map_err(|e| cannot_write(output, &e))?;
     drop(sync);
     commit(temp, output, file.no_overwrite)?;
     Ok(report)
@@ -813,9 +814,23 @@ pub(crate) fn temp_in(output: &Path) -> Result<tempfile::NamedTempFile> {
         .prefix(".dsd-upsample-")
         .suffix(".part")
         .make_in(dir, |p| File::create_new(p))
-        .map_err(|e| {
-            std::io::Error::new(e.kind(), format!("cannot write {}: {e}", output.display()))
-        })?)
+        .map_err(|e| cannot_write(output, &e))?)
+}
+
+/// The error `e` with the output's name, of the same kind.
+fn cannot_write(output: &Path, e: &std::io::Error) -> std::io::Error {
+    std::io::Error::new(e.kind(), format!("cannot write {}: {e}", output.display()))
+}
+
+/// A full disk can only be the output's: the error gets its name. Other errors of a conversion may
+/// be the input's and stay as they are.
+fn name_if_full(output: &Path, e: Error) -> Error {
+    match e {
+        Error::Io(e) if e.kind() == std::io::ErrorKind::StorageFull => {
+            cannot_write(output, &e).into()
+        }
+        e => e,
+    }
 }
 
 /// Moves the finished file to `output`: a rename that replaces any existing file, or, with
@@ -840,7 +855,7 @@ pub(crate) fn commit(
             }
         }
     } else {
-        std::fs::rename(&temp, output)?;
+        std::fs::rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
         temp.disable_cleanup(true);
     }
     sync_dir(output);
@@ -1975,6 +1990,22 @@ mod file_tests {
         claim_then_rename(&tmp, &out).unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), b"new");
         assert!(!tmp.exists());
+    }
+
+    /// A full disk names the output and keeps its kind; an error that may be the input's stays as it is.
+    #[test]
+    fn a_full_disk_names_the_output() {
+        let named = |kind: std::io::ErrorKind| {
+            name_if_full(
+                Path::new("d/out.dsf"),
+                Error::Io(std::io::Error::from(kind)),
+            )
+        };
+        let full = named(std::io::ErrorKind::StorageFull);
+        assert!(matches!(&full, Error::Io(e) if e.kind() == std::io::ErrorKind::StorageFull));
+        assert!(full.to_string().contains("cannot write d/out.dsf"));
+        let other = named(std::io::ErrorKind::PermissionDenied);
+        assert!(!other.to_string().contains("out.dsf"));
     }
 
     /// A finished file is moved into place, also under a path longer than Windows' old limit
