@@ -419,7 +419,7 @@ fn gen_keeps_an_existing_file_when_it_fails() {
                 &["--level", "9"],
             ][..],
         ),
-        ("t.dff", &[&["--channels", "0"], &["--rate", "512"]]),
+        ("t.dff", &[&["--channels", "0"], &["--rate", "100"]]),
         ("t.wav", &[&["--channels", "0"], &["--fs", "0"]]),
         ("t.xyz", &[&["--rate", "64"]]),
     ] {

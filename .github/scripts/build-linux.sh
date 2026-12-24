@@ -3,7 +3,8 @@
 # zig links against the symbol versions of the glibc named in the target, whatever the build
 # machine has. Used by release.yml (x86_64) and release-arm.yml (aarch64), each natively.
 #   sh .github/scripts/build-linux.sh setup          Rust target, zig and cargo-zigbuild, all pinned
-#   sh .github/scripts/build-linux.sh test           the full test suite in release, linked the same way
+#   sh .github/scripts/build-linux.sh test [ARG...]  the full test suite in release, linked the same way
+#                                                    (or the part that cargo test's ARGs select)
 #   sh .github/scripts/build-linux.sh build          the files, in target/TARGET/release, and the glibc check
 # zig goes to $RUNNER_TEMP (or $TMPDIR or /tmp); its archive is checked against a SHA-256.
 set -eu
@@ -30,9 +31,10 @@ case ${1:-} in
     zig version
     cargo install --locked cargo-zigbuild --version "$zigbuild_version" ;;
   test)
-    cargo-zigbuild test --locked --workspace --release --target "$target.$glibc" ;;
+    shift
+    cargo-zigbuild test --locked --workspace --release --target "$target.$glibc" "$@" ;;
   build)
     cargo-zigbuild build --locked --release -p dsd-upsample-cli -p dsd-upsample-capi --target "$target.$glibc"
     sh tools/glibc-floor.sh "$glibc" "target/$target/release/dsd-upsample" "target/$target/release/libdsd_upsample.so" ;;
-  *) echo "usage: $0 setup|test|build" >&2; exit 2 ;;
+  *) echo "usage: $0 setup|test [ARG...]|build" >&2; exit 2 ;;
 esac
