@@ -172,6 +172,6 @@ gh attestation verify dsd-upsample-v*-x86_64-unknown-linux-gnu.tar.gz --repo dsd
 | Windows x64 | Every night on GitHub (Windows Server 2025). The release zip: all tests on the machine that builds it (Windows Server 2025) |
 
 "All tests" includes the comparison of the output with stored hashes, so the output bytes are the same on these
-systems. Not tested: Windows 11 and Windows 10 themselves, macOS versions older than 15, and Linux
+systems. No job tests Windows 11 or Windows 10 themselves, macOS versions older than 15, or Linux
 distributions other than the ones named. The oldest systems in the first table are what the files are built
 for.
