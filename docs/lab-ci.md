@@ -21,7 +21,7 @@ and 130 conversions under a counting allocator, with a leaking control), `valgri
 the 130-conversion set, run as three shards, each its own valgrind process of 43 or 44
 conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
-`stability` (item 8), `quality` (item 7, the Rust dsd-measure at the commit the suite pins, previous release
+`stability` (item 8), `quality` (item 7, audioproof at the commit the suite pins, previous release
 against the candidate), `perf` (the candidate against the previous release on a quiet host; it also warns when a case is
 more than 3 % slower than the fastest earlier release, named in `tools/gate/fastest-release.txt`) and
 `verdict`. The scripts are in `tools/gate/`.

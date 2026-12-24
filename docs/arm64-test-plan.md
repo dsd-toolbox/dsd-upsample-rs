@@ -90,7 +90,7 @@ files. The ARM check on the board is an advisory job of the candidate gate (post
   figure comes from `tools/speed` and is kept as a note, not a gate: the README promises no speed on ARM.
   DSD512 and DSD1024 need a measurement first (the design note says below real time on slow cores is
   expected).
-- **Quality with dsd-measure on ARM.** The comparison of `tools/quality` runs on x86-64 in the
+- **Quality with audioproof on ARM.** The comparison of `tools/quality` runs on x86-64 in the
   candidate gate. Because output is byte-identical, an ARM run of it would be a repeat; the plan is one
   run per minor release by hand, comparing the hash of the output files with the x86-64 run, not the
   measurements.

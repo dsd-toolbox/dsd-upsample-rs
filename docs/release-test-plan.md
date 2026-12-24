@@ -104,6 +104,8 @@ way `release.yml` builds it (the same build, package step and names, `vX.Y.Z` in
   dylib) from the dry run, on arm64; output byte-identical to the Linux CLI.
 - Windows 11 x64, in a virtual machine: the test suite, and the release zip from the dry run
   (the CLI and the DLL); output byte-identical to the Linux CLI.
+- The macOS and Windows runs on virtual machines happen when such a machine is free; they hold no release. The
+  install pages promise only the tests on GitHub's machines, and a release page names only what ran.
 - Passes when: each installs, runs a conversion that is byte-identical to the CLI built from
   the tree, and uninstalls cleanly.
 
@@ -127,23 +129,23 @@ accuracy of the documentation.
 ### 7. Quality against the previous release
 
 The pinned measurement suite (`suites/upconverter.toml` in this repository, which fixes the
-[dsd-measure](https://github.com/dsd-toolbox/dsd-measure) version it runs with)
+[audioproof](https://github.com/dsd-toolbox/audioproof) version it runs with)
 runs on the candidate and on the previous release (before the first release: the previous
-candidate), on the same machine and inputs: PCM to DSD at every output rate, with dsd-measure's
+candidate), on the same machine and inputs: PCM to DSD at every output rate, with audioproof's
 full profile, tests `levels` and `noise`.
 
 - Run: `tools/quality-compare.sh PREVIOUS-CLI CANDIDATE-CLI VERSION`
   ([how it measures](quality/README.md)).
 - Record: `docs/quality/<version>.md`, one table by version (SINAD, noise floor, THD+N, alias
   rejection, equal bytes) with both binaries' SHA-256, and one sentence of conclusion, linked
-  from the release notes. Alias rejection reads "not measured" until dsd-measure measures it for
+  from the release notes. Alias rejection reads "not measured" until audioproof measures it for
   PCM-to-DSD devices.
 - Passes when: no change beyond the suite's stated repeatability, in either part (equal explicit
   settings, and each build's defaults), or a change that is explained and accepted in the design
   decisions and recorded in the suite, which marks it "explained by decision".
 
 **DSD512 and DSD1024.** The suite above ends at DSD256, because its profile is made for the lower
-rates. The two high rates are judged by dsd-measure's `modcheck` against its fixed limits:
+rates. The two high rates are judged by audioproof's `modcheck` against its fixed limits:
 
 - Run: `tools/quality/modcheck.py CANDIDATE-CLI --out target/quality/modcheck` (gate form, all
   shipped orders from PCM). When a modulator table, an interpolation filter or

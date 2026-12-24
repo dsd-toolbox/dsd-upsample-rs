@@ -13,7 +13,7 @@ PCM to DSD64), for listeners who like upsampled DSD as files rather than real-ti
 The library also converts block by block for players (`Stream` in Rust, `dsdup_stream_*` in C),
 with the same bytes as a file conversion; whether that keeps up with playback depends on the
 output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
-At DSD512 and DSD1024 every order of the default modulator meets the fixed limits of dsd-measure's check for these rates;
+At DSD512 and DSD1024 every order of the default modulator meets the fixed limits of audioproof's check for these rates;
 the default reads −192 dBFS of noise in the audio band at both, and 1 kHz THD+N of −177 dB at DSD512 and
 −173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
 At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
@@ -38,7 +38,7 @@ reproduce them.
 
 CI checks the output against golden hashes on Linux x86_64, macOS 15 (arm64) and Windows x64
 (Windows Server 2025), and every release build runs the full test suite on its runner before
-it is packaged; each release is also tested on Windows 11 and macOS in virtual machines.
+it is packaged.
 Which of those checks run before a merge, and which run after, is [written up here](docs/ci.md). The
 Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
 tested. Windows on ARM once tested on

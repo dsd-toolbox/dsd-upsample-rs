@@ -264,6 +264,9 @@ shipped in 0.2.0; their [measured figures](quality/dsd512-1024.md) came with 0.3
 Speed work (SIMD across channels) must keep the output of a release byte-identical to its
 scalar code on every platform.
 
+A possible later goal, not planned for now: DSD2048 and DSD4096 output, released only with the measurements DSD512
+and DSD1024 have.
+
 ## See also
 
 - [Measurements](measurements.md): what the chain achieves

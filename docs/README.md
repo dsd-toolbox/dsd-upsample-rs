@@ -53,7 +53,7 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 - [Release process](release.md)
 - [Release test plan](release-test-plan.md): what a release candidate must pass
 - [ARM test plan](arm64-test-plan.md): the aarch64 Linux legs, what they prove and what is not covered
-- [Quality against the previous release](quality/README.md): the dsd-measure comparison of
+- [Quality against the previous release](quality/README.md): the audioproof comparison of
   every release
 - [Contributing](../AGENTS.md)
 - [Provenance](../PROVENANCE.md): the source and licence of every borrowed design
