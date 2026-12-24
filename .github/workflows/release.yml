@@ -442,6 +442,9 @@ jobs:
   # waits for the index.
   crates:
     needs: publish
+    # Said explicitly: without it GitHub skips this job whenever any earlier job was skipped, and windows-sign
+    # is, as long as WINDOWS_SIGNING is off (v0.3.0: nothing went to crates.io by itself).
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.publish.result == 'success'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 30
