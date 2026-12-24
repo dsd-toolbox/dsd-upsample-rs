@@ -42,6 +42,48 @@ fn version() {
     }
 }
 
+/// A closed pipe behind `--help` is no error, and no panic; a full disk is one.
+#[test]
+#[cfg(target_os = "linux")]
+fn stdout_that_fails() {
+    for arg in ["--help", "--version", "--list-filters"] {
+        let mut gone = Command::new("true")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let writer = gone.stdin.take().unwrap(); // `true` ends without reading, so the pipe has no reader
+        gone.wait().unwrap();
+        let o = bin().arg(arg).stdout(writer).output().unwrap();
+        assert_eq!((o.status.code(), o.stderr.len()), (Some(0), 0), "{arg}");
+        let full = std::fs::File::create("/dev/full").unwrap();
+        let o = bin().arg(arg).stdout(full).output().unwrap();
+        assert_eq!(o.status.code(), Some(1), "{arg}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("standard output"));
+    }
+}
+
+/// An I/O error names the file: the input that is not there, or the output that cannot be written.
+#[test]
+fn io_errors_name_the_file() {
+    let (_guard, d) = scratch("io-names");
+    let tone = d.join("tone.dsf");
+    gen_tone(&tone, "-6", "0.05");
+    let (none, bad) = (d.join("none.dsf"), d.join("nodir").join("out.dsf"));
+    for (inp, out, name) in [
+        (&none, &d.join("x.dsf"), "none.dsf"),
+        (&tone, &bad, "out.dsf"),
+    ] {
+        let o = bin()
+            .args([inp, out])
+            .args(["--rate", "128"])
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(1));
+        let e = String::from_utf8_lossy(&o.stderr);
+        assert!(e.contains(name), "{e}");
+    }
+}
+
 /// Latin-1 file names (bytes that are not UTF-8) work in single and batch mode, as inputs,
 /// outputs, output directory and suffix (Linux file systems take any bytes).
 #[cfg(target_os = "linux")]

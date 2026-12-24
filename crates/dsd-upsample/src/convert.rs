@@ -812,7 +812,10 @@ pub(crate) fn temp_in(output: &Path) -> Result<tempfile::NamedTempFile> {
     Ok(tempfile::Builder::new()
         .prefix(".dsd-upsample-")
         .suffix(".part")
-        .make_in(dir, |p| File::create_new(p))?)
+        .make_in(dir, |p| File::create_new(p))
+        .map_err(|e| {
+            std::io::Error::new(e.kind(), format!("cannot write {}: {e}", output.display()))
+        })?)
 }
 
 /// Moves the finished file to `output`: a rename that replaces any existing file, or, with
