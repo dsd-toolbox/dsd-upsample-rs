@@ -2,7 +2,7 @@
 
 # ARM (aarch64 Linux) test plan
 
-Status (18 Dec 2026): ARM is back, on real ARM hardware only (devsys#1820; this lifts the suspension of 14 Dec). The release check is the job `arm64` of the candidate gate; `arm64.yml` stays by hand, with no nightly schedule. The ARM legs ran on the board since 11 Dec 2026 (`LAB_ARM64` is `true`; the `arm64.yml`
+Status (18 Dec 2026): ARM is back, on real ARM hardware only (this lifts the suspension of 14 Dec). The release check is the job `arm64` of the candidate gate; `arm64.yml` stays by hand, with no nightly schedule. The ARM legs ran on the board since 11 Dec 2026 (`LAB_ARM64` is `true`; the `arm64.yml`
 run on pull request #55 passed). The speed figures await a repeat with the method of
 [measurements](measurements.md) before they are published. This page says per leg what it needs.
 
@@ -20,7 +20,7 @@ their own kernels (5.14 to 7.3, one at a time, 2 GiB each) are run by the lab's 
 ## The legs
 
 Runner labels: `lab-arm64` (native, no mount) and `lab-arm64-fuse` (a mount is needed; no leg of
-this product needs it today). judy serves both since 10 Dec 2026. In the workflow `.forgejo/workflows/arm64.yml`
+this product needs it today). The ARM board serves both since 10 Dec 2026. In the workflow `.forgejo/workflows/arm64.yml`
 a `probe` job decides whether the legs run; if not, the legs are **skipped** and the `probe` job's log
 says why. They do not fail and do not wait in the queue.
 
@@ -44,7 +44,7 @@ token, which could never have said yes.
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | by hand | no | runner label `lab-arm64` |
 | `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | by hand | no | `lab-arm64` |
-| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | release candidates only (`v*-rc*` tags, or candidate-gate dispatch with an RC tag `ref`); not nightly dispatches of `main` | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
+| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | release candidates only (`v*-rc*` tags, or candidate-gate dispatch with an RC tag `ref`); not nightly dispatches of `main` | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (the ARM board: 6 cores, 7 GiB, 150-minute limit) |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
