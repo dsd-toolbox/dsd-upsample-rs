@@ -612,6 +612,30 @@ CI runs the short versions on every change: the soak with 64 conversions (thread
 memory check needs at least 800, when the allocator's arenas have filled) and the C leak loop
 with 100 iterations (Linux).
 
+### Peak memory by track length
+
+Peak resident memory of one command-line conversion, in MiB, for 1, 10 and 60 minutes of signal.
+Measured on 24 December 2026 with 0.3.0-rc6 and, for comparison, 0.1.0, on Linux x86_64 with 6 cores
+at the default settings, one conversion at a time. PCM input is a 192 kHz WAV file.
+
+| Input | Channels | Output | 0.3.0-rc6: 1 min | 10 min | 60 min | 0.1.0: 1 min | 10 min |
+|---|---|---|---|---|---|---|---|
+| PCM | 2 | DSD256 | 55 | 56 | 56 | 54 | 55 |
+| PCM | 2 | DSD512 | 103 | 104 | not measured | no DSD512 | no DSD512 |
+| DSD64 | 2 | DSD256 | 43 | 43 | not measured | 42 | 42 |
+| DSD64 | 2 | DSD512 | 76 | 76 | 77 | no DSD512 | no DSD512 |
+| PCM | 6 | DSD256 | 155 | 155 | not measured | 154 | 155 |
+| PCM | 6 | DSD512 | 298 | 300 | not measured | no DSD512 | no DSD512 |
+| DSD64 | 6 | DSD256 | 117 | 117 | not measured | 115 | 116 |
+| DSD64 | 6 | DSD512 | 219 | 219 | not measured | no DSD512 | no DSD512 |
+
+Memory depends on the input format, the number of channels and the output rate, not on the length:
+no combination differs by more than 2 MiB between its shortest and longest run. Each value is one run.
+
+Not in the table: six channels beyond 10 minutes, PCM input at 44.1, 48 and 96 kHz, DSD128 input
+and DSD1024 output. The test `mem_length`, which CI runs, compares the peak heap of a short and an
+eight to ten times longer signal. It includes 44.1 and 48 kHz input and DSD1024 output.
+
 ## See also
 
 - [DSD measurements](measurements-dsd.md): results through a reference software decoder next to SoX-DSD
