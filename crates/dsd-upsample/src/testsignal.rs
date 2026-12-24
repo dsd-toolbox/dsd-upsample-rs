@@ -284,16 +284,25 @@ mod tests {
     /// above the Super Audio CD peak level are refused.
     #[test]
     fn dsd_generator_is_clean_at_every_accepted_level() {
+        // Under Miri both ends of the level range of each of the two modulators, at two frequencies.
+        let (freqs, levels): (&[u32], &[f64]) = if cfg!(miri) {
+            (&[1000, 19_000], &[-60.0, 0.0, 0.1, 3.1])
+        } else {
+            (
+                &[50, 1000, 10_000, 19_000],
+                &[-60.0, -20.0, -6.0, -3.0, -0.1, 0.0, 0.1, 1.0, 2.0, 3.0, 3.1],
+            )
+        };
         let seconds = if cfg!(miri) {
-            0.002
+            0.0005
         } else if cfg!(debug_assertions) {
             0.1
         } else {
             1.0
         };
         for mult in [64, 128, 256] {
-            for freq in [50, 1000, 10_000, 19_000] {
-                for level_db in [-60.0, -20.0, -6.0, -3.0, -0.1, 0.0, 0.1, 1.0, 2.0, 3.0, 3.1] {
+            for &freq in freqs {
+                for &level_db in levels {
                     let s = Sine {
                         freq,
                         level_db,
