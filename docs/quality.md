@@ -226,9 +226,6 @@ What the figures show:
 Not covered: music (the signals are generated), and ARM (the figures are from x86_64; the stored hashes of both
 rates are also checked on Linux and macOS arm64).
 
-<!-- TODO-RELEASE: 0.4.0. The table of order 6 is from the full run of 23 December 2026, recalculated to the level of the
-input on 24 December. If the candidate gate run of 0.4.0 is published with its own figures, name that run here. -->
-
 **Stability.** On 23 December 2026 the 60 s signal set ran on every order at both rates, at the default gain and
 3 dB louder: 976 conversions, no clipped modulator state and no reset. The 1.5 s version of the set runs with the
 tests of every change (`crates/dsd-upsample/tests/stability.rs`).

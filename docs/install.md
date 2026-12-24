@@ -18,10 +18,6 @@ With Rust 1.85 or later, on every system:
 cargo install dsd-upsample-cli
 ```
 
-<!-- TODO-RELEASE: 0.4.0. Until the release workflow has published the crates, crates.io holds 0.2.0, and this
-command installs a version without --room, --modulator, --list-filters and --list-modulators. Remove this
-comment when crates.io shows dsd-upsample-cli 0.4.0. -->
-
 This builds the command and puts it in `.cargo/bin` in your home folder. With Rust from rustup that folder is
 already on your `PATH`. With a distribution's Rust (for example Fedora's `cargo` package), run this line once
 and open a new terminal. Paste it as it is: the shell reads `$HOME` and `$PATH` itself. It is for bash; for zsh,
@@ -77,10 +73,6 @@ add it yourself.
 
 The archives need glibc 2.17 or later (RHEL 7 and later, Debian 8 and later). The release workflow refuses a
 file that needs a newer one.
-
-<!-- TODO-RELEASE: 0.4.0. Today the latest release is 0.3.0, whose Linux archives need glibc 2.34 (RHEL 9,
-Debian 12, Ubuntu 22.04). The sentence above is true from 0.3.1 on. Remove this comment when the latest release
-is 0.3.1 or later. -->
 
 The aarch64 archive is built by a second workflow and is added to a release some time after the other files.
 If the release can no longer take files, its notes link to a second release that holds the aarch64 files.

@@ -25,10 +25,6 @@ dsd-upsample gen tone.dsf --rate 64 --freq 1000 --level -6 --seconds 5
 dsd-upsample tone.dsf tone256.dsf --rate 256
 ```
 
-<!-- TODO-RELEASE: 0.4.0. Until the release workflow has published the crates, crates.io holds 0.2.0, which
-lacks --room, --modulator, --list-filters and --list-modulators. Remove this comment when crates.io shows
-dsd-upsample-cli 0.4.0. -->
-
 The second line writes a DSD64 test tone, and the third converts it to DSD256 and prints a report:
 
 ```
@@ -73,9 +69,6 @@ has the steps for each system, and what to do when `dsd-upsample` is not found a
 | Linux x86_64 and aarch64 (glibc 2.17 or later) | `cargo install`, or a release archive |
 | macOS 11 or later on Apple silicon, 10.12 or later on Intel | `cargo install`, or the release archive (signed and notarised) |
 | Windows 11, x64 | `cargo install`, or the release zip (not code-signed yet) |
-
-<!-- TODO-RELEASE: 0.4.0. "glibc 2.17 or later" is true for archives from 0.3.1 on; the archives of 0.3.0,
-today's latest release, need glibc 2.34. Remove this comment when the latest release is 0.3.1 or later. -->
 
 The tests run on Linux x86_64 with every change, and every night on Linux x86_64 and arm64, macOS 15 (arm64)
 and Windows Server 2025. Each release archive is tested on the machine that builds it. The Intel build for

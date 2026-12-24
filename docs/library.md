@@ -3,10 +3,6 @@
 How to use dsd-upsample from Rust. The full reference is on [docs.rs](https://docs.rs/dsd-upsample). For C, see
 [C interface](c-api.md).
 
-<!-- TODO-RELEASE: 0.4.0. This page describes the interface of 0.4.0. Until the release workflow has published
-the crates, crates.io and docs.rs show 0.2.0, where convert_file_with takes an optional callback and there is
-no dsd-dsp crate. Remove this comment when crates.io shows dsd-upsample 0.4.0. -->
-
 ## Add it
 
 ```sh

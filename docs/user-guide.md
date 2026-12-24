@@ -106,9 +106,6 @@ has finished. If the conversion fails or you press Ctrl-C, the temporary file is
 existing output is replaced only by a complete one. A second Ctrl-C quits at once with status 130 and may leave
 the temporary file.
 
-<!-- TODO-RELEASE: 0.4.0. The temporary file is named .dsd-upsample-XXXXXX.part from 0.4.0 on; up to 0.3.1 it
-is NAME.partN.EXT. Remove this comment when 0.4.0 is the latest release. -->
-
 `--tag KEY=VALUE` writes ID3v2 tags into DSF output. Without it, the tag of a DSF input is copied. Tags and
 pictures of FLAC and WAV input are not copied.
 
@@ -300,9 +297,6 @@ order 5 meets every limit.
 
 `--rate pcm88`, `pcm176` or `pcm352` converts DSD64 to a 24-bit WAV file. The default gain is 0 dB. An output
 larger than 4 GiB is written as RF64, which is the form of WAV for large files; smaller files are plain WAV.
-
-<!-- TODO-RELEASE: 0.4.0. RF64 output is new in 0.4.0; up to 0.3.1 a conversion fails when its PCM output
-reaches 4 GiB. Remove this comment when 0.4.0 is the latest release. -->
 
 ## Memory
 
