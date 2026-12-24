@@ -20,7 +20,7 @@ process shared by all DSD Toolbox projects is in
      in release, golden hashes included, then builds the CLI and the C library, both linked with
      cargo-zigbuild against glibc 2.17 (`.github/scripts/build-linux.sh`),
      checks that they need no newer glibc and packages a `.tar.gz` with its `.sha256`;
-   - on `macos-15`, runs the full test suite in release (arm64) and builds a universal (arm64
+   - on `macos-26`, runs the full test suite in release (arm64) and builds a universal (arm64
      and x86_64) CLI and library; this job has no environment and no secrets, and it hands
      the unsigned files to the next job with a SHA-256 manifest;
    - in `macos-sign`, checks those files against the manifest, signs and notarises them and
