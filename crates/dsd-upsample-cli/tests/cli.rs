@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The command line tool end to end: file names that are not UTF-8, and Ctrl-C.
+//! The command line tool end to end: file names that are not UTF-8, Ctrl-C, and the options page
+//! against the help text.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -1102,4 +1103,67 @@ fn room_files_are_read_reported_and_applied() {
         assert!(err.contains(want), "{err}");
         assert!(!out.exists(), "{bad:?}");
     }
+}
+
+/// The option names in a text: `--` and a lower-case letter, then letters, digits and dashes.
+fn option_names(text: &str) -> std::collections::BTreeSet<String> {
+    let b = text.as_bytes();
+    let mut found = std::collections::BTreeSet::new();
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let starts = b[i] == b'-'
+            && b[i + 1] == b'-'
+            && b[i + 2].is_ascii_lowercase()
+            && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'-'));
+        if !starts {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 2;
+        while j < b.len() && (b[j].is_ascii_lowercase() || b[j].is_ascii_digit() || b[j] == b'-') {
+            j += 1;
+        }
+        found.insert(text[i..j].trim_end_matches('-').to_string());
+        i = j;
+    }
+    found
+}
+
+/// `docs/options.md` and the help text name the same options: every option of the help text has
+/// a row of its own in a table of the page, and the page names no option that the help text does
+/// not have.
+#[test]
+fn options_page_matches_the_help_text() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // The published package has no docs folder; there is nothing to compare outside the repository.
+    if !root.join("crates/dsd-upsample-cli").is_dir() {
+        return;
+    }
+    let page = std::fs::read_to_string(root.join("docs/options.md")).expect("docs/options.md");
+    let o = bin().arg("--help").output().unwrap();
+    assert!(o.status.success());
+    let help = option_names(std::str::from_utf8(&o.stdout).unwrap());
+    assert!(
+        help.len() >= 30,
+        "the help text names {} options",
+        help.len()
+    );
+
+    // A row of an options table starts with the option in backticks: | `--rate 64\|128` | ...
+    let rows: Vec<&str> = page.lines().filter(|l| l.starts_with("| `--")).collect();
+    let mut in_rows = std::collections::BTreeSet::new();
+    for row in &rows {
+        let cell = row[2..].split(" | ").next().unwrap();
+        in_rows.extend(option_names(cell));
+    }
+    let no_row: Vec<_> = help.difference(&in_rows).collect();
+    assert!(
+        no_row.is_empty(),
+        "in the help text, without a row in docs/options.md: {no_row:?}"
+    );
+    let unknown: Vec<_> = option_names(&page).difference(&help).cloned().collect();
+    assert!(
+        unknown.is_empty(),
+        "in docs/options.md, not in the help text: {unknown:?}"
+    );
 }
