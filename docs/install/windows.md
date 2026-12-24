@@ -69,8 +69,8 @@ cargo install dsd-upsample-cli
 
 The Windows build runs the full test suite in release, golden hashes included, on GitHub's
 Windows Server 2025 x64 runners before it is packaged; CI runs the tests on every change.
-Each release is also tested in a Windows 11 x64 virtual machine: the test suite, the release
-zip, and output byte-identical to the Linux command. Windows 10 is not tested.
+The golden hashes are those of the Linux command, so the output is the same bytes. The release files
+are not tested on Windows 11 or Windows 10 for every release.
 
 ## See also
 

@@ -104,6 +104,8 @@ way `release.yml` builds it (the same build, package step and names, `vX.Y.Z` in
   dylib) from the dry run, on arm64; output byte-identical to the Linux CLI.
 - Windows 11 x64, in a virtual machine: the test suite, and the release zip from the dry run
   (the CLI and the DLL); output byte-identical to the Linux CLI.
+- The macOS and Windows runs on virtual machines happen when such a machine is free; they hold no release. The
+  install pages promise only the tests on GitHub's machines, and a release page names only what ran.
 - Passes when: each installs, runs a conversion that is byte-identical to the CLI built from
   the tree, and uninstalls cleanly.
 
