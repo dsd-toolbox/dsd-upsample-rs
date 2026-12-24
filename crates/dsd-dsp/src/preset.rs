@@ -156,9 +156,12 @@ mod tests {
     fn steep_stage_delay_and_gain() {
         use crate::filters::Interpolator;
         for f in FilterPreset::ALL {
+            // Under Miri without `long` (the same code with eight times the taps), and only the first
+            // 48 outputs after the filter's window is full, with just the input they need.
+            if cfg!(miri) && f == FilterPreset::Long {
+                continue;
+            }
             let t = f.steep(88_200);
-            // Under Miri only the first 48 outputs after the filter's window is full, and just the
-            // input they need: with the full length this test does not finish in an hour there.
             let (n, from, to) = if cfg!(miri) {
                 let span = t.phases.iter().map(|p| p.offset + p.taps.len()).max();
                 let from = 2 * span.unwrap() - t.delay;
@@ -193,9 +196,14 @@ mod tests {
         use crate::filters::Decimator;
         for f in FilterPreset::ALL {
             for m in [64u32, 128, 256] {
-                // Under Miri every preset at DSD64 and every rate with the default: building the
-                // lookup tables of all twelve is slow there, and the code is the same.
-                if cfg!(miri) && m != 64 && f != FilterPreset::Linear {
+                // Under Miri the small tables only: building the lookup tables is the slow part
+                // there, and the code is the same for all twelve.
+                let small = match f {
+                    FilterPreset::Linear => m <= 128,
+                    FilterPreset::Long => false,
+                    _ => m == 64,
+                };
+                if cfg!(miri) && !small {
                     continue;
                 }
                 let t = f.decimator(m);
