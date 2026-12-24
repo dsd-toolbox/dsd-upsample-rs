@@ -39,10 +39,10 @@ process shared by all DSD Toolbox projects is in
      build provenance attestations and creates a draft release with the notes from that
      section; it stops if the section is missing, empty or undated. The notes end with a line
      saying the Linux aarch64 files follow, then the block "Tested before release": what ran
-     on the tagged commit, counted from the job records by
-     `.github/scripts/tested-before-release.sh`, and
-     [what no release job tests](release-test-plan.md#what-no-release-job-tests). A figure that
-     cannot be read is left out, and the block never stops a release.
+     on the tagged commit, and [what no release job tests](release-test-plan.md#what-no-release-job-tests).
+     The job `tested` makes that text with read rights only (`.github/scripts/tested-before-release.sh`,
+     which counts the job records). A figure that cannot be read is left out, and a missing block never
+     stops a release: both jobs warn.
    The same tag also starts `.github/workflows/release-arm.yml` (see below). A release candidate tag
    (`vX.Y.Z-rcN` or `vX.Y.Z-rc.N`) starts neither workflow, and `release-arm.yml` refuses one given by hand.
 3. Check the draft and publish it. The crates need no hand step: the `crates` job of `release.yml`
