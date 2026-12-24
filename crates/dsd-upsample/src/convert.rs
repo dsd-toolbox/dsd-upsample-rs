@@ -454,9 +454,9 @@ fn convert_file_impl(
             output.display()
         )));
     }
-    let temp = temp_in(output)?;
-    let sync = temp.as_file().try_clone()?;
-    let out = BufWriter::with_capacity(1 << 20, temp.as_file().try_clone()?);
+    let (file_out, temp) = temp_in(output)?.into_parts();
+    let sync = file_out.try_clone()?;
+    let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
     let mut report = write_output(
         input,
@@ -471,12 +471,7 @@ fn convert_file_impl(
     report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
-    if file.no_overwrite {
-        persist_new(temp, output)?;
-    } else {
-        temp.persist(output).map_err(|e| Error::Io(e.error))?;
-        sync_dir(output);
-    }
+    commit(temp, output, file.no_overwrite)?;
     Ok(report)
 }
 
@@ -797,50 +792,61 @@ fn write_output(
     }
 }
 
-/// A new temporary file next to `output` (`.dsd-upsample-XXXXXX.part`, made by the
-/// `tempfile` crate and removed when dropped unless persisted), with the mode a new file
-/// gets (`0666` less the umask).
+/// A new temporary file next to `output` (`.dsd-upsample-XXXXXX.part`): the `tempfile` crate
+/// chooses the name and removes the file on drop. It is created like any new file (exclusively,
+/// with the default mode), so nothing has to be reset when it becomes the output.
 fn temp_in(output: &Path) -> Result<tempfile::NamedTempFile> {
     let dir = match output.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
         _ => Path::new("."),
     };
-    let mut b = tempfile::Builder::new();
-    b.prefix(".dsd-upsample-").suffix(".part");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        b.permissions(std::fs::Permissions::from_mode(0o666));
-    }
-    Ok(b.tempfile_in(dir)?)
+    Ok(tempfile::Builder::new()
+        .prefix(".dsd-upsample-")
+        .suffix(".part")
+        .make_in(dir, |p| File::create_new(p))?)
 }
 
-/// Puts the finished file at `output` only if nothing is there, atomically
-/// (`persist_noclobber`: a hard link or a no-replace rename, failing with `AlreadyExists`
-/// if `output` exists). Where the file system supports neither (FAT, exFAT, some network
-/// shares), `output` is claimed with an exclusive create and the file renamed over the
-/// claim; another process could replace the claim between the two steps.
-fn persist_new(tmp: tempfile::NamedTempFile, output: &Path) -> Result<()> {
-    match tmp.persist_noclobber(output) {
-        Ok(_) => {}
-        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Err(e.error.into())
-        }
-        Err(e) => {
-            drop(File::create_new(output)?);
-            if let Err(x) = e.file.persist(output) {
-                // Remove the claim, unless someone replaced it meanwhile.
-                if output
-                    .symlink_metadata()
-                    .is_ok_and(|m| m.is_file() && m.len() == 0)
-                {
-                    let _ = std::fs::remove_file(output);
-                }
-                return Err(Error::Io(x.error));
+/// Moves the finished file to `output`: a rename that replaces any existing file, or, with
+/// `no_overwrite`, a link that fails if `output` exists. On an error the temporary file is
+/// removed.
+///
+/// `std::fs` does this and not `TempPath::persist`, which on Windows fails on paths of 260
+/// characters or more (tempfile issue 444).
+fn commit(mut temp: tempfile::TempPath, output: &Path, no_overwrite: bool) -> Result<()> {
+    if no_overwrite {
+        match std::fs::hard_link(&temp, output) {
+            // The temporary name is removed on drop.
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+            Err(_) => {
+                claim_then_rename(&temp, output)?;
+                temp.disable_cleanup(true);
             }
         }
+    } else {
+        std::fs::rename(&temp, output)?;
+        temp.disable_cleanup(true);
     }
     sync_dir(output);
+    Ok(())
+}
+
+/// Moves `tmp` to `output` only if `output` does not exist, without hard links: claims the
+/// name with an exclusive create (which fails if it exists), then renames over the empty
+/// claim. Another process could replace the claim between the two steps; the rename then
+/// replaces that file, which is the closest a portable program gets.
+fn claim_then_rename(tmp: &Path, output: &Path) -> std::io::Result<()> {
+    drop(File::create_new(output)?);
+    if let Err(e) = std::fs::rename(tmp, output) {
+        // Remove the claim, unless someone replaced it meanwhile.
+        if output
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == 0)
+        {
+            let _ = std::fs::remove_file(output);
+        }
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -1916,26 +1922,57 @@ mod file_tests {
         assert!(matches!(dsf_data_len(&f), Ok(None)));
     }
 
-    /// `persist_new` moves into a free name, refuses an existing one and leaves both files
-    /// as they were.
+    /// The no-hard-link fallback of no_overwrite: moves into a free name, refuses an
+    /// existing one and leaves both files as they were.
     #[test]
-    fn persist_new_never_replaces() {
+    fn claim_then_rename_never_replaces() {
         let (_guard, d) = scratch("claim");
-        let out = d.join("t.dsf");
+        let (tmp, out) = (d.join("t.part"), d.join("t.dsf"));
+        std::fs::write(&tmp, b"new").unwrap();
         std::fs::write(&out, b"old").unwrap();
-        let tmp = temp_in(&out).unwrap();
-        std::fs::write(tmp.path(), b"new").unwrap();
-        let tmp_path = tmp.path().to_path_buf();
-        let e = persist_new(tmp, &out).unwrap_err();
-        assert!(matches!(&e, Error::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists));
+        let e = claim_then_rename(&tmp, &out).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read(&out).unwrap(), b"old");
-        assert!(!tmp_path.exists(), "the temporary file is removed");
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
         std::fs::remove_file(&out).unwrap();
-        let tmp = temp_in(&out).unwrap();
-        std::fs::write(tmp.path(), b"new").unwrap();
-        persist_new(tmp, &out).unwrap();
+        claim_then_rename(&tmp, &out).unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), b"new");
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        assert!(!tmp.exists());
+    }
+
+    /// A finished file is moved into place, also under a path longer than Windows' old limit
+    /// of 260 characters; with no_overwrite an existing output stays and the temporary file
+    /// goes.
+    #[test]
+    fn commit_moves_the_file_and_leaves_nothing_behind() {
+        let (_guard, d) = scratch("commit");
+        let deep = (0..6).fold(d, |p, i| p.join(format!("{i}{}", "x".repeat(59))));
+        std::fs::create_dir_all(&deep).unwrap();
+        let out = deep.join("t.dsf");
+        assert!(out.as_os_str().len() > 300);
+        let finished = |bytes: &[u8]| {
+            let (f, t) = temp_in(&out).unwrap().into_parts();
+            drop(f);
+            std::fs::write(&t, bytes).unwrap();
+            t
+        };
+        let files = || std::fs::read_dir(&deep).unwrap().count();
+        commit(finished(b"one"), &out, true).unwrap();
+        assert_eq!(
+            (std::fs::read(&out).unwrap(), files()),
+            (b"one".to_vec(), 1)
+        );
+        let e = commit(finished(b"two"), &out, true).unwrap_err();
+        assert!(matches!(&e, Error::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists));
+        assert_eq!(
+            (std::fs::read(&out).unwrap(), files()),
+            (b"one".to_vec(), 1)
+        );
+        commit(finished(b"three"), &out, false).unwrap();
+        assert_eq!(
+            (std::fs::read(&out).unwrap(), files()),
+            (b"three".to_vec(), 1)
+        );
     }
 }
 
