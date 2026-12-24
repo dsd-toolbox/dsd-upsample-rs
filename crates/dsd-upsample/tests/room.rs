@@ -224,7 +224,7 @@ fn threads_and_streams_give_the_same_bytes() {
     while r.read_frames(4096, &mut ch).unwrap() > 0 {}
     let mut st = Stream::new(InputFormat::Pcm { rate: 44_100 }, 2, &o).unwrap();
     let mut got = Collect(Vec::new());
-    let mut emit = |d: &[Vec<u8>]| got.write_bytes(d);
+    let mut emit = |d: &[Vec<u8>]| got.write_bytes(d).map_err(dsd_upsample::Error::from);
     let mut at = 0;
     for n in [1usize, 999, 2048, 5000, 777].iter().cycle() {
         if at >= ch[0].len() {
