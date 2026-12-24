@@ -1,9 +1,10 @@
 # Linux aarch64 release files, built apart from release.yml so that a red ARM job never holds
-# up the other platforms. For a v* tag (the same tagged commit as release.yml) it builds and
-# tests natively on GitHub's ARM runner (the full suite in release, golden hashes included),
-# packages the archive with its SHA-256, attests it, and adds both to the same GitHub release:
-# the draft that release.yml made, or the published release. Then it removes the line "the ARM
-# files follow" from the release notes.
+# up the other platforms. For a v* tag that is not a release candidate (the same tagged commit
+# as release.yml; v*-rc* starts nothing here) it builds and tests natively on GitHub's ARM
+# runner (the full suite in release, golden hashes included), packages the archive with its
+# SHA-256, attests it, and adds both to the same GitHub release: the draft that release.yml
+# made, or the published release. Then it removes the line "the ARM files follow" from the
+# release notes.
 #
 # Releases may be immutable once published (no files can be added). The upload then fails;
 # the files go to a release of their own, tagged arm-vX.Y.Z on the same commit, and the notes
@@ -19,7 +20,8 @@
 name: Release (Linux aarch64)
 on:
   push:
-    tags: ["v*"]
+    # A release candidate (vX.Y.Z-rcN, vX.Y.Z-rc.N) starts no release.
+    tags: ["v*", "!v*-rc*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -47,6 +49,10 @@ jobs:
         run: |
           if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
             echo "::error::the tag is not a vX.Y.Z release tag"; exit 1
+          fi
+          # The tag filter keeps candidates out of a push; this keeps them out of a manual run.
+          if [[ "$TAG" == *-rc* ]]; then
+            echo "::error::$TAG is a release candidate, not a release"; exit 1
           fi
           if [ -n "$TAG" ] && [ "${{ github.event_name }}" = workflow_dispatch ]; then
             git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" >/dev/null \
@@ -149,7 +155,8 @@ jobs:
   # One open issue while the files are missing, closed when they are out.
   arm-issue:
     needs: [linux-aarch64, publish-arm]
-    if: always() && (github.event_name == 'push' || inputs.tag != '')
+    # A candidate given by hand is refused above: no files are missing, so no issue.
+    if: always() && (github.event_name == 'push' || inputs.tag != '') && !contains(inputs.tag, '-rc')
     runs-on: ubuntu-24.04
     permissions:
       issues: write

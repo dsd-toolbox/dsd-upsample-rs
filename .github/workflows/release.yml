@@ -1,11 +1,12 @@
-# Release builds on a v* tag: the CLI and the C library for Linux x86_64 (glibc), macOS
-# (universal, signed and notarized) and Windows x86_64 (signed unless WINDOWS_SIGNING is off),
-# with SHA-256 sums and build provenance attestations, into a draft GitHub release that the
-# maintainer publishes. Each build job first runs the full test suite in release, golden
-# hashes included, on its runner (the macOS job on arm64). Linux aarch64 is NOT part of this
-# workflow: release-arm.yml builds and tests it natively on GitHub's ARM runner for the same
-# tag and adds it to the same release, so a red ARM job never holds this release up. The notes
-# say "the ARM files follow" until then. Windows on ARM ships only once tested on ARM64 Windows.
+# Release builds on a v* tag, except a release candidate (v*-rc*, which starts nothing here):
+# the CLI and the C library for Linux x86_64 (glibc), macOS (universal, signed and notarized)
+# and Windows x86_64 (signed unless WINDOWS_SIGNING is off), with SHA-256 sums and build
+# provenance attestations, into a draft GitHub release that the maintainer publishes. Each
+# build job first runs the full test suite in release, golden hashes included, on its runner
+# (the macOS job on arm64). Linux aarch64 is NOT part of this workflow: release-arm.yml builds
+# and tests it natively on GitHub's ARM runner for the same tag and adds it to the same
+# release, so a red ARM job never holds this release up. The notes say "the ARM files follow"
+# until then. Windows on ARM ships only once tested on ARM64 Windows.
 #
 # Building and signing are separate jobs. The build jobs (linux, macos, windows) have no
 # environment and read no secret. Signing runs in macos-sign and windows-sign, which take the
@@ -39,7 +40,8 @@
 name: Release
 on:
   push:
-    tags: ["v*"]
+    # A release candidate (vX.Y.Z-rcN, vX.Y.Z-rc.N) starts no release.
+    tags: ["v*", "!v*-rc*"]
   workflow_dispatch:
 permissions:
   contents: read

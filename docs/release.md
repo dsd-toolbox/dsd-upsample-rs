@@ -39,7 +39,8 @@ process shared by all DSD Toolbox projects is in
      build provenance attestations and creates a draft release with the notes from that
      section; it stops if the section is missing, empty or undated. The notes end with a line
      saying the Linux aarch64 files follow.
-   The same tag also starts `.github/workflows/release-arm.yml` (see below).
+   The same tag also starts `.github/workflows/release-arm.yml` (see below). A release candidate tag
+   (`vX.Y.Z-rcN` or `vX.Y.Z-rc.N`) starts neither workflow, and `release-arm.yml` refuses one given by hand.
 3. Check the draft and publish it. The crates need no hand step: the `crates` job of `release.yml`
    runs after `publish` on the same tag, enters the environment `release` and gets a short-lived
    crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts

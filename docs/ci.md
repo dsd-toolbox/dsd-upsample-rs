@@ -44,8 +44,8 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `fuzz` (1800s nightly, 300s tag/dispatch) | `.github/workflows/fuzz.yml` | nightly (`41 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `tsan` (ThreadSanitizer on CLI batch workers) | `.github/workflows/sanitizers.yml` | nightly (`17 5 * * *`), `workflow_dispatch`, `v*` tags |
 | `codeql` (CodeQL code scanning) | `.github/workflows/codeql.yml` | nightly (`29 5 * * *`), `workflow_dispatch`, `v*` tags, pull requests on GitHub |
-| `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `publish`, `crates` | `.github/workflows/release.yml` | `v*` tags, `workflow_dispatch` (dry run) |
-| `linux-aarch64`, `publish-arm`, `arm-issue` | `.github/workflows/release-arm.yml` | `v*` tags, `workflow_dispatch` (dry run) |
+| `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `publish`, `crates` | `.github/workflows/release.yml` | `v*` tags except `v*-rc*`, `workflow_dispatch` (dry run) |
+| `linux-aarch64`, `publish-arm`, `arm-issue` | `.github/workflows/release-arm.yml` | `v*` tags except `v*-rc*`, `workflow_dispatch` (dry run) |
 | `publish-crates` | `.github/workflows/publish-crates.yml` | `workflow_dispatch` |
 | `fuzz-a`, `fuzz-b` (4h/target), `heap-flat` (100 rounds), `soak` (`SOAK_N=1200`), `c-leak` (1000), `bytes-at-exit`, `valgrind`, `hour-run`, `stability`, `quality` (with audioproof), `perf`, `miri` (full), `tsan`, `verdict`, `arm64` (advisory, RC tags only) | `.forgejo/workflows/candidate-gate.yml` | `v*-rcN` tags, `workflow_dispatch` (`arm64`: RC tag refs only, skipped on nightly dispatches of `main`) |
 | `nightly-gate`, `arm-watch` | `.forgejo/workflows/nightly-gate.yml` | nightly (`7 5 * * *`), `workflow_dispatch` |
