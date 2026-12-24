@@ -88,7 +88,7 @@ jobs:
       # zizmor audits the workflows themselves.
       - run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows
   # Full cross-OS suite on nightly schedule and by hand. Skipped on push to main (budget) and on
-  # v* tags (release.yml and release-arm.yml run release tests on all four platforms there, and
+  # v* tags (release.yml, release-arm.yml and macos.yml run release tests on all four platforms there, and
   # the candidate gate runs heap-flat and the 1000-iteration C leak loop before the tag).
   test:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -96,8 +96,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macOS has a workflow of its own (macos.yml): nothing waits for its machines.
         # No Windows on ARM leg: ARM64 Windows is not a release target (untested there).
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

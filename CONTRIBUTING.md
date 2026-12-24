@@ -72,7 +72,9 @@ So a change that breaks only macOS or Windows is found the next night, not befor
 
 **For a release**, on GitHub: each archive is built on its own system, all tests run there in release before
 the archive is packed, the macOS files are signed and notarised, every archive gets a build provenance
-attestation, and the crates are published. A release candidate tag (`vX.Y.Z-rcN` or `vX.Y.Z-rc.N`) starts no
+attestation, and the crates are published. The release does not wait for the macOS files or the Linux arm64
+files: its notes say that they follow, and separate jobs add them later. An open issue on GitHub names files that
+are still missing. A release candidate tag (`vX.Y.Z-rcN` or `vX.Y.Z-rc.N`) starts no
 release workflow, and the ARM release workflow refuses one given by hand.
 
 The release page gets a block "Tested before release": what ran on the tagged commit, counted from the job

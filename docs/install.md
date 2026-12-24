@@ -94,6 +94,9 @@ dsd-upsample-v*-macos-universal/dsd-upsample --version
 The first command must print `OK` after the file name. The archive holds one build for Apple silicon and Intel.
 It is signed with a Developer ID and notarised by Apple.
 
+From 0.4.1 on, the macOS file can come some hours after the others. Until it is there, the notes of the release
+say that it follows. `cargo install` does not wait for it.
+
 Put the command in `/usr/local/bin`, which is on your `PATH` (macOS asks for your password):
 
 ```sh

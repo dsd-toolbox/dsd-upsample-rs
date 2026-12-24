@@ -93,6 +93,10 @@ jobs:
     if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-24.04
     environment: release
+    # "publish-macos" of release.yml edits the notes of the same release: one after the other.
+    concurrency:
+      group: release-late-files-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+      cancel-in-progress: false
     permissions:
       contents: write
       id-token: write
