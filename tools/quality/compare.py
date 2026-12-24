@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Release test plan item 7: measure two builds with suites/upconverter.toml and compare them.
 
-Run through tools/quality-compare.sh. Needs the Rust dsd-measure (the commit the suite pins) as `dsd-measure`
-on PATH or named by DSD_MEASURE; standard library only here.
+Run through tools/quality-compare.sh. Needs audioproof (the commit the suite pins) as `audioproof`
+on PATH or named by AUDIOPROOF; standard library only here.
 
     quality-compare.sh [--dry-run] [--profile quick|full] [--jobs N]
                        [--old-label TEXT] [--new-label TEXT] OLD-CLI NEW-CLI VERSION
@@ -36,10 +36,10 @@ import dut  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "suites" / "upconverter.toml"
-TESTS = "levels,noise"  # the dsd-measure tests that give METRICS and the gain error; the others are not compared
-OUR_KEYS = {"in_rates", "path", "part", "null_args", "level_ref_db"}  # device keys for this script, removed before dsd-measure sees them
+TESTS = "levels,noise"  # the audioproof tests that give METRICS and the gain error; the others are not compared
+OUR_KEYS = {"in_rates", "path", "part", "null_args", "level_ref_db"}  # device keys for this script, removed before audioproof sees them
 
-#: The largest measured gain error (dB, dsd-measure's ``gain_error_db``) that the level correction
+#: The largest measured gain error (dB, audioproof's ``gain_error_db``) that the level correction
 #: may leave. A larger one means the correction does not match the build's output level (a wrong
 #: or misread default gain), and the run fails rather than compare figures at the wrong level.
 GAIN_CHECK_DB = 0.1
@@ -65,7 +65,7 @@ METRICS = {
 
 
 def memory_note():
-    """Where a SIGKILL (-9) of dsd-measure most likely comes from: the memory this process may use. One line, from
+    """Where a SIGKILL (-9) of audioproof most likely comes from: the memory this process may use. One line, from
     the cgroup (limit, peak, oom_kill count) and /proc/meminfo; empty parts are left out."""
     def rd(path):
         try:
@@ -133,8 +133,8 @@ def converter_gain(cli, command):
 
 
 def level_correction(cli, dev):
-    """dsd-measure's ``gain_db`` for one build and device: the suite's ``level_ref_db`` minus the gain
-    the converter applies, so that every build's report reads at dsd-measure's levels."""
+    """audioproof's ``gain_db`` for one build and device: the suite's ``level_ref_db`` minus the gain
+    the converter applies, so that every build's report reads at audioproof's levels."""
     if "gain_db" in dev:
         raise Fail(f"{dev['name']}: the suite sets gain_db; set level_ref_db (the correction at a converter gain "
                    "of 0 dB) and let quality-compare.sh subtract each build's gain")
@@ -168,13 +168,13 @@ def safe(name):
 class Runner:
     def __init__(self, args, cfg, work):
         self.args, self.cfg, self.work = args, cfg, work
-        self.tool = shutil.which(os.environ.get("DSD_MEASURE", "dsd-measure"))
-        self.env = dict(os.environ, DSD_MEASURE=self.tool or "")
+        self.tool = shutil.which(os.environ.get("AUDIOPROOF", "audioproof"))
+        self.env = dict(os.environ, AUDIOPROOF=self.tool or "")
         self.profile = args.profile or cfg["suite"].get("profile", "quick")
         self._src, self._src_lock = {}, __import__("threading").Lock()
 
     def dm(self, *a, env=None, log=None, rec=None):
-        """Run dsd-measure; return its exit status. With rec (a path), write where it ran there: host, CPU,
+        """Run audioproof; return its exit status. With rec (a path), write where it ran there: host, CPU,
         wall time and peak RSS (the largest process of the run, from wait4)."""
         cmd = [self.tool, *map(str, a)]
         t0 = time.monotonic()
@@ -220,8 +220,13 @@ class Runner:
         d = self.work / "probe" / f"{safe(str(cli))}-{in_rate}-{safe(dev['name'])}"
         d.mkdir(parents=True, exist_ok=True)
         write_wav(d / "in.wav", [0.25 * math.sin(2 * math.pi * 1000 * i / in_rate) for i in range(in_rate // 5)], in_rate)
+        src = d / "in.wav"
+        if dev.get("source") == "dsd64":
+            src = d / "in.dsf"
+            if self.dm("modulate", d / "in.wav", src, "2822400", log=d / "modulate.log"):
+                raise Fail(f"audioproof modulate failed for {dev['name']}")
         import shlex
-        cmd = [w.replace("{input}", str(d / "in.wav")).replace("{output}", str(d / "out.dsf")) for w in shlex.split(dev["command"])]
+        cmd = [w.replace("{input}", str(src)).replace("{output}", str(d / "out.dsf")) for w in shlex.split(dev["command"])]
         r = subprocess.run(cmd, cwd=ROOT, env=dict(self.env, DSDUP_CLI=str(cli)), stdin=subprocess.DEVNULL,
                            capture_output=True, text=True)
         shutil.rmtree(d)
@@ -246,7 +251,7 @@ class Runner:
         res = (found() or [out / "missing"])[0]
         if rc not in (0, 1) or not res.exists():
             why = f" (killed by SIGKILL, most likely out of memory; {memory_note()})" if rc == -9 else ""
-            raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: "
+            raise Fail(f"audioproof failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: "
                        f"{log_end(d / (safe(dev['name']) + '.log'))}")
         m = json.loads(res.read_text())["metrics"]
         err = m.get("gain_error_db")
@@ -265,7 +270,7 @@ class Runner:
     def null(self, tag, path, source, a_cli, b_cli, extra=()):
         """Do two builds make the same bytes from the same input along one path? A 32-tone multitone goes
         through both. Files that differ are reported as such; the figures of the two builds then say by how much.
-        (A null depth needs a decoder for DSD128 and DSD256; the Rust dsd-measure compares PCM tracks only so far.)"""
+        (A null depth needs a decoder for DSD128 and DSD256; audioproof compares PCM tracks only so far.)"""
         out = self.work / "null" / tag
         res = out / "results.json"
         if self.args.resume and res.exists():  # kept from an earlier run (or merged with --merge)
@@ -291,7 +296,7 @@ class Runner:
 
     def source(self, path):
         """The null test's input for one conversion, made on first use: a 32-tone multitone as WAV, or the same as
-        DSD64 by dsd-measure's reference modulator."""
+        DSD64 by audioproof's reference modulator."""
         with self._src_lock:
             if path not in self._src:
                 d = self.work / "null-source"
@@ -304,7 +309,7 @@ class Runner:
                 if path.startswith("dsd64-"):
                     dsf = d / "multitone.dsf"
                     if self.dm("modulate", wav, dsf, "2822400", log=d / "modulate.log"):
-                        raise Fail(f"dsd-measure modulate failed: see {d / 'modulate.log'}")
+                        raise Fail(f"audioproof modulate failed: see {d / 'modulate.log'}")
                     self._src[path] = dsf
             return self._src[path]
 
@@ -396,15 +401,15 @@ def null_path(dev, in_rate):
 
 
 def check_version(cfg, dry_run, runner):
-    """The commit dsd-measure was built from, read from the checkout its binary lies in; anything but the
+    """The commit audioproof was built from, read from the checkout its binary lies in; anything but the
     suite's pin is refused, except in a dry run."""
-    want = cfg["quality"]["dsd_measure_commit"]
+    want = cfg["quality"]["audioproof_commit"]
     if not runner.tool:
-        raise Fail("dsd-measure is not on PATH (tools/quality/build-dsd-measure.sh builds it)")
+        raise Fail("audioproof is not on PATH (tools/quality/build-audioproof.sh builds it)")
     r = subprocess.run(["git", "-C", str(Path(runner.tool).resolve().parent), "rev-parse", "HEAD"], capture_output=True, text=True)
     got = r.stdout.strip() or "unknown"
     if got != want:
-        msg = f"the suite pins dsd-measure {want}, but {runner.tool} is of {got}"
+        msg = f"the suite pins audioproof {want}, but {runner.tool} is of {got}"
         if not dry_run:
             raise Fail(msg + "; use --dry-run for a labelled trial run")
         print(f"DRY RUN: {msg}", file=sys.stderr)
@@ -470,7 +475,7 @@ def repeat(args, runner, cfg):
     builds = {f"run{i + 1}": cli["path"] for i in range(args.repeat)}
     _, results = run_all(runner, builds, args.jobs)
     lines = [f"Repeatability: {args.repeat} runs of {cli['version']} (SHA-256 {cli['sha256']}), profile {runner.profile}, "
-             f"dsd-measure {runner.dm_version}, {cpu()}.", "",
+             f"audioproof {runner.dm_version}, {cpu()}.", "",
              "| Input | Conversion | " + " | ".join(METRICS[k][0] + " spread (dB)" for k in METRICS) + " |",
              "|---|---|" + "---|" * len(METRICS)]
     worst = dict.fromkeys(METRICS, 0.0)
@@ -580,7 +585,7 @@ def compare(args, runner, cfg):
 
     dry = " (DRY RUN)" if args.dry_run else ""
     settings = " ".join(q["explicit_settings"])
-    cond = (f"dsd-measure class B, profile {runner.profile}; 1 kHz at 0 dB SACD input for SINAD and THD; "
+    cond = (f"audioproof class B, profile {runner.profile}; 1 kHz at 0 dB SACD input for SINAD and THD; "
             "20 Hz to 20 kHz; each output level-corrected by the gain its build applies (explicit, or its default as "
             f"its --help states it), checked to leave a gain error within {GAIN_CHECK_DB} dB")
     if unexplained:
@@ -602,10 +607,10 @@ def compare(args, runner, cfg):
         concl += "."
     lines = [f"# Quality: {new['label']} against {old['label']}{dry}", ""]
     if args.dry_run:
-        lines += [f"> Dry run (dsd-measure {runner.dm_version}, suite pin {q['dsd_measure_commit'][:12]}, profile "
+        lines += [f"> Dry run (audioproof {runner.dm_version}, suite pin {q['audioproof_commit'][:12]}, profile "
                   f"{runner.profile}). Not a release record.", ""]
     lines += [
-        f"Measured with dsd-measure {runner.dm_version} (profile {runner.profile}) and "
+        f"Measured with audioproof {runner.dm_version} (profile {runner.profile}) and "
         f"`suites/upconverter.toml` (SHA-256 {sha256(SUITE)}) on {cpus(results, nulls)}, under {cond}. "
         f"Repeatability: {', '.join(f'{METRICS[k][0]} {rep[k]} {METRICS[k][1]}' for k in METRICS)}. "
         "Only equal input rate, output rate and format are compared.", "",
@@ -620,9 +625,9 @@ def compare(args, runner, cfg):
         lines += [f"## {title}", "", intro[part], "", "| " + " | ".join(hdr) + " |", "|" + "---|" * len(hdr)]
         lines += ["| " + " | ".join(row) + " |" for row in tables[part]]
         lines += [""]
-    lines += ["Alias and image rejection are not measured here: dsd-measure does it for DSD-to-PCM devices only. They "
+    lines += ["Alias and image rejection are not measured here: audioproof does it for DSD-to-PCM devices only. They "
               "rest on the filters: [resampler](../resampler-design.md) (stop band -244.6 dB, aliases measured in "
-              "[measurements](../measurements.md)) and [presets](filter-presets.md) (stop bands of the interpolators). DSD64 input is made by dsd-measure's reference modulator, so those rows include its DSD64 stage. "
+              "[measurements](../measurements.md)) and [presets](filter-presets.md) (stop bands of the interpolators). DSD64 input is made by audioproof's reference modulator, so those rows include its DSD64 stage. "
               "Output bytes: a 32-tone multitone converted by both builds, compared by SHA-256.", "", "## Conclusion", "", concl]
     page = "\n".join(lines) + "\n"
     if args.dry_run:
@@ -643,9 +648,9 @@ def compare(args, runner, cfg):
 
 def main():
     ap = argparse.ArgumentParser(prog="quality-compare.sh", description=__doc__.split("\n")[1])
-    ap.add_argument("--dry-run", action="store_true", help="allow an unpinned dsd-measure; write the page under the work folder")
+    ap.add_argument("--dry-run", action="store_true", help="allow an unpinned audioproof; write the page under the work folder")
     ap.add_argument("--profile", choices=["quick", "full"], help="override the suite's profile (dry runs only)")
-    ap.add_argument("--jobs", type=int, default=4, help="dsd-measure processes at a time (default 4)")
+    ap.add_argument("--jobs", type=int, default=4, help="audioproof processes at a time (default 4)")
     ap.add_argument("--repeat", type=int, help="measure one build N times and print the spread")
     ap.add_argument("--old-label")
     ap.add_argument("--new-label")

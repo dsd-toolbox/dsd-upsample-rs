@@ -2,22 +2,22 @@
 # Quality suite for release test plan item 7: the converter against its previous release.
 # Run it with tools/quality-compare.sh OLD-CLI NEW-CLI VERSION (see docs/quality/README.md).
 #
-# The [suite] and [[device]] tables are a dsd-measure suite. The converter is a black box: each
+# The [suite] and [[device]] tables are a audioproof suite. The converter is a black box: each
 # device runs tools/quality/dut.py, which runs the binary named by DSDUP_CLI, so the suite takes
-# the CLI path as a parameter and nothing in dsd-measure knows this converter. The [quality]
-# table is read only by tools/quality-compare.sh (dsd-measure ignores it).
+# the CLI path as a parameter and nothing in audioproof knows this converter. The [quality]
+# table is read only by tools/quality-compare.sh (audioproof ignores it).
 #
 # Two parts (docs/quality/README.md): (a) every device with quality.explicit_settings appended, so
 # both builds run at equal rate, format and level: the regression gate; (b) every device as written,
 # at each build's defaults.
 # Settings as written: each build's own defaults.
 # Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), 6.0206 dB below
-# dsd-measure's convention, and then applies its gain (--gain, explicit, or the build's default:
+# audioproof's convention, and then applies its gain (--gain, explicit, or the build's default:
 # -3 dB up to 0.1.0-rc1, -6 dB since, docs/design.md#decisions). level_ref_db is the correction at a
-# gain of 0 dB; quality-compare.sh passes dsd-measure gain_db = level_ref_db minus the gain the build
+# gain of 0 dB; quality-compare.sh passes audioproof gain_db = level_ref_db minus the gain the build
 # applies (the explicit --gain, or the default its --help states, and it fails when --help states
-# none), then checks that dsd-measure's measured gain error is within 0.1 dB. The reports therefore
-# read at dsd-measure's levels for every build, and a moved default gain shows as a change of the
+# none), then checks that audioproof's measured gain error is within 0.1 dB. The reports therefore
+# read at audioproof's levels for every build, and a moved default gain shows as a change of the
 # modulator's noise against the signal, not as a level error. This suite runs only through
 # quality-compare.sh (dut.py needs DSDUP_CLI, and gain_db is set per build).
 
@@ -56,16 +56,17 @@ level_ref_db = 6.0206    # read by quality-compare.sh: WAV full scale is 0 dB SA
 command = "tools/quality/dut.py {input} {output} --rate 256"
 path = "pcm-dsd256"
 
-# DSD64 to DSD128 and DSD256. dsd-measure has no DSD-in, DSD-out device class, so the PCM test
-# signal is first made into DSD64 by dsd-measure's reference modulator (tools/quality/dsd-input.py);
-# the figures include that DSD64 stage. DSD levels pass through unchanged apart from the gain.
+# DSD64 to DSD128 and DSD256. `source = "dsd64"`: audioproof makes its test signals into DSD64 with its
+# reference modulator and gives the converter that file; the figures include that DSD64 stage. DSD levels
+# pass through unchanged apart from the gain.
 [[device]]
 name = "DSD64 to DSD128"
 adapter = "cli"
 class = "B"
 dsd_rate = 5644800
 level_ref_db = 0.0       # read by quality-compare.sh: DSD levels pass through apart from the gain
-command = "tools/quality/dsd-input.py {input} {output} 128"
+source = "dsd64"
+command = "tools/quality/dut.py {input} {output} --rate 128"
 path = "dsd64-dsd128"
 in_rates = [44100]       # read by quality-compare.sh: the reference modulator needs a 44.1 kHz multiple
 
@@ -75,14 +76,15 @@ adapter = "cli"
 class = "B"
 dsd_rate = 11289600
 level_ref_db = 0.0       # read by quality-compare.sh: DSD levels pass through apart from the gain
-command = "tools/quality/dsd-input.py {input} {output} 256"
+source = "dsd64"
+command = "tools/quality/dut.py {input} {output} --rate 256"
 path = "dsd64-dsd256"
 in_rates = [44100]
 
 [quality]
-# The pinned dsd-measure: the Rust version, a commit of github.com/dsd-toolbox/dsd-measure that
-# tools/quality/build-dsd-measure.sh builds. quality-compare.sh refuses any other commit.
-dsd_measure_commit = "5e5977d0bc6673bec64866dc8df833e906cfc20a"
+# The pinned audioproof, a commit of github.com/dsd-toolbox/audioproof that
+# tools/quality/build-audioproof.sh builds. quality-compare.sh refuses any other commit.
+audioproof_commit = "9a7e011334e3efca22c4ad223bcd0552970d01ff"
 in_rates = [44100, 48000]
 
 # Part (a): appended to every device's command and to the byte comparison's conversion. Fixed values, so
@@ -93,7 +95,7 @@ explicit_settings = ["--gain", "-3", "--order", "6"]
 # converter, in dB, per metric. Any change beyond it, in either direction and in either part,
 # fails the comparison (exit status 1) unless a [[quality.explained]] entry covers it.
 # Measured by `tools/quality-compare.sh --repeat N CLI` (N runs of one build; the measured
-# spread is recorded in docs/quality/README.md). dsd-measure and the converter are deterministic,
+# spread is recorded in docs/quality/README.md). audioproof and the converter are deterministic,
 # so the measured spread is 0; the threshold is the reports' 0.1 dB resolution.
 [quality.repeatability]
 sinad_db = 0.1
@@ -116,7 +118,7 @@ dr_a_db = 0.1
 # fall, the noise floor reads higher once the output is corrected to unity, and THD rises (the 0 dB
 # SACD tone is 3 dB lower against the modulator's own residual); from DSD64 input the effect is
 # small, at DSD256 output within repeatability. Measured by two dry runs of v0.1.0-rc1
-# against the build that moved the default gain, with dsd-measure 0.1.2, quick (q) and full (f) profile, per input rate; changes
+# against the build that moved the default gain, with dsd-measure 0.1.2 (audioproof under its earlier name), quick (q) and full (f) profile, per input rate; changes
 # in dB, new minus previous; ~0 is within repeatability. One entry per metric and conversion (both
 # input rates), from the lowest to the highest change beyond repeatability, 0.3 dB (3x
 # repeatability) added at each end and rounded to 0.1 dB, so a change in the other direction fails

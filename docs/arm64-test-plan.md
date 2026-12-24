@@ -48,7 +48,19 @@ token, which could never have said yes.
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
-Measured times of the `arm64` job (the job prints `TIME ...` lines and keeps them in the artifact `arm64`): not yet measured; the first complete candidate-gate run on the board fills this line, and the limit of the job is then set from it. The first run (24 Dec 2026, `v0.3.0-rc7`) was cut by the time limit in the stability tests, after every test before them had passed.
+Measured on the board (6 cores, 7 GiB) on 24 December 2026, the code of 0.3.0, run 3905 of `arm64.yml`, all jobs green:
+
+| Job | Time |
+|---|--:|
+| `test-arm64` (RHEL 9 userland) | 35 min, of which the tests 31 min |
+| `musl-arm64` | 34 min |
+| `userlands-arm64`: Alpine 3.22, Debian 12, Ubuntu 24.04, Fedora 44 | 32 to 37 min each |
+| `product-arm64` | 6 min |
+
+The slowest tests: `mem_length` about 13 min, `stability` 7 min with the short signals, the unit tests 1.6 min. In the gate's
+`arm64` job of `v0.3.0-rc7` a release build took 64 s; that job then hit a limit of one hour in the stability tests at their
+full length. Its limit is 150 minutes now. All of the code is scalar on aarch64, as on x86-64: there is no NEON path, and
+the golden hashes are the same on both.
 
 The stability tests run with `STABILITY_SECONDS=0.2` on the board, in the `arm64` job and in `arm64.yml`: the same signals and combinations, 0.2 s per signal instead of 1.5 s, as in the debug tests of a pull request. The output is byte-identical on every platform, so the 1.5 s run and the 60 s set of the candidate gate on x86-64 cover the full length.
 
@@ -90,7 +102,7 @@ files. The ARM check on the board is an advisory job of the candidate gate (post
   figure comes from `tools/speed` and is kept as a note, not a gate: the README promises no speed on ARM.
   DSD512 and DSD1024 need a measurement first (the design note says below real time on slow cores is
   expected).
-- **Quality with dsd-measure on ARM.** The comparison of `tools/quality` runs on x86-64 in the
+- **Quality with audioproof on ARM.** The comparison of `tools/quality` runs on x86-64 in the
   candidate gate. Because output is byte-identical, an ARM run of it would be a repeat; the plan is one
   run per minor release by hand, comparing the hash of the output files with the x86-64 run, not the
   measurements.

@@ -179,8 +179,8 @@ manufacturer data sheets (native and DoP limit per device). Until then the READM
 
 ## Validation plan
 
-Tool: dsd-measure (a companion measurement item carries the measurement
-set). **No private meter is written here.** Anything dsd-measure cannot yet measure at
+Tool: audioproof (a companion measurement item carries the measurement
+set). **No private meter is written here.** Anything audioproof cannot yet measure at
 these rates is raised there. Pass limits, **fixed here before the first measurement**:
 
 | Line | Limit | Kind |
@@ -201,13 +201,13 @@ the owner-visible decision recorded in the item; it is never dropped.
   music extract, determinism hash) runs on every change under the signal path
   (`crates/dsd-dsp/src/{filters,modulator,tables}.rs`, `tools/modulator`, `tools/gen_tables.py`).
   The long form (the full set, the corpus albums, the hot set) runs before a release.
-- **Report:** committed in `docs/quality/` with the dsd-measure version, the commit and the
+- **Report:** committed in `docs/quality/` with the audioproof version, the commit and the
   host, in the format of the earlier reports there.
 
 ### Result (23 Dec 2026)
 
 The validation is done and published: [DSD512 and DSD1024: measured quality](quality/dsd512-1024.md). It uses
-dsd-measure's `modcheck` on the converter's own output, in the full form, for every order from PCM and for the
+audioproof's `modcheck` on the converter's own output, in the full form, for every order from PCM and for the
 default order from DSD64. All rows are inside their limits. `tools/quality/modcheck.py` repeats it, and the
 short form belongs to every release candidate ([release test plan](release-test-plan.md), item 7).
 
@@ -248,7 +248,7 @@ One pull request per step, each with tests, after this note merges:
    signal, to be repeated at 60 s before release).
 4. CLI, README and docs (the README names the rates with measured figures only after step 6).
 5. Performance work (only what keeps output bit-identical).
-6. Validation: the dsd-measure runs, the report in `docs/quality/`, the README figures.
+6. Validation: the audioproof runs, the report in `docs/quality/`, the README figures.
 
 The measurement work (6) and the table generation (2 and 3) are independent of step 1 and may
 run in parallel.

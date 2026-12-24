@@ -9,6 +9,7 @@ use args::{
     before_end, builtin_preset, options_with, parse_preset, shown, split, usage, Args, Fail,
     Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
 };
+use dsd_upsample::dsd2pcm::progress::FnProgress;
 use dsd_upsample::dsd2pcm::wav::WavFormat;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert_file_to, Container, FileOutput, Options, Output, Room};
@@ -31,7 +32,7 @@ const USAGE: &str = "usage:
   dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
 
 IN is DSF, DFF (DSD64..DSD256), WAV or FLAC (44.1, 88.2, 176.4, 352.8 kHz, or 48, 96, 192, 384 kHz, which are
-resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them. DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
+resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them; at 512 use order 6 (default) or higher, order 5 misses one of our quality limits there (noise from 50 to 100 kHz). DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
@@ -92,7 +93,7 @@ fn cancelled() -> bool {
 }
 
 /// The first Ctrl-C cancels cleanly; a second one quits at once with status 130 (a temporary
-/// `NAME.partN.EXT` file may then stay behind). Also SIGTERM and, on Unix, SIGHUP.
+/// `.dsd-upsample-XXXXXX.part` file may then stay behind). Also SIGTERM and, on Unix, SIGHUP.
 fn install_cancel_handler() {
     use signal_hook::consts::{SIGINT, SIGTERM};
     static SIGNALS: AtomicUsize = AtomicUsize::new(0);
@@ -380,8 +381,15 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     file.no_overwrite = a.flag("--no-overwrite");
     file.salvage_note = a.flag("--salvage-note");
     let t = Instant::now();
-    let mut tick = |_: u64, _: u64| !cancelled();
-    let rep = convert_file_to(inp, out, &o, &file, Some(&mut tick)).map_err(run_error)?;
+    let rep = convert_file_to(
+        inp,
+        out,
+        &o,
+        &file,
+        &mut dsd_upsample::dsd2pcm::prodash::progress::Discard,
+        &CANCEL,
+    )
+    .map_err(run_error)?;
     eprintln!("{}", report(&rep, t.elapsed().as_secs_f64()));
     if let Some(w) = limit_warning(&rep) {
         eprintln!("dsd-upsample: warning: {w}");
@@ -556,20 +564,22 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let mut file = FileOutput::default();
                 file.no_overwrite = a.flag("--no-overwrite");
                 file.salvage_note = a.flag("--salvage-note");
-                let mut last = 0u64;
-                let mut tick = |done: u64, total: u64| {
+                let last = std::sync::atomic::AtomicU64::new(0);
+                let mut tick = FnProgress::new(&CANCEL, |done: u64, total: u64| {
                     let pct = (done * 100).checked_div(total).unwrap_or(100);
-                    if json && pct >= last + 5 {
-                        last = pct - pct % 5;
+                    let seen = last.load(Ordering::Relaxed);
+                    if json && pct >= seen + 5 {
+                        let now = pct - pct % 5;
+                        last.store(now, Ordering::Relaxed);
                         emit_json(&[
                             ("event", J::S("progress")),
                             ("input", J::P(inp)),
-                            ("percent", J::N(last)),
+                            ("percent", J::N(now)),
                         ]);
                     }
-                    !cancelled()
-                };
-                match convert_file_to(inp, out, o, &file, Some(&mut tick)) {
+                    true
+                });
+                match convert_file_to(inp, out, o, &file, &mut tick, &CANCEL) {
                     Ok(rep) => {
                         converted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         *audio.lock().expect("lock") += rep.seconds;
@@ -814,7 +824,6 @@ mod tests {
             assert_eq!(finish(res), ExitCode::from(130));
         }
         CANCEL.store(false, Ordering::SeqCst);
-        std::fs::remove_dir_all(&d).unwrap();
     }
 
     /// The large-file warning starts above 4 GiB of DSD audio: 6.3 minutes of stereo DSD1024.

@@ -11,16 +11,17 @@ keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 
 [dependencies]
-# Containers and the DSD64 decimator. This crate has its own stream traits, input and error
-# types (src/io.rs, src/error.rs): dsd2pcm 0.2 seals its `DsdWrite` and `PcmRead`.
+# Containers, the DSD64 decimator, the stream traits (src/io.rs), the ID3v2.4 tag writer and
+# progress (prodash, re-exported by dsd2pcm).
 dsd-dsp.workspace = true
 dsd2pcm.workspace = true
 same-file.workspace = true
+# The output file: a temporary file next to it, renamed at the end.
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true
-tempfile.workspace = true
 
 # Golden hashes for consumers (docs/design.md, "Determinism"); its tests run with `cargo test`.
 [[example]]

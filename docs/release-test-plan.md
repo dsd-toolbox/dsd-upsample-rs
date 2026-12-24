@@ -39,11 +39,12 @@ odd first bytes the check that the same input in two different splits gives the 
 valid buffers, under AddressSanitizer; the settings of every target cover DSD64 to DSD1024,
 both modulators and a short room filter;
 `convert`: whole conversions from a source that breaks the reader contract, with arbitrary
-settings and declared lengths and at most about 0.19 s of input each, while the file parsers
+settings and declared lengths and at most about 0.19 s of input each (above DSD128 less, in proportion
+to the output rate), while the file parsers
 are fuzzed in dsd2pcm; `salvage`: salvage mode on arbitrary
 file bytes, starting from the seed files in `fuzz/seeds/salvage/`, small FLAC, DSF and DFF files (whole,
 with a damaged frame, truncated) that `crates/dsd-upsample/tests/salvage.rs` generates and checks)
-run for at least four hours each on the candidate.
+run for at least four hours each on the candidate, each on a CPU of its own (why: `tools/gate/fuzz.sh`).
 
 - Passes when: no crash, hang (`-timeout=30`), out-of-memory (`-rss_limit_mb=2048`) or leak.
 - Record: runs, coverage, corpus size, duration, CPU.
@@ -104,6 +105,8 @@ way `release.yml` builds it (the same build, package step and names, `vX.Y.Z` in
   dylib) from the dry run, on arm64; output byte-identical to the Linux CLI.
 - Windows 11 x64, in a virtual machine: the test suite, and the release zip from the dry run
   (the CLI and the DLL); output byte-identical to the Linux CLI.
+- The macOS and Windows runs on virtual machines happen when such a machine is free; they hold no release. The
+  install pages promise only the tests on GitHub's machines, and a release page names only what ran.
 - Passes when: each installs, runs a conversion that is byte-identical to the CLI built from
   the tree, and uninstalls cleanly.
 
@@ -127,23 +130,23 @@ accuracy of the documentation.
 ### 7. Quality against the previous release
 
 The pinned measurement suite (`suites/upconverter.toml` in this repository, which fixes the
-[dsd-measure](https://github.com/dsd-toolbox/dsd-measure) version it runs with)
+[audioproof](https://github.com/dsd-toolbox/audioproof) version it runs with)
 runs on the candidate and on the previous release (before the first release: the previous
-candidate), on the same machine and inputs: PCM to DSD at every output rate, with dsd-measure's
+candidate), on the same machine and inputs: PCM to DSD at every output rate, with audioproof's
 full profile, tests `levels` and `noise`.
 
 - Run: `tools/quality-compare.sh PREVIOUS-CLI CANDIDATE-CLI VERSION`
   ([how it measures](quality/README.md)).
 - Record: `docs/quality/<version>.md`, one table by version (SINAD, noise floor, THD+N, alias
   rejection, equal bytes) with both binaries' SHA-256, and one sentence of conclusion, linked
-  from the release notes. Alias rejection reads "not measured" until dsd-measure measures it for
+  from the release notes. Alias rejection reads "not measured" until audioproof measures it for
   PCM-to-DSD devices.
 - Passes when: no change beyond the suite's stated repeatability, in either part (equal explicit
   settings, and each build's defaults), or a change that is explained and accepted in the design
   decisions and recorded in the suite, which marks it "explained by decision".
 
 **DSD512 and DSD1024.** The suite above ends at DSD256, because its profile is made for the lower
-rates. The two high rates are judged by dsd-measure's `modcheck` against its fixed limits:
+rates. The two high rates are judged by audioproof's `modcheck` against its fixed limits:
 
 - Run: `tools/quality/modcheck.py CANDIDATE-CLI --out target/quality/modcheck` (gate form, all
   shipped orders from PCM). When a modulator table, an interpolation filter or

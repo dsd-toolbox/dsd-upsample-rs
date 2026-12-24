@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The converter under test, as a dsd-measure class B device, with a check of every file it writes.
+"""The converter under test, as a audioproof class B device, with a check of every file it writes.
 
     dut.py IN OUT.dsf --rate N [OPTION ...]        runs the CLI named by DSDUP_CLI
 
-dsd-measure takes a file's rate as it was told, so a DSD512 file would pass as DSD1024. `convert` therefore
+audioproof takes a file's rate as it was told, so a DSD512 file would pass as DSD1024. `convert` therefore
 reads the DSF header of the output and refuses it (exit 1, the device failed) unless the rate is the asked
 one, the channels are the input's, the length is the input's and the file holds all of it. Used by
 suites/upconverter.toml, dsd-input.py, compare.py and modcheck.py; compare.py sets DSDUP_CLI for each build
-and gives dsd-measure the level correction for the gain that build applies.
+and gives audioproof the level correction for the gain that build applies.
 """
 import os
 import struct

@@ -13,8 +13,9 @@ PCM to DSD64), for listeners who like upsampled DSD as files rather than real-ti
 The library also converts block by block for players (`Stream` in Rust, `dsdup_stream_*` in C),
 with the same bytes as a file conversion; whether that keeps up with playback depends on the
 output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
-At DSD512 and DSD1024 every order of the default modulator meets the fixed limits of dsd-measure's check for these rates;
-the default reads −192 dBFS of noise in the audio band at both, and 1 kHz THD+N of −177 dB at DSD512 and
+At DSD512 and DSD1024 the default (order 6) and orders 7 and 8 meet the fixed limits of audioproof's check for these
+rates; order 5 misses one at DSD512 at the default gain, the dynamic range up to 100 kHz (109 dB, limit 114). At the level of the
+input, the default order has −180 dBFS of noise in the audio band at both rates, and 1 kHz THD+N of −177 dB at DSD512 and
 −173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
 At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
 input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
@@ -32,13 +33,13 @@ reproduce them.
 | System | How | Guide |
 |---|---|---|
 | Linux, x86_64 and aarch64 | Release archives (`.tar.gz`, glibc 2.17 or later from 0.3.1 on, 2.34 for 0.3.0; the aarch64 archive is added to the release by a separate workflow) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/linux.md) |
-| macOS, Apple Silicon and Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/macos.md) |
+| macOS 11 or later on Apple Silicon, 10.12 or later on Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/macos.md) |
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/windows.md) |
 | Any of these, as a library | Rust crates `dsd-upsample` and `dsd-dsp` (its DSP core); C library `libdsd_upsample` (pkg-config file on Linux x86_64 and aarch64) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
 
-CI checks the output against golden hashes on Linux x86_64, macOS 15 (arm64) and Windows x64
-(Windows Server 2025), and every release build runs the full test suite on its runner before
-it is packaged; each release is also tested on Windows 11 and macOS in virtual machines.
+CI checks the output against golden hashes on Linux x86_64 on every change, and on macOS 15 (arm64) and
+Windows x64 (Windows Server 2025) every night, and every release build runs the full test suite on its runner before
+it is packaged.
 Which of those checks run before a merge, and which run after, is [written up here](docs/ci.md). The
 Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
 tested. Windows on ARM once tested on

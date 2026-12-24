@@ -10,12 +10,19 @@ updates:
       # sha2 0.11 needs Rust 1.88; the project's minimum is 1.83.
       - dependency-name: sha2
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # prodash 31.0.1 and later need Rust 1.85; 31.0.0 has the same interface and needs 1.74.
+      - dependency-name: prodash
+        versions: [">=31.0.1"]
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # prodash 31.0.1 and later need Rust 1.85; 31.0.0 has the same interface and needs 1.74.
+      - dependency-name: prodash
+        versions: [">=31.0.1"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

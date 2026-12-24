@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Unit tests of modcheck.py: what counts as a pass. No dsd-measure needed (`python3 -I test_modcheck.py`)."""
+"""Unit tests of modcheck.py: what counts as a pass. No audioproof needed (`python3 -I test_modcheck.py`)."""
 import sys
 import unittest
 from pathlib import Path
@@ -40,6 +40,29 @@ class Verdict(unittest.TestCase):
 
     def test_the_burst_row_counts_for_pcm(self):
         self.assertFalse(mc.verdict(result(bad=["overload_dr_loss_db"]), mc.HIGH)[0])
+
+
+class KnownMiss(unittest.TestCase):
+    KEY = ("order5-pcm", "DSD512", "dr_100k_db")
+
+    def judge(self, case, value, rate="DSD512", key="dr_100k_db"):
+        res = result()
+        for r in res["rates"]:
+            if r["name"] == rate:
+                r["verdict"] = [{"key": key, "kind": "min", "value": value, "limit": 114.0, "pass": value >= 114.0}]
+        return mc.verdict(res, mc.HIGH, case)[0]
+
+    def test_only_the_documented_one(self):
+        self.assertEqual(list(mc.KNOWN_MISSES), [self.KEY])
+        self.assertTrue(self.judge("order5-pcm", 109.0))
+
+    def test_it_may_not_get_worse(self):
+        self.assertFalse(self.judge("order5-pcm", 108.8))
+
+    def test_nothing_else_is_excused(self):
+        self.assertFalse(self.judge("order6-pcm", 113.9))
+        self.assertFalse(self.judge("order5-pcm", 109.0, rate="DSD1024"))
+        self.assertFalse(self.judge("order5-pcm", 113.0, key="dr_50k_db"))
 
 
 class Control(unittest.TestCase):

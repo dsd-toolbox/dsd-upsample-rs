@@ -15,7 +15,7 @@ dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--chann
 ```
 
 `dsd-upsample --help` (or `-h`) prints the same summary on stdout; `dsd-upsample --version`
-(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.3.0`. `--list-filters` and `--list-modulators` print the registered filters and
+(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.4.0`. `--list-filters` and `--list-modulators` print the registered filters and
 modulators, one per line as name, a tab and a one-line description. All of them succeed
 whatever else is on the command line. File names need not be valid UTF-8. `--` ends the
 options: every argument after it is a file name, even one starting with `-`
@@ -29,7 +29,7 @@ is always the 147/160 filter of [resampler design](resampler-design.md) (stopban
 at the new rate's Nyquist frequency, ripple within ±5e-12 dB), and every option below applies after it as for the 44.1 kHz
 family.
 
-Every output is written to a temporary `NAME.partN.EXT` next to it and renamed when the
+Every output is written to a hidden temporary `.dsd-upsample-XXXXXX.part` file next to it and renamed when the
 conversion succeeds; a failure or Ctrl-C removes it. `gen` writes the same way, but Ctrl-C ends it
 at once and can leave its temporary file.
 
@@ -47,7 +47,7 @@ at once and can leave its temporary file.
 |---|---|
 | `--rate 64\|128\|256\|512\|1024` | DSD64 (PCM input only), DSD128, DSD256, DSD512 or DSD1024 output. DSD512 and DSD1024 write 339 and 677 MB per stereo minute and few devices play them: see the [user guide](user-guide.md#dsd512-and-dsd1024). When the audio of an output is larger than 4 GiB, a warning says that some players and file systems cannot read the file |
 | `--rate pcm88\|pcm176\|pcm352` | 24-bit PCM WAV output at 88.2, 176.4 or 352.8 kHz, from DSD64 |
-| `--order 5..8` | Modulator order (default 6). DSD128 output accepts 5 to 7; DSD64, DSD256, DSD512 and DSD1024 accept 5 to 8. An accepted order clipped no modulator state on legal input in the 60 s [stability study](modulator-design.md#stability-study) (DSD512 and DSD1024: [their own 60 s runs](quality/dsd512-1024.md#stability)); order 8 at DSD128 did, so it is refused (exit status 2). Orders 7 and 8 lower the in-band noise but can overload on input above full scale; see [modulator design](modulator-design.md#orders-7-and-8) |
+| `--order 5..8` | Modulator order (default 6). DSD128 output accepts 5 to 7; DSD64, DSD256, DSD512 and DSD1024 accept 5 to 8. An accepted order clipped no modulator state on legal input in the 60 s [stability study](modulator-design.md#stability-study) (DSD512 and DSD1024: [their own 60 s runs](quality/dsd512-1024.md#stability)); order 8 at DSD128 did, so it is refused (exit status 2). At DSD512 order 5 misses one limit of the [quality check](quality/dsd512-1024.md), the dynamic range up to 100 kHz. Orders 7 and 8 lower the in-band noise but can overload on input above full scale; see [modulator design](modulator-design.md#orders-7-and-8) |
 | `--gain DB` | Gain before the modulator: default -6 for DSD output, 0 for PCM. At 0 dB, PCM full scale is 0 dB SACD (50 % modulation), the reference level of Super Audio CD; at the default it is 6 dB lower (25 % modulation), and DSD input comes out 6 dB lower than it went in. The default leaves 6 dB of headroom, so that legal input is not limited: PCM true peaks up to +6 dBTP, and DSD up to 100 % modulation after the input filter ([design, Decisions](design.md#decisions)). A higher gain is the louder setting: for example `--gain -3` raises the signal 3 dB against the modulator's noise, and samples above the input limit are then limited and counted in the report |
 | `--cutoff 30\|40\|wide` | DSD64 decimation filter: the 30, 40 or 80 kHz PCM filters (default for DSD output: a 140 dB Kaiser filter; for PCM output: 40). Against the default filter, they change the level of a 1 kHz tone by +0.0034 dB (30), -0.0026 dB (40) and -0.0009 dB (wide) |
 | `--modulator crfb\|second-order` | The modulator (default `crfb`, the modulator of every earlier release: the output is byte-identical to it). `second-order`: two integrators, noise transfer function (1 − z⁻¹)²; it ignores `--order`. DSD output only. `--list-modulators` lists the registered modulators with their sources; figures: [modulators](quality/modulators.md) |

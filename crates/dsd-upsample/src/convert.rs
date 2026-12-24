@@ -19,7 +19,7 @@
 //! stage sees its samples in order, so the result does not depend on thread timing.
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
-use crate::io::{open_input, DsdWrite, Input};
+use crate::io::{open_input, unknown_input, DsdInfo, DsdWrite, Input};
 use crate::modulator::{Counters, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
@@ -30,13 +30,16 @@ use crate::{Error, Result};
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
 use dsd2pcm::dff::DffWriter;
 use dsd2pcm::dsf::DsfWriter;
-use dsd2pcm::wav::{WavFormat, WavWriter};
+use dsd2pcm::prodash;
+use dsd2pcm::wav::{WavFormat, WavOptions, WavWriter};
 use dsd2pcm::PcmOptions;
 use dsd_dsp::convolve::Convolver;
 use dsd_dsp::dither::TpdfDither;
+use prodash::Progress;
 use std::fs::File;
 use std::io::BufWriter;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 const BASE: u32 = 44_100;
@@ -286,7 +289,13 @@ fn pcm_options(opts: &Options, rate: PcmRate) -> PcmOptions {
 
 /// Converts `input` to `output` (format by extension).
 pub fn convert_file(input: &Path, output: &Path, opts: &Options) -> Result<Report> {
-    convert_file_with(input, output, opts, None)
+    convert_file_with(
+        input,
+        output,
+        opts,
+        &mut prodash::progress::Discard,
+        &AtomicBool::new(false),
+    )
 }
 
 /// Output file settings beyond [`Options`].
@@ -295,8 +304,8 @@ pub fn convert_file(input: &Path, output: &Path, opts: &Options) -> Result<Repor
 pub struct FileOutput {
     /// The container; `None`: by the output's extension.
     pub container: Option<Container>,
-    /// Tags for DSF output (ID3v2.4, see [`crate::id3::tag`]), replacing any tag carried
-    /// over from a DSF input. Not supported for DFF or WAV output.
+    /// Tags for DSF output (ID3v2.4, see [`dsd2pcm::id3::write_v24_utf8`]), replacing any tag
+    /// carried over from a DSF input. Not supported for DFF or WAV output.
     pub tags: Vec<(String, String)>,
     /// Refuse to replace an existing output file: the conversion fails with an
     /// [`std::io::ErrorKind::AlreadyExists`] error if the output exists when it starts, and
@@ -313,8 +322,8 @@ pub struct FileOutput {
 /// [`convert_file_with`] with explicit [`FileOutput`] settings.
 ///
 /// Every file conversion writes to a new temporary file next to the output, named
-/// `NAME.partN.EXT` (`N` counts up from 1 to the first free name), flushes it to disk and
-/// renames it to the output's name only when the conversion succeeds. After an error, a
+/// `.dsd-upsample-XXXXXX.part` (a unique name made by the `tempfile` crate), flushes it to
+/// disk and renames it to the output's name only when the conversion succeeds. After an error, a
 /// cancel or a panic the temporary file is removed: no partial output is ever left under
 /// the output's name, and an existing output is replaced only by a complete one. A process
 /// that is killed outright can leave the temporary file behind.
@@ -323,25 +332,38 @@ pub struct FileOutput {
 /// name, which fails if a file of that name appeared during the conversion (no race). On
 /// file systems without hard links (FAT, exFAT, some network shares) the name is claimed
 /// with an exclusive create and then replaced by a rename.
+///
+/// `progress` is initialised with the output samples per channel and set to the samples
+/// written after every chunk (DSD output) or block (PCM output); once `cancel` is set the
+/// conversion stops at the next chunk or block and returns [`cancelled`] (see
+/// [`is_cancelled`]), removing its temporary file.
 pub fn convert_file_to(
     input: &Path,
     output: &Path,
     opts: &Options,
     file: &FileOutput,
-    progress: Option<Progress<'_>>,
+    progress: &mut impl Progress,
+    cancel: &AtomicBool,
 ) -> Result<Report> {
-    convert_file_impl(input, output, opts, file, progress)
+    convert_file_impl(input, output, opts, file, progress, cancel)
 }
 
-/// [`convert_file`] with a progress callback (see [`Progress`]), which can cancel; it is
-/// called after every chunk for DSD output and every block for PCM output.
+/// [`convert_file`] with progress and cancellation (see [`convert_file_to`]).
 pub fn convert_file_with(
     input: &Path,
     output: &Path,
     opts: &Options,
-    progress: Option<Progress<'_>>,
+    progress: &mut impl Progress,
+    cancel: &AtomicBool,
 ) -> Result<Report> {
-    convert_file_impl(input, output, opts, &FileOutput::default(), progress)
+    convert_file_impl(
+        input,
+        output,
+        opts,
+        &FileOutput::default(),
+        progress,
+        cancel,
+    )
 }
 
 fn convert_file_impl(
@@ -349,7 +371,8 @@ fn convert_file_impl(
     output: &Path,
     opts: &Options,
     file: &FileOutput,
-    progress: Option<Progress<'_>>,
+    progress: &mut impl Progress,
+    cancel: &AtomicBool,
 ) -> Result<Report> {
     let container = match file.container {
         Some(c) => c,
@@ -403,7 +426,7 @@ fn convert_file_impl(
     if let Some(n) = note {
         let n = ("salvage".to_string(), n);
         if tags.is_empty() {
-            note_only = Some(crate::id3::tag(&[n])?);
+            note_only = Some(dsd2pcm::id3::write_v24_utf8(&[n])?);
         } else {
             tags.push(n);
         }
@@ -411,7 +434,7 @@ fn convert_file_impl(
     let new_tag = if tags.is_empty() {
         None
     } else {
-        Some(crate::id3::tag(&tags)?)
+        Some(dsd2pcm::id3::write_v24_utf8(&tags)?)
     };
     let conv = Options {
         salvage: false,
@@ -424,7 +447,13 @@ fn convert_file_impl(
             format!("{} exists", output.display()),
         )));
     }
-    let (temp, file_out) = TempOutput::create(output)?;
+    if output.file_name().is_none() {
+        return Err(Error::InvalidArgument(format!(
+            "output {} is not a file name",
+            output.display()
+        )));
+    }
+    let (file_out, temp) = temp_in(output)?.into_parts();
     let sync = file_out.try_clone()?;
     let out = BufWriter::with_capacity(1 << 20, file_out);
     // Every writer is finished and dropped (flushed) before the file is synced.
@@ -436,11 +465,12 @@ fn convert_file_impl(
         container,
         (new_tag, note_only),
         progress,
+        cancel,
     )?;
     report.gaps = gaps;
     sync.sync_all()?;
     drop(sync);
-    temp.commit(output, file.no_overwrite)?;
+    commit(temp, output, file.no_overwrite)?;
     Ok(report)
 }
 
@@ -553,7 +583,7 @@ fn dff_ids_for_type(ctype: Option<u32>, channels: u16) -> Option<[[u8; 4]; 4]> {
     (ctype == Some(5) && channels == 4).then_some([*b"MLFT", *b"MRGT", *b"C   ", *b"LFE "])
 }
 
-/// Replaces the channel IDs in the `CHNL` chunk of a finished DFF file (dsd2pcm 0.1.2's
+/// Replaces the channel IDs in the `CHNL` chunk of a finished DFF file (dsd2pcm's
 /// `DffWriter` takes the channel count only). The chunk is found by name, so a change of the
 /// header layout leaves the file as written.
 fn patch_dff_ids(mut out: BufWriter<File>, ctype: Option<u32>, channels: u16) -> Result<()> {
@@ -680,6 +710,18 @@ fn mask_type(path: &Path, channels: u16) -> Option<u32> {
     dsf_type_for_mask(channels, mask)
 }
 
+/// How PCM output is written: the channel mask of the input's layout, and RF64 when the file
+/// passes 4 GiB (six channels at 352.8 kHz do after 11 minutes). RF64 is asked for only then:
+/// it reserves a chunk in the header, and a smaller file keeps the bytes it always had.
+fn pcm_wav_options(info: &DsdInfo, rate: u32, layout: Option<u32>) -> WavOptions {
+    let frames = u128::from(info.samples) * u128::from(rate) / u128::from(info.sample_rate.max(1));
+    let bytes = frames * u128::from(info.channels) * 3;
+    let mut o = WavOptions::new().with_rf64(bytes + (1 << 16) > u128::from(u32::MAX));
+    o.mask = layout;
+    o
+}
+
+#[allow(clippy::too_many_arguments)]
 fn write_output(
     input_path: &Path,
     inp: Input,
@@ -688,7 +730,8 @@ fn write_output(
     container: Container,
     // (tag built from the input's tags, tag holding only the salvage note)
     tags: (Option<Vec<u8>>, Option<Vec<u8>>),
-    mut progress: Option<Progress<'_>>,
+    progress: &mut impl Progress,
+    cancel: &AtomicBool,
 ) -> Result<Report> {
     let (new_tag, note_only) = tags;
     match opts.output {
@@ -701,29 +744,12 @@ fn write_output(
             let layout = r
                 .channel_type()
                 .and_then(|t| wav_mask_for_dsf_type(t, info.channels));
-            let mut w = WavWriter::new(out, WavFormat::I24, info.channels, rate.hz())?;
+            let wav_opts = pcm_wav_options(&info, rate.hz(), layout);
+            let mut w =
+                WavWriter::with_options(out, WavFormat::I24, info.channels, rate.hz(), &wav_opts)?;
             let pcm_opts = pcm_options(opts, rate);
-            let mut hook = |p: dsd2pcm::convert::Progress| {
-                if let Some(f) = progress.as_mut() {
-                    if !f(p.done, p.total) {
-                        return std::ops::ControlFlow::Break(());
-                    }
-                }
-                std::ops::ControlFlow::Continue(())
-            };
-            let rep = crate::io::with_d2p_source(r, |r| {
-                dsd2pcm::convert::dsd64_to_pcm_with(r, &mut w, &pcm_opts, &mut hook)
-            })?;
+            let rep = dsd2pcm::convert::dsd_to_pcm_with(r, &mut w, &pcm_opts, progress, cancel)?;
             w.finish()?;
-            if let Some(mask) = layout {
-                // dsd2pcm 0.1.2 writes the channel mask of the count; the input's layout
-                // replaces it (the mask is at byte 40 of an extensible header).
-                use std::io::{Seek, SeekFrom, Write};
-                let mut out = w.into_inner();
-                out.seek(SeekFrom::Start(40))?;
-                out.write_all(&mask.to_le_bytes())?;
-                out.flush()?;
-            }
             Ok(Report {
                 in_rate: rep.in_rate,
                 out_rate: rep.out_rate,
@@ -747,6 +773,7 @@ fn write_output(
                     mask_type(input_path, r.info().channels),
                     new_tag.or(note_only),
                 ),
+                _ => return Err(unknown_input()),
             };
             let rate = BASE * mult;
             let mut sink: Box<dyn DsdWrite> = match container {
@@ -757,84 +784,64 @@ fn write_output(
                 }
                 _ if dff_ids_for_type(ctype, channels).is_some() => {
                     let mut w = DffWriter::new(out, channels, rate)?;
-                    let rep = convert_with(inp, &mut w, opts, progress)?;
+                    let rep = convert_with(inp, &mut w, opts, progress, cancel)?;
                     patch_dff_ids(w.into_inner(), ctype, channels)?;
                     return Ok(rep);
                 }
                 _ => Box::new(DffWriter::new(out, channels, rate)?),
             };
-            convert_with(inp, sink.as_mut(), opts, progress)
+            convert_with(inp, sink.as_mut(), opts, progress, cancel)
         }
     }
 }
 
-/// Most `.partN` names tried for the temporary output.
-const MAX_TEMP_NAMES: u32 = 10_000;
-
-/// The temporary file a conversion writes; removed on drop unless committed.
-pub(crate) struct TempOutput {
-    path: PathBuf,
-    keep: bool,
-}
-
-/// `dir/NAME.partN.EXT` for `dir/NAME.EXT` (`dir/NAME.partN` without an extension).
-fn temp_name(output: &Path, n: u32) -> PathBuf {
-    let mut name = match output.extension() {
-        Some(_) => output.file_stem().unwrap_or_default().to_os_string(),
-        None => output.file_name().unwrap_or_default().to_os_string(),
-    };
-    name.push(format!(".part{n}"));
-    if let Some(ext) = output.extension() {
-        name.push(".");
-        name.push(ext);
-    }
-    output.with_file_name(name)
-}
-
-impl TempOutput {
-    /// Creates the first free `NAME.partN.EXT` next to `output` (exclusive create, so it
-    /// never opens a file that exists).
-    pub(crate) fn create(output: &Path) -> Result<(TempOutput, File)> {
-        if output.file_name().is_none() {
-            return Err(Error::InvalidArgument(format!(
-                "output {} is not a file name",
-                output.display()
-            )));
-        }
-        for n in 1..=MAX_TEMP_NAMES {
-            let path = temp_name(output, n);
-            match File::create_new(&path) {
-                Ok(f) => return Ok((TempOutput { path, keep: false }, f)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e.into()),
-            }
-        }
-        Err(Error::Io(std::io::Error::other(format!(
-            "no free temporary name next to {}",
+/// A new temporary file next to `output` (`.dsd-upsample-XXXXXX.part`): the `tempfile` crate
+/// chooses the name and removes the file on drop. It is created like any new file (exclusively,
+/// with the default mode), so nothing has to be reset when it becomes the output.
+pub(crate) fn temp_in(output: &Path) -> Result<tempfile::NamedTempFile> {
+    if output.file_name().is_none() {
+        return Err(Error::InvalidArgument(format!(
+            "output {} is not a file name",
             output.display()
-        ))))
+        )));
     }
+    let dir = match output.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    Ok(tempfile::Builder::new()
+        .prefix(".dsd-upsample-")
+        .suffix(".part")
+        .make_in(dir, |p| File::create_new(p))?)
+}
 
-    /// Moves the finished file to `output`: a rename that replaces any existing file, or,
-    /// with `no_overwrite`, a link that fails if `output` exists.
-    pub(crate) fn commit(mut self, output: &Path, no_overwrite: bool) -> Result<()> {
-        if no_overwrite {
-            match std::fs::hard_link(&self.path, output) {
-                // The temporary name is removed on drop.
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e.into()),
-                Err(_) => {
-                    claim_then_rename(&self.path, output)?;
-                    self.keep = true;
-                }
+/// Moves the finished file to `output`: a rename that replaces any existing file, or, with
+/// `no_overwrite`, a link that fails if `output` exists. On an error the temporary file is
+/// removed.
+///
+/// `std::fs` does this and not `TempPath::persist`, which on Windows fails on paths of 260
+/// characters or more (tempfile issue 444).
+pub(crate) fn commit(
+    mut temp: tempfile::TempPath,
+    output: &Path,
+    no_overwrite: bool,
+) -> Result<()> {
+    if no_overwrite {
+        match std::fs::hard_link(&temp, output) {
+            // The temporary name is removed on drop.
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+            Err(_) => {
+                claim_then_rename(&temp, output)?;
+                temp.disable_cleanup(true);
             }
-        } else {
-            std::fs::rename(&self.path, output)?;
-            self.keep = true;
         }
-        sync_dir(output);
-        Ok(())
+    } else {
+        std::fs::rename(&temp, output)?;
+        temp.disable_cleanup(true);
     }
+    sync_dir(output);
+    Ok(())
 }
 
 /// Moves `tmp` to `output` only if `output` does not exist, without hard links: claims the
@@ -854,14 +861,6 @@ fn claim_then_rename(tmp: &Path, output: &Path) -> std::io::Result<()> {
         return Err(e);
     }
     Ok(())
-}
-
-impl Drop for TempOutput {
-    fn drop(&mut self) {
-        if !self.keep {
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
 }
 
 /// Makes a rename in `file`'s directory durable where the platform allows (best effort).
@@ -1422,10 +1421,6 @@ pub(crate) fn output_len(n_in: u64, in_rate: u32, fout: u32) -> Result<u64> {
         .map_err(|_| Error::Unsupported("input too long".into()))
 }
 
-/// Progress of a conversion: called with output samples done and the total per channel;
-/// returning `false` cancels the conversion, which then ends with [`cancelled`].
-pub type Progress<'a> = &'a mut dyn FnMut(u64, u64) -> bool;
-
 /// The error a cancelled conversion returns (see [`is_cancelled`]).
 pub fn cancelled() -> Error {
     Error::Cancelled
@@ -1442,15 +1437,24 @@ pub fn is_cancelled(e: &Error) -> bool {
 /// A source that ends before the length it declares is an error, at its end: the output
 /// never extends past what the source delivered.
 pub fn convert(input: Input, sink: &mut dyn DsdWrite, opts: &Options) -> Result<Report> {
-    convert_with(input, sink, opts, None)
+    convert_with(
+        input,
+        sink,
+        opts,
+        &mut prodash::progress::Discard,
+        &AtomicBool::new(false),
+    )
 }
 
-/// [`convert`] with a progress callback that can cancel.
+/// [`convert`] with progress and cancellation: `progress` is initialised with the output
+/// samples per channel and set to the samples written after every chunk; once `cancel` is
+/// set the conversion stops at the next chunk with [`cancelled`].
 pub fn convert_with(
     input: Input,
     sink: &mut dyn DsdWrite,
     opts: &Options,
-    progress: Option<Progress<'_>>,
+    progress: &mut impl Progress,
+    cancel: &AtomicBool,
 ) -> Result<Report> {
     if opts.salvage {
         return Err(Error::InvalidArgument(
@@ -1478,6 +1482,7 @@ pub fn convert_with(
                 i.frames,
             )
         }
+        _ => return Err(unknown_input()),
     };
     let Built {
         fronts,
@@ -1505,8 +1510,10 @@ pub fn convert_with(
         declared: n_in,
         mean: Mean::new(usize::from(channels)),
     };
+    progress.init(Some(usize::try_from(n_out).unwrap_or(usize::MAX)), None);
     let mut tick = Tick {
-        progress,
+        progress: &*progress,
+        cancel,
         done: 0,
         total: n_out,
     };
@@ -1530,7 +1537,8 @@ pub fn convert_with(
 
 /// Progress reporting after each written chunk.
 struct Tick<'a> {
-    progress: Option<Progress<'a>>,
+    progress: &'a dyn prodash::Count,
+    cancel: &'a AtomicBool,
     done: u64,
     total: u64,
 }
@@ -1539,10 +1547,10 @@ impl Tick<'_> {
     /// Records `bytes` written per channel; an error if the caller cancels.
     fn written(&mut self, bytes: usize) -> Result<()> {
         self.done = (self.done + 8 * bytes as u64).min(self.total);
-        if let Some(p) = &mut self.progress {
-            if !p(self.done, self.total) {
-                return Err(cancelled());
-            }
+        self.progress
+            .set(usize::try_from(self.done).unwrap_or(usize::MAX));
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(cancelled());
         }
         Ok(())
     }
@@ -1704,6 +1712,7 @@ impl ChunkReader {
                 }
                 Ok(bufs.into_iter().map(Chunk::Pcm).collect())
             }
+            _ => Err(unknown_input()),
         }
     }
 }
@@ -1868,6 +1877,7 @@ mod file_tests {
     }
 
     use super::*;
+    use std::path::PathBuf;
 
     fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
         let t = tempfile::Builder::new()
@@ -1878,17 +1888,21 @@ mod file_tests {
         (t, d)
     }
 
+    /// The temporary file is hidden, next to the output and gone when dropped.
     #[test]
-    fn temp_names() {
-        assert_eq!(
-            temp_name(Path::new("a/song.dsf"), 3),
-            Path::new("a/song.part3.dsf")
+    fn temp_file_is_next_to_the_output_and_removed_on_drop() {
+        let (_guard, d) = scratch("temp");
+        let out = d.join("song.dsf");
+        let t = temp_in(&out).unwrap();
+        let name = t.path().file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(t.path().parent().unwrap(), d);
+        assert!(
+            name.starts_with(".dsd-upsample-") && name.ends_with(".part"),
+            "{name}"
         );
-        assert_eq!(temp_name(Path::new("song"), 1), Path::new("song.part1"));
-        assert_eq!(
-            temp_name(Path::new("x.y.wav"), 12),
-            Path::new("x.y.part12.wav")
-        );
+        let p = t.path().to_path_buf();
+        drop(t);
+        assert!(!p.exists());
     }
 
     /// Same path, symlink and hard link are the same file; a copy and a missing path are
@@ -1911,7 +1925,6 @@ mod file_tests {
         assert!(same_file(&soft, &a));
         assert!(!same_file(&a, &copy));
         assert!(!same_file(&a, &d.join("missing.dsf")));
-        std::fs::remove_dir_all(&d).unwrap();
     }
 
     /// A DSF header whose fmt chunk size puts the data chunk's offset past u64 or past the
@@ -1941,7 +1954,6 @@ mod file_tests {
         h[32..40].copy_from_slice(&(92u64 - 28).to_le_bytes());
         std::fs::write(&f, &h).unwrap();
         assert!(matches!(dsf_data_len(&f), Ok(None)));
-        std::fs::remove_dir_all(&d).unwrap();
     }
 
     /// The no-hard-link fallback of no_overwrite: moves into a free name, refuses an
@@ -1949,7 +1961,7 @@ mod file_tests {
     #[test]
     fn claim_then_rename_never_replaces() {
         let (_guard, d) = scratch("claim");
-        let (tmp, out) = (d.join("t.part1.dsf"), d.join("t.dsf"));
+        let (tmp, out) = (d.join("t.part"), d.join("t.dsf"));
         std::fs::write(&tmp, b"new").unwrap();
         std::fs::write(&out, b"old").unwrap();
         let e = claim_then_rename(&tmp, &out).unwrap_err();
@@ -1960,7 +1972,41 @@ mod file_tests {
         claim_then_rename(&tmp, &out).unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), b"new");
         assert!(!tmp.exists());
-        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// A finished file is moved into place, also under a path longer than Windows' old limit
+    /// of 260 characters; with no_overwrite an existing output stays and the temporary file
+    /// goes.
+    #[test]
+    fn commit_moves_the_file_and_leaves_nothing_behind() {
+        let (_guard, d) = scratch("commit");
+        let deep = (0..6).fold(d, |p, i| p.join(format!("{i}{}", "x".repeat(59))));
+        std::fs::create_dir_all(&deep).unwrap();
+        let out = deep.join("t.dsf");
+        assert!(out.as_os_str().len() > 300);
+        let finished = |bytes: &[u8]| {
+            let (f, t) = temp_in(&out).unwrap().into_parts();
+            drop(f);
+            std::fs::write(&t, bytes).unwrap();
+            t
+        };
+        let files = || std::fs::read_dir(&deep).unwrap().count();
+        commit(finished(b"one"), &out, true).unwrap();
+        assert_eq!(
+            (std::fs::read(&out).unwrap(), files()),
+            (b"one".to_vec(), 1)
+        );
+        let e = commit(finished(b"two"), &out, true).unwrap_err();
+        assert!(matches!(&e, Error::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists));
+        assert_eq!(
+            (std::fs::read(&out).unwrap(), files()),
+            (b"one".to_vec(), 1)
+        );
+        commit(finished(b"three"), &out, false).unwrap();
+        assert_eq!(
+            (std::fs::read(&out).unwrap(), files()),
+            (b"three".to_vec(), 1)
+        );
     }
 }
 
@@ -2030,11 +2076,11 @@ mod cutoff_gain {
 
     struct Capture(Vec<u8>);
     impl crate::io::DsdWrite for Capture {
-        fn write_bytes(&mut self, data: &[Vec<u8>]) -> Result<()> {
+        fn write_bytes(&mut self, data: &[Vec<u8>]) -> dsd2pcm::Result<()> {
             self.0.extend_from_slice(&data[0]);
             Ok(())
         }
-        fn finish(&mut self, _: u64) -> Result<()> {
+        fn finish(&mut self, _: u64) -> dsd2pcm::Result<()> {
             Ok(())
         }
     }
@@ -2222,6 +2268,24 @@ mod alignment {
 mod channel_mask {
     use super::dsf_type_for_mask as t;
 
+    /// RF64 is asked for only when the PCM file passes 4 GiB, and the layout's mask goes with it.
+    #[test]
+    fn rf64_only_past_4_gib() {
+        let info = |channels, seconds: u64| {
+            crate::io::DsdInfo::new(channels, 2_822_400, seconds * 2_822_400)
+        };
+        for (ch, rate, last_small, first_big) in [
+            (6, 352_800, 675, 677),   // 11.3 minutes
+            (2, 176_400, 4056, 4059), // 67.6 minutes
+            (2, 88_200, 8113, 8117),
+        ] {
+            assert!(!super::pcm_wav_options(&info(ch, last_small), rate, None).rf64);
+            assert!(super::pcm_wav_options(&info(ch, first_big), rate, None).rf64);
+        }
+        let o = super::pcm_wav_options(&info(4, 1), 88_200, Some(0x0F));
+        assert_eq!((o.mask, o.rf64), (Some(0x0F), false));
+    }
+
     #[test]
     fn masks_map_to_dsf_types() {
         assert_eq!(t(4, 0x0F), Some(5)); // FL FR FC LFE: 3.1
@@ -2290,7 +2354,6 @@ mod channel_mask {
         ] {
             assert_eq!(run(name, &bytes, ctype), bytes, "{name}");
         }
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     fn comment_block(comments: &[&str]) -> Vec<u8> {
@@ -2331,11 +2394,11 @@ mod stage_times {
 
     struct Capture(Vec<u8>);
     impl crate::io::DsdWrite for Capture {
-        fn write_bytes(&mut self, data: &[Vec<u8>]) -> Result<()> {
+        fn write_bytes(&mut self, data: &[Vec<u8>]) -> dsd2pcm::Result<()> {
             self.0.extend_from_slice(&data[0]);
             Ok(())
         }
-        fn finish(&mut self, _: u64) -> Result<()> {
+        fn finish(&mut self, _: u64) -> dsd2pcm::Result<()> {
             Ok(())
         }
     }

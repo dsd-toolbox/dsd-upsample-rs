@@ -10,6 +10,9 @@ use dsd_upsample::Input;
 use dsd_upsample::{convert, convert_with, is_cancelled, InputFormat, Options, Output, Stream};
 use std::io::Cursor;
 
+mod common;
+use common::Probe;
+
 const SIZES: [usize; 5] = [1, 777, 5000, 32_768, 100_001];
 
 fn sine(ch: u16, seconds: f64) -> Sine {
@@ -43,7 +46,7 @@ fn streamed(
 ) -> Vec<u8> {
     let mut s = Stream::new(fmt, ch, o).unwrap();
     let mut w = DsfWriter::new(Cursor::new(Vec::new()), ch, 44_100 * mult, None).unwrap();
-    let mut emit = |b: &[Vec<u8>]| w.write_bytes(b);
+    let mut emit = |b: &[Vec<u8>]| w.write_bytes(b).map_err(dsd_upsample::Error::from);
     push(&mut s, &mut emit);
     let n = s.finish(&mut emit).unwrap();
     w.finish(n).unwrap();
@@ -227,7 +230,8 @@ fn progress_is_reported_and_cancels() {
     for threads in [true, false] {
         let mut o = Options::new(Output::Dsd { mult: 128 });
         o.threads = threads;
-        let mut seen = Vec::new();
+        let mut probe = Probe::new();
+        let flag = probe.flag();
         let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 128, None).unwrap();
         let rep = convert_with(
             Input::Dsd(Box::new(
@@ -235,16 +239,17 @@ fn progress_is_reported_and_cancels() {
             )),
             &mut w,
             &o,
-            Some(&mut |done, total| {
-                seen.push((done, total));
-                true
-            }),
+            &mut probe,
+            &flag,
         )
         .unwrap();
+        let seen = probe.seen();
         assert!(seen.len() > 2);
-        assert!(seen.windows(2).all(|p| p[0].0 <= p[1].0));
-        assert_eq!(*seen.last().unwrap(), (rep.out_samples, rep.out_samples));
-        let mut calls = 0;
+        assert!(seen.windows(2).all(|p| p[0] <= p[1]));
+        assert_eq!(probe.max(), Some(rep.out_samples as usize));
+        assert_eq!(*seen.last().unwrap(), rep.out_samples as usize);
+        let mut probe = Probe::cancelling(1);
+        let flag = probe.flag();
         let mut w = DsfWriter::new(Cursor::new(Vec::new()), 2, 44_100 * 128, None).unwrap();
         let r = convert_with(
             Input::Dsd(Box::new(
@@ -252,10 +257,8 @@ fn progress_is_reported_and_cancels() {
             )),
             &mut w,
             &o,
-            Some(&mut |_, _| {
-                calls += 1;
-                calls < 2
-            }),
+            &mut probe,
+            &flag,
         );
         assert!(r.as_ref().is_err_and(is_cancelled), "{r:?}");
     }

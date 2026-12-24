@@ -31,7 +31,7 @@ dsd-upsample tone.dsf tone256.dsf --rate 256
 ```
 
 While it runs, the converter writes to a temporary file next to the output,
-`NAME.partN.EXT` (for example `tone256.part1.dsf`), and renames it to the output's name when
+a hidden `.dsd-upsample-XXXXXX.part` file, and renames it to the output's name when
 it has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed:
 no half-written file is left under the output's name, and an existing output is replaced
 only by a complete one. SIGTERM and (on Unix) SIGHUP cancel the same way. No "stopping" line is
@@ -243,13 +243,14 @@ mode is what uses a large machine.
 
 ## DSD512 and DSD1024
 
-**Quality:** every order (5 to 8) of the default modulator meets all limits of dsd-measure's check for DSD512 and DSD1024
-modulators ([report](quality/dsd512-1024.md)). With the defaults, from PCM:
+**Quality:** orders 6 (the default), 7 and 8 meet all limits of audioproof's check for DSD512 and DSD1024 modulators, and
+order 5 all but one: at DSD512 and the default gain its dynamic range up to 100 kHz is 109 dB, and the limit is 114
+([report](quality/dsd512-1024.md)). With the defaults, from PCM, read at the level of the input:
 
 | | DSD256 | DSD512 | DSD1024 |
 |---|--:|--:|--:|
-| Noise 20 Hz to 20 kHz, dBFS | −182.8 | −191.8 | −192.5 |
-| Noise 20 Hz to 100 kHz, dBFS | −101.8 | −140.8 | −179.2 |
+| Noise 20 Hz to 20 kHz, dBFS | −170.8 | −179.8 | −180.5 |
+| Noise 20 Hz to 100 kHz, dBFS | −89.8 | −128.8 | −167.2 |
 | THD+N, 1 kHz at 0 dB SACD input, dB | −167.2 | −177.1 | −173.1 |
 
 The `second-order` modulator does not meet them. The gain over DSD256 is above the audio band; in the band all three are far below any source.
@@ -343,7 +344,7 @@ C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
 - **The output exists already:** it is replaced when the conversion succeeds, unless you
   pass `--no-overwrite`, which also refuses to replace a file that appears while the
   conversion runs.
-- **A `NAME.part1.dsf` file is left over:** the converter was killed (or Ctrl-C was pressed
+- **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed (or Ctrl-C was pressed
   twice, or once during `gen`) before it could clean up; delete the file.
 - **Interrupted, exit status 130:** Ctrl-C stopped the conversion; unfinished outputs were
   removed.

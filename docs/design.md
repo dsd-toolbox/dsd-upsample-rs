@@ -24,11 +24,10 @@ flowchart LR
   for DSD output is this crate's 140 dB Kaiser decimator; the dsd2pcm filters stay
   selectable with `--cutoff` ([why](measurements.md#dsd64-decimator-choice)). PCM output
   uses dsd2pcm's `Filter::Fast` (the filters of scarletbook-pcm 0.7.0, the default of dsd2pcm
-  0.1), so its bytes stay those of every earlier release. The crate's stream traits
-  (`DsdRead`, `DsdWrite`, `PcmRead`), `Input` and `Error` are its own (`io.rs`, `error.rs`),
-  because dsd2pcm 0.2 seals its writer and PCM-reader traits and has no public constructors
-  for its error details; the dsd2pcm readers and writers implement the crate's traits, and
-  its errors are mapped into the crate's `Error`.
+  0.1), so its bytes stay those of every earlier release. The stream traits
+  (`DsdRead`, `DsdWrite`, `PcmRead`) and `Input` are those of dsd2pcm 0.3, re-exported by
+  `io.rs`; a source or sink of your own implements them and returns `dsd2pcm::Result`.
+  `Error` is the crate's own (`error.rs`), and dsd2pcm's errors are mapped into it.
 - **Level convention**: 100 % modulation = 1.0; 0 dB SACD = 0.5. WAV full scale maps to
   0 dB SACD. Default gain −6 dB, so WAV full scale sits at −6 dB SACD (25 % modulation)
   and DSD input comes out 6 dB lower ([why](#decisions)).
@@ -264,6 +263,9 @@ Later phases may add a second noise-shaping band with lower ultrasonic noise
 shipped in 0.2.0; their [measured figures](quality/dsd512-1024.md) came with 0.3.0.
 Speed work (SIMD across channels) must keep the output of a release byte-identical to its
 scalar code on every platform.
+
+A possible later goal, not planned for now: DSD2048 and DSD4096 output, released only with the measurements DSD512
+and DSD1024 have.
 
 ## See also
 

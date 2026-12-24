@@ -23,7 +23,6 @@
 
 pub mod convert;
 pub mod error;
-pub mod id3;
 pub mod io;
 pub mod room;
 pub mod salvage;
@@ -33,8 +32,8 @@ pub mod testsignal;
 
 pub use convert::{
     accepted_orders, cancelled, convert, convert_file, convert_file_to, convert_file_with,
-    convert_with, is_cancelled, Band, Container, FileOutput, InputFormat, Options, Output,
-    Progress, Report, DEFAULT_GAIN_DB, DEFAULT_INPUT_LIMIT,
+    convert_with, is_cancelled, Band, Container, FileOutput, InputFormat, Options, Output, Report,
+    DEFAULT_GAIN_DB, DEFAULT_INPUT_LIMIT,
 };
 /// Re-exported because [`Options::cutoff`] and [`Output::Pcm`] use its types: this crate's
 /// minor version moves with a breaking `dsd2pcm` release (see the crate documentation).

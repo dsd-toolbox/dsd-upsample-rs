@@ -3,19 +3,19 @@
 # Quality against the previous release
 
 Every release is measured against the previous one with
-[dsd-measure](https://github.com/dsd-toolbox/dsd-measure) ([release test plan](../release-test-plan.md),
+[audioproof](https://github.com/dsd-toolbox/audioproof) (called dsd-measure until 24 December 2026) ([release test plan](../release-test-plan.md),
 item 7). Each release gets a page here, `VERSION.md`, with one table by build and one sentence of
 conclusion.
 
 Releases: [0.1.0](0.1.0.md) (against its previous candidate), [0.1.1](0.1.1.md) (byte
 identity with 0.1.0). [Filter presets](filter-presets.md): the measured figures of the
 minimum-phase, apodizing and long filters. [Modulators](modulators.md): the registered
-modulators. [DSD512 and DSD1024](dsd512-1024.md): both high rates against dsd-measure's limits.
+modulators. [DSD512 and DSD1024](dsd512-1024.md): both high rates against audioproof's limits.
 
 ## What is measured
 
-The suite is [`suites/upconverter.toml`](../../suites/upconverter.toml): a dsd-measure suite with
-the commit of the Rust dsd-measure pinned in it. The converter is run as a black box through its command line.
+The suite is [`suites/upconverter.toml`](../../suites/upconverter.toml): a audioproof suite with
+the commit of audioproof pinned in it. The converter is run as a black box through its command line.
 Every conversion is measured twice per build:
 
 - **Part (a), equal explicit settings**: the same `--gain -3 --order 6` on both builds, so the
@@ -24,7 +24,7 @@ Every conversion is measured twice per build:
   (a different default gain, say) shows here.
 
 Every build's output is level-corrected by the gain that build applies, so its report reads at
-dsd-measure's levels: the explicit `--gain` in part (a), and in part (b) the default that the
+audioproof's levels: the explicit `--gain` in part (a), and in part (b) the default that the
 build's own `--help` states ("Defaults: ... --gain -6 (0 for PCM output)"). A build whose `--help`
 states no default gain stops the run (exit status 2), and so does a measured gain error above
 0.1 dB after the correction: the figures are never compared at a guessed level. A moved default
@@ -71,42 +71,41 @@ The conversions:
 
 | Conversion | Input rates | Measured as |
 |---|---|---|
-| PCM to DSD64, DSD128, DSD256 | 44.1 kHz and 48 kHz | dsd-measure class B (PCM in, DSD out, decoded by its reference decoder) |
-| DSD64 to DSD128, DSD256 | DSD64 made from 44.1 kHz by dsd-measure's reference modulator | class B; the figures include that DSD64 stage |
+| PCM to DSD64, DSD128, DSD256 | 44.1 kHz and 48 kHz | audioproof class B (PCM in, DSD out, decoded by its reference decoder) |
+| DSD64 to DSD128, DSD256 | DSD64 made from 44.1 kHz by audioproof's reference modulator | class B; the figures include that DSD64 stage |
 
 For each conversion and build the page gives SINAD (= −THD+N) and THD of a 1 kHz tone at
 0 dB SACD input, the A-weighted noise floor and dynamic range (20 Hz to 20 kHz), and whether the two
-builds write the same bytes: a 32-tone multitone (as PCM, or as DSD64 made by dsd-measure's reference
+builds write the same bytes: a 32-tone multitone (as PCM, or as DSD64 made by audioproof's reference
 modulator) goes through both, and the outputs are compared by SHA-256. Only equal input rate, output rate
 and format are compared; a conversion that the previous build does not accept is listed without a comparison.
-Pages up to 0.1.1 also give a null depth; that needs a decoder for DSD128 and DSD256, which the Rust
-dsd-measure does not offer on the command line yet.
+Pages up to 0.1.1 also give a null depth; that needs a decoder for DSD128 and DSD256, which
+audioproof does not offer on the command line yet.
 
-Rows from DSD64 depend on the test signal, which comes from dsd-measure's reference modulator. The Rust
-version, v0.2.0 at 44.1 kHz, five signals that differ only in their start (0 to 333 samples later):
+Rows from DSD64 depend on the test signal, which audioproof's reference modulator makes; its bits, and with them these
+figures, change with the version of that program. v0.2.0, DSD64 to DSD128 at 44.1 kHz:
 
-| Signal | SINAD (dB) | THD (dB) | Noise floor, A-wtd (dBFS) | Dynamic range, A-wtd (dB) |
+| Test signal | SINAD (dB) | THD (dB) | Noise floor, A-wtd (dBFS) | Dynamic range, A-wtd (dB) |
 |---|---:|---:|---:|---:|
-| DSD64 test signal alone | 146.4 to 146.7 | −162.0 to −161.2 | −162.5 to −162.4 | 151.0 to 151.3 |
-| the same, converted to DSD128 | 145.4 to 145.7 | −157.3 to −156.8 | −161.8 | 149.9 to 151.4 |
-| converted to DSD128, stored figure of 0.1.0 | 146.2 | −158.5 | −161.8 | 151.0 |
+| page of 0.1.0 (Python dsd-measure 0.1.2) | 146.2 | −158.5 | −161.8 | 151.0 |
+| audioproof at the pinned commit, 24 signals that differ by 10⁻¹² of the level | 145.7 to 146.1 | −158.8 to −158.0 | −161.9 to −161.8 | 150.9 to 151.3 |
+| the version between them (gates of 0.3.0 and 0.3.1), 5 signals | 145.4 to 145.7 | −157.3 to −156.8 | −161.8 | 149.9 to 151.4 |
 
-The page of 0.1.0 used the Python dsd-measure, whose modulator makes other bits. Compare two builds only within
-one run, where both get the same signal; figures from DSD64 on pages made with different dsd-measure versions do not compare exactly.
-They can differ by 2 dB and more for that reason alone. Rows from PCM are: PCM to DSD256 of v0.2.0 equals the page of 0.1.0
-in all four figures at both input rates.
+So two builds are compared only within one run, where both get the same signal, and figures from DSD64 on pages made with
+different versions can differ by 2 dB for that reason alone. Rows from PCM do not have this: those of v0.2.0 equal the page
+of 0.1.0 in all four figures.
 
 Every file a build writes in these measurements is checked before it is measured (`tools/quality/dut.py`): rate,
-channels, length and size must be those of the conversion asked for. dsd-measure takes the rate as it is told
+channels, length and size must be those of the conversion asked for. audioproof takes the rate as it is told
 and would accept a DSD512 file as DSD1024. The files of the 0.3.0 candidate were checked afterwards: all 110 of
 the DSD512 and DSD1024 check are right.
 
 Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), which is 6.02 dB below
-dsd-measure's convention, and then applies its gain. Each device in the suite gives the correction
+audioproof's convention, and then applies its gain. Each device in the suite gives the correction
 at a gain of 0 dB (`level_ref_db`: 6.0206 dB for PCM input, 0 for DSD input), and
-`tools/quality-compare.sh` passes dsd-measure `level_ref_db` minus the build's gain.
+`tools/quality-compare.sh` passes audioproof `level_ref_db` minus the build's gain.
 
-Not measured here: alias and image rejection, which dsd-measure does for DSD-to-PCM devices only. For aliases
+Not measured here: alias and image rejection, which audioproof does for DSD-to-PCM devices only. For aliases
 of 48, 96 and 192 kHz input see [resampler design](../resampler-design.md) and the tones in
 [measurements](../measurements.md); for images of PCM input the stop bands in [filter presets](filter-presets.md).
 Identical output bytes mean that neither has changed since the previous release.
@@ -117,7 +116,7 @@ Identical output bytes mean that neither has changed since the previous release.
   signal's history. Started with a ramp it sits about 10 dB below the converter's noise at
   higher levels (A-weighted dynamic range about 162 dB); started abruptly, after a louder
   passage or after silence, it sits at that level (148.2 to 152.7 dB in the runs recorded in the
-  suite), and it can move from the first to the second within seconds. DSD64 and DSD256 vary by less than 1 dB. dsd-measure's
+  suite), and it can move from the first to the second within seconds. DSD64 and DSD256 vary by less than 1 dB. audioproof's
   level staircase reaches the −60 dB step in one of the two states depending on what came before,
   so the same build reads about 152.7 dB from 48 kHz and 161.6 dB from 44.1 kHz in the quick
   profile, and a change elsewhere in the chain can move the figure by about 10 dB without any
@@ -126,12 +125,12 @@ Identical output bytes mean that neither has changed since the previous release.
 
 ## Repeatability
 
-The converter's output is deterministic within a release, and dsd-measure's signals and
+The converter's output is deterministic within a release, and audioproof's signals and
 analysis are deterministic too, so a figure is only flagged when it moves by more than the
 suite's stated repeatability (`[quality.repeatability]`), which is the 0.1 dB resolution of the
 reports. The measured spread of repeated runs of one build is below.
 
-| Runs | Build | dsd-measure, profile | Largest spread, any metric, any conversion | Null test against itself |
+| Runs | Build | audioproof, profile | Largest spread, any metric, any conversion | Null test against itself |
 |---|---|---|---|---|
 | 3 | v0.1.0-rc1 (SHA-256 `03b52add…`) | 0.1.2 before its tag, quick | 0.0000 dB | identical on all 8 conversions |
 
@@ -150,24 +149,24 @@ case counts, the builds' SHA-256 and a run in which the check fails on purpose.
 ## Run it
 
 On Linux, with Rust, Python 3.11 or later (its standard library) and the two release binaries. The first
-command builds the pinned dsd-measure and prints the path of the program; put that folder on your `PATH`:
+command builds the pinned audioproof and prints the path of the program; put that folder on your `PATH`:
 
 ```sh
-tools/quality/build-dsd-measure.sh target/dsd-measure
+tools/quality/build-audioproof.sh target/audioproof
 tools/quality-compare.sh old/dsd-upsample new/dsd-upsample 0.1.0
 ```
 
-It measures both builds, writes `docs/quality/0.1.0.md` and keeps the full dsd-measure reports
+It measures both builds, writes `docs/quality/0.1.0.md` and keeps the full audioproof reports
 in `target/quality/0.1.0/`. Exit status: 0 every change beyond repeatability is explained by a
 recorded decision (or there is none), 1 at least one is not, 2 the run failed. A failure blocks
 the release until the change is fixed or explained and accepted in the design decisions.
 
 | Option | Meaning |
 |---|---|
-| `--jobs N` | dsd-measure processes at a time (default 4) |
+| `--jobs N` | audioproof processes at a time (default 4) |
 | `--old-label TEXT`, `--new-label TEXT` | Build names in the table (default: `--version` output and VERSION) |
-| `--dry-run` | Run with another dsd-measure version or `--profile`; the page goes to `target/quality/` and is marked as a dry run |
-| `--profile quick` | dsd-measure's quick profile instead of the suite's full one, for iterating; dry runs only |
+| `--dry-run` | Run with another audioproof version or `--profile`; the page goes to `target/quality/` and is marked as a dry run |
+| `--profile quick` | audioproof's quick profile instead of the suite's full one, for iterating; dry runs only |
 | `--repeat N CLI` | Measure one build N times and print the spread per metric |
 | `--resume` | Keep the work folder and reuse the device reports and null tests already in it (after an interrupted run) |
 | `--only GLOB` | Measure and null-test only the devices whose name matches (repeatable, for example `--only '*DSD256*'`); writes no page. For splitting a run across machines |
@@ -178,7 +177,7 @@ machine and run once more with a `--merge` for each. Every device report and nul
 where it ran (host, CPU, wall time, peak memory of its largest process) next to it
 (`NAME.host.json`); the page names the CPUs and `summary.json` keeps the rest.
 
-The gate uses dsd-measure's full profile (the suite's `profile`). Only the tests that give the compared
+The gate uses audioproof's full profile (the suite's `profile`). Only the tests that give the compared
 figures run (`levels` and `noise`). While iterating, run
 `tools/quality-compare.sh --dry-run --profile quick OLD-CLI NEW-CLI VERSION`: both parts for two
 builds take about 30 minutes with `--jobs 8` on a Ryzen AI 9 HX 370 with 12 threads (the

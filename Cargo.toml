@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/dsd-dsp", "crates/dsd-upsample", "crates/dsd-upsample-cli", "crates/dsd-upsample-capi"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 rust-version = "1.83"
@@ -11,7 +11,7 @@ repository = "https://github.com/dsd-toolbox/dsd-upsample-rs"
 
 # One place for every dependency version (cargo-deny bans a second version of any crate).
 [workspace.dependencies]
-dsd2pcm = "0.2.1"
+dsd2pcm = "0.3.1"
 same-file = "1.0.6"
 clap = { version = "4.6", default-features = false, features = ["std", "error-context"] }
 # SIGINT, SIGTERM (and SIGHUP on Unix) set the cancel flag.
@@ -21,8 +21,8 @@ serde_json = "1"
 thiserror = "2"
 sha2 = "0.10"
 tempfile = "3.27"
-dsd-dsp = { path = "crates/dsd-dsp", version = "=0.3.1" }
-dsd-upsample = { path = "crates/dsd-upsample", version = "=0.3.1" }
+dsd-dsp = { path = "crates/dsd-dsp", version = "=0.4.0" }
+dsd-upsample = { path = "crates/dsd-upsample", version = "=0.4.0" }
 
 [profile.release]
 codegen-units = 1

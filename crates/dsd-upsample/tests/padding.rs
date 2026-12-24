@@ -53,5 +53,4 @@ fn padding_bits_are_not_audio() {
             "{out:?}: zero padding bits change the output (a click at the end)"
         );
     }
-    std::fs::remove_dir_all(&d).unwrap();
 }
