@@ -33,8 +33,8 @@ dsd-upsample tone.dsf tone256.dsf --rate 256
 While it runs, the converter writes to a temporary file next to the output,
 a hidden `.dsd-upsample-XXXXXX.part` file, and renames it to the output's name when
 it has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed:
-no half-written file is left under the output's name, and an existing output is replaced
-only by a complete one. SIGTERM and (on Unix) SIGHUP cancel the same way. No "stopping" line is
+no half-written file is left under the output's name, and an existing output (with
+`--overwrite`) is replaced only by a complete one. SIGTERM and (on Unix) SIGHUP cancel the same way. No "stopping" line is
 printed on the first signal; a second signal quits at once with status 130 and may leave the
 temporary file.
 
@@ -341,9 +341,15 @@ C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
   rates write DSF or DFF, PCM rates write WAV.
 - **A batch is refused before it starts:** two inputs would write the same output, or an
   output would replace an input; use `--suffix` or another `--out-dir`.
-- **The output exists already:** it is replaced when the conversion succeeds, unless you
-  pass `--no-overwrite`, which also refuses to replace a file that appears while the
-  conversion runs.
+- **`X exists and would be replaced`** (exit status 2): since 0.4.2 an output that exists is
+  never replaced unless you pass `--overwrite`; nothing was written. The usual cause is a
+  wildcard: `dsd-upsample --rate 256 *.dsf` in a folder with two files names the second file
+  as OUT. Convert several files with `--out-dir`, for example
+  `dsd-upsample --rate 256 *.dsf --out-dir DIR`. A script that replaces its own results on
+  purpose adds `--overwrite`; with a wildcard use `--out-dir`, because `--overwrite` with `*.dsf`
+  that matches exactly two files still replaces the second. The input is never replaced, with
+  or without `--overwrite`.
+  In 0.4.1 and earlier the file was replaced unless `--no-overwrite` was given.
 - **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed (or Ctrl-C was pressed
   twice, or once during `gen`) before it could clean up; delete the file.
 - **Interrupted, exit status 130:** Ctrl-C stopped the conversion; unfinished outputs were

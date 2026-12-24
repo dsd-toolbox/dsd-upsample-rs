@@ -49,6 +49,8 @@ def sacd_db(peak):
 
 
 def run_cli(binary, src, dst, args):
+    if os.path.exists(dst):
+        os.remove(dst)  # an existing output is refused since 0.4.2
     r = subprocess.run(["nice", "-n", "19", binary, src, dst, *args], capture_output=True,
                        text=True)
     if r.returncode:

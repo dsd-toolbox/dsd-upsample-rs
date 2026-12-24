@@ -25,6 +25,8 @@ from multiprocessing import Pool
 
 
 def run(binary, path, tmp, rate):
+    if os.path.exists(os.path.join(tmp, f"p-{os.getpid()}.dsf")):
+        os.remove(os.path.join(tmp, f"p-{os.getpid()}.dsf"))  # an existing output is refused since 0.4.2
     p = subprocess.run([binary, path, os.path.join(tmp, f"p-{os.getpid()}.dsf"), "--rate", rate,
                         "--order", "5", "--gain", "0", "--single-thread"],
                        capture_output=True, text=True)

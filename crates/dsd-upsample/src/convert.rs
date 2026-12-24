@@ -288,6 +288,11 @@ fn pcm_options(opts: &Options, rate: PcmRate) -> PcmOptions {
 }
 
 /// Converts `input` to `output` (format by extension).
+///
+/// An existing `output` is replaced (by a complete file), as in every release of this library; only an
+/// output that is the input file (same path, hard link or symlink) is refused. A program that takes
+/// its output names from a user or a wildcard should use [`convert_file_to`] with
+/// [`FileOutput::no_overwrite`] set. The command line does that unless `--overwrite` is given.
 pub fn convert_file(input: &Path, output: &Path, opts: &Options) -> Result<Report> {
     convert_file_with(
         input,
@@ -307,7 +312,8 @@ pub struct FileOutput {
     /// Tags for DSF output (ID3v2.4, see [`dsd2pcm::id3::write_v24_utf8`]), replacing any tag
     /// carried over from a DSF input. Not supported for DFF or WAV output.
     pub tags: Vec<(String, String)>,
-    /// Refuse to replace an existing output file: the conversion fails with an
+    /// Refuse to replace an existing output file (default `false`: the library replaces it, and
+    /// the command line, since 0.4.2, sets this unless `--overwrite` is given): the conversion fails with an
     /// [`std::io::ErrorKind::AlreadyExists`] error if the output exists when it starts, and
     /// the finished file is moved to the output's name only if that name is still free
     /// (see [`convert_file_to`]).
@@ -441,11 +447,8 @@ fn convert_file_impl(
         ..opts.clone()
     };
     let opts = &conv;
-    if file.no_overwrite && output.symlink_metadata().is_ok() {
-        return Err(Error::Io(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            format!("{} exists", output.display()),
-        )));
+    if file.no_overwrite {
+        refuse_existing(output)?;
     }
     if output.file_name().is_none() {
         return Err(Error::InvalidArgument(format!(
@@ -796,6 +799,17 @@ fn write_output(
     }
 }
 
+/// An [`std::io::ErrorKind::AlreadyExists`] error if `output` exists (a dangling symlink too).
+pub(crate) fn refuse_existing(output: &Path) -> Result<()> {
+    if output.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    Err(Error::Io(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        format!("{} exists", output.display()),
+    )))
+}
+
 /// A new temporary file next to `output` (`.dsd-upsample-XXXXXX.part`): the `tempfile` crate
 /// chooses the name and removes the file on drop. It is created like any new file (exclusively,
 /// with the default mode), so nothing has to be reset when it becomes the output.
@@ -848,9 +862,11 @@ pub(crate) fn commit(
         match std::fs::hard_link(&temp, output) {
             // The temporary name is removed on drop.
             Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(cannot_write(output, &e).into())
+            }
             Err(_) => {
-                claim_then_rename(&temp, output)?;
+                claim_then_rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
                 temp.disable_cleanup(true);
             }
         }
@@ -2032,6 +2048,7 @@ mod file_tests {
         );
         let e = commit(finished(b"two"), &out, true).unwrap_err();
         assert!(matches!(&e, Error::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists));
+        assert!(e.to_string().contains("t.dsf"), "{e}");
         assert_eq!(
             (std::fs::read(&out).unwrap(), files()),
             (b"one".to_vec(), 1)

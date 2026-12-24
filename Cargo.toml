@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/dsd-dsp", "crates/dsd-upsample", "crates/dsd-upsample-cli", "crates/dsd-upsample-capi"]
 
 [workspace.package]
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 rust-version = "1.83"
@@ -21,8 +21,8 @@ serde_json = "1"
 thiserror = "2"
 sha2 = "0.10"
 tempfile = "3.27"
-dsd-dsp = { path = "crates/dsd-dsp", version = "=0.4.1" }
-dsd-upsample = { path = "crates/dsd-upsample", version = "=0.4.1" }
+dsd-dsp = { path = "crates/dsd-dsp", version = "=0.4.2" }
+dsd-upsample = { path = "crates/dsd-upsample", version = "=0.4.2" }
 
 [profile.release]
 codegen-units = 1

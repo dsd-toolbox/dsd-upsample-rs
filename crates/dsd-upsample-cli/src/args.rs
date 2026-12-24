@@ -68,17 +68,20 @@ pub(crate) const CONVERT_VALUES: [&str; 14] = [
     "modulator",
 ];
 /// Options of a conversion without a value.
-pub(crate) const CONVERT_FLAGS: [&str; 6] = [
+pub(crate) const CONVERT_FLAGS: [&str; 7] = [
     "dither",
     "single-thread",
     "no-overwrite",
+    "overwrite",
     "json",
     "salvage",
     "salvage-note",
 ];
-/// Options of `gen`, all with a value.
+/// Options of `gen` that take a value.
 pub(crate) const GEN_VALUES: [&str; 7] =
     ["rate", "fs", "freq", "level", "seconds", "channels", "bits"];
+/// Options of `gen` without a value.
+pub(crate) const GEN_FLAGS: [&str; 2] = ["no-overwrite", "overwrite"];
 
 /// The arguments before `--` (where `--help` and `--version` are looked for).
 pub(crate) fn before_end(args: &[OsString]) -> impl Iterator<Item = &OsString> {
@@ -89,7 +92,7 @@ pub(crate) fn before_end(args: &[OsString]) -> impl Iterator<Item = &OsString> {
 /// `--version` and the `--list-*` options are handled by `main` before this runs.
 fn command(gen: bool) -> Command {
     let (values, flags): (&[&str], &[&str]) = if gen {
-        (&GEN_VALUES, &[])
+        (&GEN_VALUES, &GEN_FLAGS)
     } else {
         (&CONVERT_VALUES, &CONVERT_FLAGS)
     };
@@ -150,7 +153,7 @@ pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
         flags: Vec::new(),
     };
     let (values, flags): (&[&str], &[&str]) = if gen {
-        (&GEN_VALUES, &[])
+        (&GEN_VALUES, &GEN_FLAGS)
     } else {
         (&CONVERT_VALUES, &CONVERT_FLAGS)
     };

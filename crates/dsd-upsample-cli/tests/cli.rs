@@ -82,7 +82,7 @@ fn errors_escape_control_characters_in_names() {
     assert!(batch().status.success());
     let missing = d.join("nodir").join(name);
     let errors = [
-        ("batch, the output exists", batch()),
+        ("batch, the output exists", batch(), 2),
         (
             "single file, no folder",
             bin()
@@ -91,6 +91,7 @@ fn errors_escape_control_characters_in_names() {
                 .args(["--rate", "128"])
                 .output()
                 .unwrap(),
+            1,
         ),
         (
             "single file, the output exists",
@@ -100,14 +101,16 @@ fn errors_escape_control_characters_in_names() {
                 .args(["--rate", "128", "--no-overwrite"])
                 .output()
                 .unwrap(),
+            2,
         ),
         (
             "gen, no folder",
             bin().arg("gen").arg(&missing).output().unwrap(),
+            1,
         ),
     ];
-    for (what, o) in errors {
-        assert_eq!(o.status.code(), Some(1), "{what}");
+    for (what, o, code) in errors {
+        assert_eq!(o.status.code(), Some(code), "{what}");
         let e = String::from_utf8(o.stderr).unwrap();
         assert!(!e.contains(['\u{1b}', '\u{202e}']), "{what}: {e:?}");
         assert!(e.contains("\\u{1b}[31mred"), "{what}: {e:?}");
@@ -130,7 +133,7 @@ fn io_errors_name_the_file() {
     ] {
         let o = bin()
             .args([inp, out])
-            .args(["--rate", "128"])
+            .args(["--rate", "128", "--overwrite"])
             .output()
             .unwrap();
         assert_eq!(o.status.code(), Some(1));
@@ -219,7 +222,15 @@ fn ctrl_c_removes_the_partial_output() {
             .arg(&inp)
             .arg("--out-dir")
             .arg(&od)
-            .args(["--rate", "256", "--single-thread", "--jobs", "1", "--json"])
+            .args([
+                "--rate",
+                "256",
+                "--single-thread",
+                "--jobs",
+                "1",
+                "--json",
+                "--overwrite",
+            ])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
@@ -518,7 +529,13 @@ fn gen_keeps_an_existing_file_when_it_fails() {
         let file = d.join(name);
         std::fs::write(&file, b"keep me").unwrap();
         for args in bad {
-            let o = bin().arg("gen").arg(&file).args(*args).output().unwrap();
+            let o = bin()
+                .arg("gen")
+                .arg(&file)
+                .arg("--overwrite")
+                .args(*args)
+                .output()
+                .unwrap();
             assert_eq!(o.status.code(), Some(1), "{name} {args:?}");
             assert_eq!(std::fs::read(&file).unwrap(), b"keep me", "{name} {args:?}");
         }
@@ -527,7 +544,7 @@ fn gen_keeps_an_existing_file_when_it_fails() {
         let o = bin()
             .arg("gen")
             .arg(d.join(name))
-            .args(["--seconds", "0.01"])
+            .args(["--seconds", "0.01", "--overwrite"])
             .output()
             .unwrap();
         assert!(o.status.success(), "{name}");
@@ -728,7 +745,7 @@ fn limited_samples_are_reported_however_few() {
         let o = bin()
             .arg(inp)
             .arg(d.join("out.dsf"))
-            .args(["--rate", "64"])
+            .args(["--rate", "64", "--overwrite"])
             .output()
             .unwrap();
         let err = String::from_utf8_lossy(&o.stderr);
@@ -1044,8 +1061,8 @@ fn batch_usage_errors() {
     assert_eq!(names(&d), [b"in.dsf".to_vec(), b"out".to_vec()]);
 }
 
-/// `--no-overwrite` holds in batch mode: an existing output is kept and counts as a failed
-/// file (exit status 1), the other files are converted. Without it the output is replaced.
+/// An existing output is kept in batch mode: the command is refused (exit status 2) before any file is
+/// converted, with or without `--no-overwrite`. With `--overwrite` the output is replaced.
 #[test]
 fn batch_no_overwrite_keeps_existing_outputs() {
     let (_guard, d) = scratch("batch-keep");
@@ -1064,12 +1081,14 @@ fn batch_no_overwrite_keeps_existing_outputs() {
                 .args(extra),
         )
     };
-    let (code, err) = run(&["--no-overwrite"]);
-    assert_eq!(code, Some(1), "{err}");
-    assert!(err.contains("1 of 2 files converted"), "{err}");
-    assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
-    assert_eq!(names(&dir), [b"a.dsf".to_vec(), b"b.dsf".to_vec()]);
-    let (code, err) = run(&[]);
+    for extra in [&["--no-overwrite"][..], &[]] {
+        let (code, err) = run(extra);
+        assert_eq!(code, Some(2), "{err}");
+        assert!(err.contains("exists and would be replaced"), "{err}");
+        assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
+        assert_eq!(names(&dir), [b"a.dsf".to_vec()]);
+    }
+    let (code, err) = run(&["--overwrite"]);
     assert_eq!(code, Some(0), "{err}");
     assert!(std::fs::read(&kept).unwrap().len() > 1000);
 }
