@@ -6,13 +6,20 @@ as [SECURITY.md](SECURITY.md) says.
 
 ## Build and test
 
-You need Rust (the libraries build with 1.83 or later, the command with 1.85 or later; the checks use 1.100.0)
-and Python 3.11 or later for the tests of the tools.
+You need Rust (the libraries build with 1.83 or later, the command with 1.85 or later) and Python 3.11 or
+later for the tests of the tools, which use only Python's standard library. `make` and the scripts need a POSIX
+shell.
 
 ```sh
+git clone https://github.com/dsd-toolbox/dsd-upsample-rs.git
+cd dsd-upsample-rs
 cargo build --release
 make check
 ```
+
+`make check` uses the Rust on your `PATH`. Our checks run it with Rust 1.100.0, so another version may give
+other clippy warnings. The measurement scripts need more: their Python packages are in
+`tools/requirements.txt`.
 
 `cargo build --release` writes the command to `target/release/dsd-upsample`. `make check` is the one command a
 change must pass before it is pushed: `cargo fmt --check`, clippy with warnings as errors, the tests in debug,
@@ -48,10 +55,13 @@ GitHub: on a pull request there you see only the CodeQL scan.
 
 So a change that breaks only macOS or Windows is found the next night, not before the merge.
 
-**For a release candidate**, on our own test machines: the quality checks of
-[Measured quality](docs/quality.md#what-is-measured-again-for-every-release), the long stability set, longer
-fuzzing, soak and leak runs, valgrind, Miri, ThreadSanitizer and a speed measurement. A run on an ARM board is part of it; its result is reported but does
-not block a release.
+**For a release candidate**, on our own test machines:
+
+- the quality checks of [Measured quality](docs/quality.md#what-is-measured-again-for-every-release);
+- the long stability set, longer fuzzing, soak and leak runs;
+- valgrind, Miri and ThreadSanitizer;
+- a speed measurement;
+- a run on an ARM board, whose result is reported and does not block a release.
 
 **For a release**, on GitHub: each archive is built on its own system, all tests run there in release before
 the archive is packed, the macOS files are signed and notarised, every archive gets a build provenance

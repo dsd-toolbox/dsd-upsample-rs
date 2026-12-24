@@ -13,8 +13,8 @@ no dsd-dsp crate. Remove this comment when crates.io shows dsd-upsample 0.4.0. -
 cargo add dsd-upsample
 ```
 
-The crate needs Rust 1.83 or later. It has no optional features. The library and the command give the same
-bytes for the same input and settings.
+The crate needs Rust 1.83 or later (the command line program needs 1.85). It has no optional features. The
+licence is MIT OR Apache-2.0. The library and the command give the same bytes for the same input and settings.
 
 ## Convert a file
 
@@ -48,6 +48,20 @@ When the flag is set, the conversion stops with `Error::Cancelled`. `prodash` is
 `dsd_upsample::dsd2pcm::prodash`. For neither, pass `&mut prodash::progress::Discard` and
 `&AtomicBool::new(false)`.
 
+**Errors.** Every function returns `dsd_upsample::Error`, with these variants: `Io` (reading or writing
+failed), `Format` (the input is not a valid file of its kind), `Unsupported` (valid, but not supported, for
+example an input rate), `InvalidArgument` (a setting is out of range) and `Cancelled`. The enum is
+`#[non_exhaustive]`.
+
+**The output file.** A file conversion writes to a hidden temporary file next to the output and renames it at
+the end. After an error or a cancel, no output and no temporary file are left; this was tried with the command
+on a cut-off input and with Ctrl-C.
+
+**Threads.** A file conversion runs each channel on two threads of its own. Set
+`options.threads = false` to convert on the calling thread; the bytes are the same. `Options` is `Send` and
+`Sync`, and a `Stream` is `Send`: it can move to another thread and is used by one thread at a time. The
+example program checks both when it is compiled.
+
 **Other settings.** `Options::filter` takes a `FilterPreset`, `Options::modulator` a `ModulatorKind`,
 `Options::room` a `Room` (from `Room::from_file`, `Room::from_files` or `Room::new`) in an `Arc`, and
 `Options::salvage` turns on salvage mode for file conversions. The [user guide](user-guide.md) says what each
@@ -62,18 +76,49 @@ however the input is split:
 use dsd_upsample::{InputFormat, Options, Output, Stream};
 
 fn main() -> Result<(), dsd_upsample::Error> {
+    // 44.1 kHz stereo PCM in, DSD128 bytes out.
     let options = Options::new(Output::Dsd { mult: 128 });
     let mut stream = Stream::new(InputFormat::Pcm { rate: 44_100 }, 2, &options)?;
-    let block = vec![0.0_f64; 441];
+    println!("stream: the output lags by {} DSD samples", stream.delay());
+
+    // One second of a 1 kHz tone. PCM samples are f64, with full scale at +-1.0.
+    let tone: Vec<f64> = (0..44_100)
+        .map(|n| 0.25 * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / 44_100.0).sin())
+        .collect();
     let mut out = vec![Vec::new(), Vec::new()];
-    stream.push_pcm_into(&[&block, &block], &mut out)?;
-    // `out` now holds DSD bytes, most significant bit first, one vector per channel.
-    out.iter_mut().for_each(Vec::clear);
-    let samples = stream.finish(&mut |_last_bytes| Ok(()))?;
-    println!("{samples} DSD samples per channel");
+    let mut bytes = 0;
+    for block in tone.chunks(441) {
+        stream.push_pcm_into(&[block, block], &mut out)?;
+        bytes += out[0].len();
+        // A player sends `out` to its output here: one vector per channel,
+        // most significant bit first.
+        out.iter_mut().for_each(Vec::clear);
+    }
+    // The end of the input. The closure gets the last bytes: a player must send them too.
+    let samples = stream.finish(&mut |last| {
+        bytes += last[0].len();
+        Ok(())
+    })?;
+    println!("stream: {samples} DSD samples per channel in {bytes} bytes");
     Ok(())
 }
 ```
+
+It prints `stream: the output lags by 13869 DSD samples` and
+`stream: 5644800 DSD samples per channel in 705600 bytes`.
+
+- **Delay.** The stream holds back `delay()` output samples, the delay of its filters, so that the output
+  starts at the same instant as the input. The first pushes therefore give fewer bytes than later ones, and
+  `finish` hands back the rest. A push of 441 frames at 44.1 kHz gives 7056 bytes for each channel at DSD128
+  once the delay has passed.
+- **The end.** `finish` returns the number of DSD samples per channel and passes the last bytes to its
+  closure. If you drop them, the end of the audio is missing. `finish_exact` is for DSD input whose last byte
+  is partly padding.
+- **Seek.** `reset()` starts the stream over, as after a seek. It allocates, so call it from the control
+  thread and not from the audio thread.
+- **DSD input.** `InputFormat::Dsd` with `push_dsd_into` takes DSD bytes, most significant bit first.
+- **Errors.** If the closure of `push_pcm`, `push_dsd` or `finish` returns an error, that output is lost and
+  every later call fails: make a new stream.
 
 Both examples are compiled and run as one program,
 [`crates/dsd-upsample/examples/convert_file.rs`](../crates/dsd-upsample/examples/convert_file.rs).

@@ -21,6 +21,11 @@ name. From a build of your own, link the static library:
 cc -std=c11 -I crates/dsd-upsample-capi/include convert.c target/release/libdsd_upsample.a -lm -o convert
 ```
 
+`-lm` was enough on Linux with glibc 2.44. The compiler names the full list of system libraries for the static
+library as `-lc -lm -lrt -lpthread -lgcc_s -lutil -ldl`; add those that your system keeps apart from its C
+library. `cargo rustc --release -p dsd-upsample-capi --crate-type staticlib -- --print native-static-libs`
+prints the list for your system. The licence of the library is MIT OR Apache-2.0.
+
 ## Example
 
 This program converts a file to DSD256 with the default settings:
@@ -41,7 +46,8 @@ int main(int argc, char **argv) {
 }
 ```
 
-Save it as `convert.c`. With a Linux release archive unpacked into the folder `dsd-upsample`, as
+The three `NULL` arguments are the progress callback, the pointer that is passed to it, and the report: all
+three are optional. Save it as `convert.c`. With a Linux release archive unpacked into the folder `dsd-upsample`, as
 [Install](install.md#linux-archive) does:
 
 ```sh
@@ -51,6 +57,70 @@ LD_LIBRARY_PATH=dsd-upsample/lib ./convert in.dsf out.dsf
 
 A longer example, which lists the modulators and chooses one by name, is
 [`examples/modulators.c`](../crates/dsd-upsample-capi/examples/modulators.c).
+
+## Example: a stream
+
+A player converts block by block. The library calls your output function with the DSD bytes of each push. This
+program converts one second of silence from 44.1 kHz stereo PCM to DSD128:
+
+```c
+#include <stdio.h>
+#include "dsd_upsample.h"
+
+/* Called with the DSD bytes of each push: one buffer per channel, most significant bit first. */
+static int32_t on_output(void *user, const uint8_t *const *channels, uint32_t n_channels, size_t bytes) {
+    size_t *total = user;
+    (void)channels;
+    (void)n_channels;
+    *total += bytes; /* a player sends channels[0] to channels[n_channels - 1] to its output here */
+    return 0;        /* non-zero cancels the stream */
+}
+
+int main(void) {
+    dsdup_settings s;
+    dsdup_stream *stream;
+    size_t total = 0;
+    uint64_t delay, samples;
+    static double block[441]; /* silence; PCM samples are doubles with full scale at +-1.0 */
+    const double *chans[2] = {block, block};
+
+    if (dsdup_settings_init(&s, DSDUP_OUT_DSD128) != DSDUP_OK) return 1;
+    if (dsdup_stream_new(&s, DSDUP_IN_PCM, 44100, 2, on_output, &total, &stream) != DSDUP_OK) {
+        fprintf(stderr, "%s\n", dsdup_last_error());
+        return 1;
+    }
+    dsdup_stream_delay(stream, &delay);
+    for (int i = 0; i < 100; i++) /* one second, 441 frames at a time */
+        if (dsdup_stream_push_pcm(stream, chans, 441) != DSDUP_OK) return 1;
+    if (dsdup_stream_finish(stream, &samples) != DSDUP_OK) return 1; /* the last bytes go to on_output */
+    dsdup_stream_free(stream);
+    printf("delay %llu samples; %llu samples per channel in %zu bytes\n",
+           (unsigned long long)delay, (unsigned long long)samples, total);
+    return 0;
+}
+```
+
+Built against the static library as above, it prints
+`delay 13869 samples; 5644800 samples per channel in 705600 bytes`.
+
+The declarations, from the header:
+
+```c
+typedef int32_t (*dsdup_output_fn)(void *user, const uint8_t *const *channels,
+                                   uint32_t n_channels, size_t bytes);
+
+int32_t dsdup_stream_new(const dsdup_settings *settings, uint32_t input_kind,
+                         uint32_t input_rate, uint32_t channels, dsdup_output_fn output,
+                         void *user, dsdup_stream **stream);
+int32_t dsdup_stream_push_dsd(dsdup_stream *stream, const uint8_t *const *channels, size_t bytes);
+int32_t dsdup_stream_push_pcm(dsdup_stream *stream, const double *const *channels, size_t frames);
+int32_t dsdup_stream_finish(dsdup_stream *stream, uint64_t *out_samples);
+int32_t dsdup_stream_delay(const dsdup_stream *stream, uint64_t *delay);
+void dsdup_stream_free(dsdup_stream *stream);
+```
+
+`input_kind` is `DSDUP_IN_PCM` or `DSDUP_IN_DSD`. `dsdup_stream_delay` gives the number of output samples that
+the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers them to the output function.
 
 ## Functions
 
