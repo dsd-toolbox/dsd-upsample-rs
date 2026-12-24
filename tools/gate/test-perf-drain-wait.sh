@@ -2,6 +2,7 @@
 # Tests the two perf-drain steps of job `perf` in .forgejo/workflows/candidate-gate.yml ("Wait until the
 # perf host is drained", "Give the perf host its other runners back"): each step's own shell is cut out of
 # the workflow and run against a fake perf-drain.sh. The real script lives on the perf host.
+# Job `baseline` of perf-baseline.yml must have the same two steps, word for word, around its timings.
 # Usage: tools/gate/test-perf-drain-wait.sh   (no lab needed; ends in under a second)
 set -u
 cd "$(dirname "$0")/../.." || exit 1
@@ -51,25 +52,46 @@ check "a state file without the script fails the job" wait 1 "this host has a dr
 host none
 check "a host without a drain goes on" wait 0 "no drain on this host"
 check "done is silent without a drain" "done" 0 ""
-# the order inside job `perf`: builds, wait, measurement, done
-order=$(awk '
-  /^  [a-z0-9-]+:$/ {job=$1}
-  job != "perf:" {next}
-  /- name: Build the previous release$/ {printf "build "}
-  /- name: Wait until the perf host is drained$/ {printf "wait "}
-  /- name: Performance against the previous release/ {printf "measure "}
-  /- name: Give the perf host its other runners back$/ {printf "done "}
-' "$wf")
-if [ "$order" = "build wait measure done " ]; then echo "ok   step order"
-else echo "FAIL step order: $order"; fail=1; fi
+# perf-baseline.yml has the same two steps, options such as `if: always()` included
+whole_step() { # workflow, step name: the step's lines, without comments between steps
+  awk -v name="      - name: $2" '$0 == name {s=1; print; next} s && /^      (- |#)/ {exit} s {print}' "$1"
+}
+base=.forgejo/workflows/perf-baseline.yml
+for step in "Wait until the perf host is drained" "Give the perf host its other runners back"; do
+  if [ -n "$(whole_step "$base" "$step")" ] && [ "$(whole_step "$wf" "$step")" = "$(whole_step "$base" "$step")" ]; then
+    echo "ok   perf-baseline: same step \"$step\""
+  else echo "FAIL perf-baseline: step \"$step\" is missing or differs from $wf"; fail=1; fi
+done
+# the order inside each job: builds, wait, measurement, done
+order() { # workflow, job: one word per step that builds, waits, measures or gives back
+  awk -v want="$2:" '
+    /^  [a-z0-9-]+:$/ {job=$1}
+    job != want {next}
+    /- name: Build / {printf "build "}
+    /- name: Wait until the perf host is drained$/ {printf "wait "}
+    /- name: (Performance against the previous release|Time )/ {printf "measure "}
+    /- name: Give the perf host its other runners back$/ {printf "done "}
+  ' "$1"
+}
 # the id is set once for the whole job, so that both steps send the same one
-ids=$(awk '
-  /^  [a-z0-9-]+:$/ {job=$1; part=""}
-  job != "perf:" {next}
-  /^    [a-z-]+:/ {part=$1}
-  /PERF_REQUEST_ID:/ {printf "%s%s ", part, substr($0, index($0, ":") + 1)}
-' "$wf")
+ids() { # workflow, job
+  awk -v want="$2:" '
+    /^  [a-z0-9-]+:$/ {job=$1; part=""}
+    job != want {next}
+    /^    [a-z-]+:/ {part=$1}
+    /PERF_REQUEST_ID:/ {printf "%s%s ", part, substr($0, index($0, ":") + 1)}
+  ' "$1"
+}
+same() { # name, got, wanted
+  if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: $2"; fail=1; fi
+}
+same "step order of perf" "$(order "$wf" perf)" "build wait measure done "
+same "step order of baseline" "$(order "$base" baseline)" "build wait measure measure measure measure done "
 # shellcheck disable=SC2016 # the workflow expression is compared as text
-if [ "$ids" = 'env: ${{ github.run_id }}-perf ' ]; then echo "ok   request id of the job"
-else echo "FAIL request id of the job: $ids"; fail=1; fi
+same "request id of perf" "$(ids "$wf" perf)" 'env: ${{ github.run_id }}-perf '
+# shellcheck disable=SC2016
+same "request id of baseline" "$(ids "$base" baseline)" 'env: ${{ github.run_id }}-baseline '
+# every timed test build is made before the wait, with the flags and target directory it is timed with
+timed=$(grep -c 'per_stage_times' "$base"); built=$(grep -c -- '--no-run$' "$base")
+same "baseline builds each timed test first" "$built" "$timed"
 exit $fail

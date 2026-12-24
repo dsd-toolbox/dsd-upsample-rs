@@ -30,7 +30,8 @@ more than 3 % slower than the fastest earlier release, named in `tools/gate/fast
 (`perf-drain.sh wait`, at most 3 hours) and measures only when that succeeds; afterwards
 `perf-drain.sh done` gives the host its other runners back. When the host works on request (it then has the
 directory `/perf-drain-request`), both calls get `PERF_REQUEST_DIR` and the same `PERF_REQUEST_ID` (run id and
-job name). `tools/gate/test-perf-drain-wait.sh` tests these steps.
+job name). `perf-baseline.yml` does the same around its timings, after all of its builds.
+`tools/gate/test-perf-drain-wait.sh` tests these steps.
 
 ## Documentation-only pull requests
 
