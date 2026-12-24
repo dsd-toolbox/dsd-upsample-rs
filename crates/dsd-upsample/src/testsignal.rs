@@ -90,8 +90,8 @@ const SECOND_ORDER_BOUNDS: [f64; 2] = [4.0, 12.0];
 /// Writes a DSD sine (DSD64, DSD128 or DSD256 by `mult`) as DSF or DFF by extension. See
 /// [`write_dsd_counted`] for the modulators and the level range.
 ///
-/// The signal is written to a temporary file next to `path` (`NAME.partN.EXT`) and renamed
-/// when it is complete: after an error an existing file is as it was.
+/// The signal is written to a temporary file next to `path` (`.dsd-upsample-XXXXXX.part`) and
+/// renamed when it is complete: after an error an existing file is as it was.
 pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
     check_level(s)?;
     tone_table(mult)?;

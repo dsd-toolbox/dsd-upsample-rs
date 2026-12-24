@@ -19,7 +19,7 @@
 //! stage sees its samples in order, so the result does not depend on thread timing.
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
-use crate::io::{open_input, unknown_input, DsdWrite, Input};
+use crate::io::{open_input, unknown_input, DsdInfo, DsdWrite, Input};
 use crate::modulator::{Counters, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
@@ -31,7 +31,7 @@ use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
 use dsd2pcm::dff::DffWriter;
 use dsd2pcm::dsf::DsfWriter;
 use dsd2pcm::prodash;
-use dsd2pcm::wav::{WavFormat, WavWriter};
+use dsd2pcm::wav::{WavFormat, WavOptions, WavWriter};
 use dsd2pcm::PcmOptions;
 use dsd_dsp::convolve::Convolver;
 use dsd_dsp::dither::TpdfDither;
@@ -583,7 +583,7 @@ fn dff_ids_for_type(ctype: Option<u32>, channels: u16) -> Option<[[u8; 4]; 4]> {
     (ctype == Some(5) && channels == 4).then_some([*b"MLFT", *b"MRGT", *b"C   ", *b"LFE "])
 }
 
-/// Replaces the channel IDs in the `CHNL` chunk of a finished DFF file (dsd2pcm 0.1.2's
+/// Replaces the channel IDs in the `CHNL` chunk of a finished DFF file (dsd2pcm's
 /// `DffWriter` takes the channel count only). The chunk is found by name, so a change of the
 /// header layout leaves the file as written.
 fn patch_dff_ids(mut out: BufWriter<File>, ctype: Option<u32>, channels: u16) -> Result<()> {
@@ -710,6 +710,17 @@ fn mask_type(path: &Path, channels: u16) -> Option<u32> {
     dsf_type_for_mask(channels, mask)
 }
 
+/// How PCM output is written: the channel mask of the input's layout, and RF64 when the file
+/// passes 4 GiB (six channels at 352.8 kHz do after 11 minutes). RF64 is asked for only then:
+/// it reserves a chunk in the header, and a smaller file keeps the bytes it always had.
+fn pcm_wav_options(info: &DsdInfo, rate: u32, layout: Option<u32>) -> WavOptions {
+    let frames = u128::from(info.samples) * u128::from(rate) / u128::from(info.sample_rate.max(1));
+    let bytes = frames * u128::from(info.channels) * 3;
+    let mut o = WavOptions::new().with_rf64(bytes + (1 << 16) > u128::from(u32::MAX));
+    o.mask = layout;
+    o
+}
+
 #[allow(clippy::too_many_arguments)]
 fn write_output(
     input_path: &Path,
@@ -733,19 +744,12 @@ fn write_output(
             let layout = r
                 .channel_type()
                 .and_then(|t| wav_mask_for_dsf_type(t, info.channels));
-            let mut w = WavWriter::new(out, WavFormat::I24, info.channels, rate.hz())?;
+            let wav_opts = pcm_wav_options(&info, rate.hz(), layout);
+            let mut w =
+                WavWriter::with_options(out, WavFormat::I24, info.channels, rate.hz(), &wav_opts)?;
             let pcm_opts = pcm_options(opts, rate);
             let rep = dsd2pcm::convert::dsd_to_pcm_with(r, &mut w, &pcm_opts, progress, cancel)?;
             w.finish()?;
-            if let Some(mask) = layout {
-                // dsd2pcm 0.1.2 writes the channel mask of the count; the input's layout
-                // replaces it (the mask is at byte 40 of an extensible header).
-                use std::io::{Seek, SeekFrom, Write};
-                let mut out = w.into_inner();
-                out.seek(SeekFrom::Start(40))?;
-                out.write_all(&mask.to_le_bytes())?;
-                out.flush()?;
-            }
             Ok(Report {
                 in_rate: rep.in_rate,
                 out_rate: rep.out_rate,
@@ -795,6 +799,12 @@ fn write_output(
 /// chooses the name and removes the file on drop. It is created like any new file (exclusively,
 /// with the default mode), so nothing has to be reset when it becomes the output.
 pub(crate) fn temp_in(output: &Path) -> Result<tempfile::NamedTempFile> {
+    if output.file_name().is_none() {
+        return Err(Error::InvalidArgument(format!(
+            "output {} is not a file name",
+            output.display()
+        )));
+    }
     let dir = match output.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
         _ => Path::new("."),
@@ -2257,6 +2267,24 @@ mod alignment {
 #[cfg(test)]
 mod channel_mask {
     use super::dsf_type_for_mask as t;
+
+    /// RF64 is asked for only when the PCM file passes 4 GiB, and the layout's mask goes with it.
+    #[test]
+    fn rf64_only_past_4_gib() {
+        let info = |channels, seconds: u64| {
+            crate::io::DsdInfo::new(channels, 2_822_400, seconds * 2_822_400)
+        };
+        for (ch, rate, last_small, first_big) in [
+            (6, 352_800, 675, 677),   // 11.3 minutes
+            (2, 176_400, 4056, 4059), // 67.6 minutes
+            (2, 88_200, 8113, 8117),
+        ] {
+            assert!(!super::pcm_wav_options(&info(ch, last_small), rate, None).rf64);
+            assert!(super::pcm_wav_options(&info(ch, first_big), rate, None).rf64);
+        }
+        let o = super::pcm_wav_options(&info(4, 1), 88_200, Some(0x0F));
+        assert_eq!((o.mask, o.rf64), (Some(0x0F), false));
+    }
 
     #[test]
     fn masks_map_to_dsf_types() {

@@ -4,6 +4,41 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 - 2026-12-24
+
+The move to dsd2pcm 0.3. The Rust interface changes in ways that break callers; the command line and the C
+interface do not, and the converted bytes do not change: the 84 baseline conversions of 0.2.0 give the same hashes.
+
+### Changed
+
+- **Breaking (Rust): dsd2pcm 0.3.** `io::{DsdRead, DsdWrite, PcmRead, Input}` are now those of dsd2pcm,
+  re-exported, and no longer this crate's own copies. `open_input` stays this crate's own: it refuses a
+  truncated WAV file, which dsd2pcm takes as a shorter one. A source or sink of your own returns
+  `dsd2pcm::Result`; build its errors with `dsd2pcm::Error::format`, `unsupported` or `invalid`. A `match` on
+  `Input` needs a wildcard arm. `dsd_upsample::Error` stays, and converts from dsd2pcm's error.
+- **Breaking (Rust): progress and cancellation.** `convert_with`, `convert_file_with` and `convert_file_to` take
+  `progress: &mut impl prodash::Progress` and `cancel: &AtomicBool` instead of an optional callback, and the
+  type `Progress` is gone. The progress gets the output samples per channel as its maximum and the samples
+  written after every chunk or block. When the flag is set, the conversion stops at the next one with
+  `Error::Cancelled`. `dsd2pcm::progress::FnProgress` wraps a function; for neither, pass
+  `&mut prodash::progress::Discard` and `&AtomicBool::new(false)`. `prodash` is re-exported as
+  `dsd2pcm::prodash`.
+- **Breaking (Rust): `id3` is removed.** Use `dsd2pcm::id3::write_v24_utf8`, which writes the same bytes.
+- The temporary output file is now hidden and named `.dsd-upsample-XXXXXX.part` (it was `NAME.partN.EXT`). As
+  before, it is next to the output and is removed after an error, a cancel or a panic; a killed process can
+  leave it behind.
+
+### Fixed
+- PCM output larger than 4 GiB is written as RF64. Before, the conversion failed when it reached 4 GiB, after all the
+  time had been spent. Smaller files keep their bytes.
+
+### Tests and tools
+- Quality is measured with audioproof 0.2.0, the new name of dsd-measure. Its check for DSD512 and DSD1024 also judges
+  the level, and measures order 6 from a DSD64 source again.
+- The command line's batch mode, preset files and room files have tests of their own (#590).
+- The release workflow publishes the crates itself. For 0.3.0 and 0.3.1 GitHub skipped that job, and they were
+  published by hand.
+
 ## 0.3.1 - 2026-12-24
 
 Fixes and older Linux systems. Files converted with the settings of 0.3.0 are byte-identical to those of 0.3.0.
@@ -26,28 +61,6 @@ Fixes and older Linux systems. Files converted with the settings of 0.3.0 are by
 - The release comparison and the DSD512/DSD1024 check refuse a converted file whose rate, channels or length
   are not the ones asked for. dsd-measure takes the rate as it is told and would have measured a DSD512 file as
   DSD1024. All 110 files of that check, made with the 0.3.0 candidate, are right.
-
-The Rust interface changes in ways that break callers, so the next release is a new minor version. The
-converted bytes do not change: the 84 baseline conversions of 0.2.0 give the same hashes.
-
-### Changed
-
-- **Breaking (Rust): dsd2pcm 0.3.** `io::{DsdRead, DsdWrite, PcmRead, Input}` are now those of
-  dsd2pcm, re-exported, and no longer this crate's own copies. `open_input` stays this crate's, because it
-  refuses a truncated WAV file; it returns dsd2pcm's `Input`. A source or sink of your own returns
-  `dsd2pcm::Result`; build its errors with `dsd2pcm::Error::format`, `unsupported` or `invalid`. A `match` on
-  `Input` needs a wildcard arm. `dsd_upsample::Error` stays, and converts from dsd2pcm's error.
-- **Breaking (Rust): progress and cancellation.** `convert_with`, `convert_file_with` and `convert_file_to` take
-  `progress: &mut impl prodash::Progress` and `cancel: &AtomicBool` instead of an optional callback, and the
-  type `Progress` is gone. The progress gets the output samples per channel as its maximum and the samples
-  written after every chunk or block. When the flag is set, the conversion stops at the next one with
-  `Error::Cancelled`. `dsd2pcm::progress::FnProgress` wraps a function; for neither, pass
-  `&mut prodash::progress::Discard` and `&AtomicBool::new(false)`. `prodash` is re-exported as
-  `dsd2pcm::prodash`.
-- **Breaking (Rust): `id3` is removed.** Use `dsd2pcm::id3::write_v24_utf8`, which writes the same bytes.
-- The temporary output file is now hidden and named `.dsd-upsample-XXXXXX.part` (it was `NAME.partN.EXT`). As
-  before, it is next to the output and is removed after an error, a cancel or a panic; a killed process can
-  leave it behind.
 
 ## 0.3.0 - 2026-12-24
 
