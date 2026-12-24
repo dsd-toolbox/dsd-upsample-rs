@@ -854,3 +854,263 @@ fn salvage_note_needs_salvage_and_reaches_the_tag() {
     assert!(!has(&std::fs::read(&ok).unwrap(), NOTE));
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// Runs the tool and returns its exit status and its stderr.
+fn outcome(cmd: &mut Command) -> (Option<i32>, String) {
+    let o = cmd.output().unwrap();
+    (
+        o.status.code(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// Batch mode refuses, before it converts anything, a command line in which one file's
+/// output would replace another file's input: by the same path, and by another name of the
+/// same file (a hard link). Every file stays as it was.
+#[test]
+fn batch_never_writes_over_an_input() {
+    let (_guard, d) = scratch("batch-input");
+    let dir = d.join("out");
+    std::fs::create_dir(&dir).unwrap();
+    // `first` would become out/a-new.dsf, which is the second input
+    let (first, second) = (d.join("a.dsf"), dir.join("a-new.dsf"));
+    gen_tone(&first, "-20", "0.05");
+    gen_tone(&second, "-6", "0.05");
+    let before = std::fs::read(&second).unwrap();
+    let linked = d.join("linked.dsf");
+    std::fs::hard_link(&second, &linked).unwrap();
+    for other in [&second, &linked] {
+        let (code, err) = outcome(
+            bin()
+                .arg(&first)
+                .arg(other)
+                .args(["--rate", "128", "--suffix", "-new", "--out-dir"])
+                .arg(&dir),
+        );
+        assert_eq!(code, Some(2), "{other:?}: {err}");
+        assert!(err.contains("would overwrite the input"), "{err}");
+        assert_eq!(names(&dir), [b"a-new.dsf".to_vec()], "{other:?}");
+        assert!(std::fs::read(&second).unwrap() == before, "{other:?}");
+    }
+}
+
+/// Batch mode refuses two inputs that would write one output file, also when the names
+/// differ only in case (one file on macOS and Windows). Nothing is converted.
+#[test]
+fn batch_refuses_two_inputs_for_one_output() {
+    let (_guard, d) = scratch("batch-same");
+    let dir = d.join("out");
+    std::fs::create_dir(&dir).unwrap();
+    for (sub, name) in [("1", "track.dsf"), ("2", "track.dff"), ("3", "Track.dsf")] {
+        std::fs::create_dir(d.join(sub)).unwrap();
+        gen_tone(&d.join(sub).join(name), "-20", "0.05");
+    }
+    for other in ["2/track.dff", "3/Track.dsf"] {
+        let (code, err) = outcome(
+            bin()
+                .arg(d.join("1/track.dsf"))
+                .arg(d.join(other))
+                .args(["--rate", "128", "--out-dir"])
+                .arg(&dir),
+        );
+        assert_eq!(code, Some(2), "{other}: {err}");
+        assert!(err.contains("two inputs would both write"), "{err}");
+        assert!(names(&dir).is_empty(), "{other}");
+    }
+}
+
+/// Batch mode's other usage errors: exit status 2 with the reason, nothing written.
+#[test]
+fn batch_usage_errors() {
+    let (_guard, d) = scratch("batch-usage");
+    let (inp, dir) = (d.join("in.dsf"), d.join("out"));
+    gen_tone(&inp, "-20", "0.05");
+    std::fs::create_dir(&dir).unwrap();
+    let cases: &[(&[&str], &str)] = &[
+        (&["--rate", "128", "--tag", "TITLE=x"], "--tag is for"),
+        (&["--rate", "128", "--suffix", "/../x"], "path separator"),
+        (&["--rate", "128", "--suffix", "\\x"], "path separator"),
+        (&["--rate", "128", "--format", "wav"], "does not fit --rate"),
+        (&["--rate", "pcm88", "--format", "dsf"], "does not fit"),
+        (&["--rate", "128", "--jobs", "two"], "bad value for --jobs"),
+    ];
+    for &(extra, want) in cases {
+        let (code, err) = outcome(bin().arg(&inp).args(extra).arg("--out-dir").arg(&dir));
+        assert_eq!(code, Some(2), "{extra:?}: {err}");
+        assert!(err.contains(want), "{extra:?}: {err}");
+        assert!(names(&dir).is_empty(), "{extra:?}");
+    }
+    // no input at all
+    let (code, err) = outcome(bin().args(["--rate", "128", "--out-dir"]).arg(&dir));
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("need at least one IN"), "{err}");
+    // the directory does not exist (it is not created), or is a file
+    for bad in [d.join("missing"), inp.clone()] {
+        let (code, err) = outcome(
+            bin()
+                .arg(&inp)
+                .args(["--rate", "128", "--out-dir"])
+                .arg(&bad),
+        );
+        assert_eq!(code, Some(2), "{err}");
+        assert!(err.contains("not a directory"), "{err}");
+    }
+    assert_eq!(names(&d), [b"in.dsf".to_vec(), b"out".to_vec()]);
+}
+
+/// `--no-overwrite` holds in batch mode: an existing output is kept and counts as a failed
+/// file (exit status 1), the other files are converted. Without it the output is replaced.
+#[test]
+fn batch_no_overwrite_keeps_existing_outputs() {
+    let (_guard, d) = scratch("batch-keep");
+    let (a, b, dir) = (d.join("a.dsf"), d.join("b.dsf"), d.join("out"));
+    gen_tone(&a, "-20", "0.05");
+    gen_tone(&b, "-20", "0.05");
+    std::fs::create_dir(&dir).unwrap();
+    let kept = dir.join("a.dsf");
+    std::fs::write(&kept, b"mine").unwrap();
+    let run = |extra: &[&str]| {
+        outcome(
+            bin()
+                .args([&a, &b])
+                .args(["--rate", "128", "--out-dir"])
+                .arg(&dir)
+                .args(extra),
+        )
+    };
+    let (code, err) = run(&["--no-overwrite"]);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("1 of 2 files converted"), "{err}");
+    assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
+    assert_eq!(names(&dir), [b"a.dsf".to_vec(), b"b.dsf".to_vec()]);
+    let (code, err) = run(&[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(std::fs::read(&kept).unwrap().len() > 1000);
+}
+
+/// `--preset FILE` converts as the same settings on the command line do, `--preset NAME` as
+/// the built-in preset says. A file that cannot be used is a usage error (exit status 2)
+/// and leaves no output.
+#[test]
+fn preset_files_and_names() {
+    let (_guard, d) = scratch("preset");
+    let (inp, out) = (d.join("in.dsf"), d.join("out.dsf"));
+    gen_tone(&inp, "-20", "0.05");
+    let convert = |args: &[&str]| -> Vec<u8> {
+        let (code, err) = outcome(bin().current_dir(&d).arg(&inp).arg(&out).args(args));
+        assert_eq!(code, Some(0), "{args:?}: {err}");
+        let bytes = std::fs::read(&out).unwrap();
+        std::fs::remove_file(&out).unwrap();
+        bytes
+    };
+    std::fs::write(
+        d.join("my.preset"),
+        "# mine\nrate = 128\nfilter = minimum\ngain = -9\n",
+    )
+    .unwrap();
+    let from_file = convert(&["--preset", "my.preset"]);
+    let spelled = ["--rate", "128", "--filter", "minimum", "--gain", "-9"];
+    assert!(from_file == convert(&spelled), "preset file");
+    assert!(from_file != convert(&["--rate", "128"]), "preset ignored");
+    // the built-in name wins over a file of that name; ./NAME reaches the file
+    std::fs::write(d.join("compact"), "rate = 256\n").unwrap();
+    let default_128 = convert(&["--rate", "128"]);
+    assert!(convert(&["--preset", "compact"]) == default_128, "built-in");
+    assert!(convert(&["--preset", "./compact"]) == convert(&["--rate", "256"]));
+
+    // 4096 bytes are read, one more is refused
+    let mut text = String::from("rate = 128\n#");
+    text += &"x".repeat(4096 - text.len());
+    std::fs::write(d.join("full"), &text).unwrap();
+    assert!(convert(&["--preset", "full"]) == default_128, "4096 bytes");
+    std::fs::write(d.join("large"), text + "x").unwrap();
+    std::fs::write(d.join("wrong"), "rate = 128\nbogus = 1\n").unwrap();
+    std::fs::write(d.join("binary"), b"rate = 128\n\xff").unwrap();
+    std::fs::create_dir(d.join("folder")).unwrap();
+    for (preset, want) in [
+        ("large", "larger than 4096 bytes"),
+        ("wrong", "line 2: unknown key bogus"),
+        ("binary", "UTF-8"),
+        ("folder", "--preset folder: "),
+        ("missing", "built-in presets: compact, reference"),
+    ] {
+        let mut cmd = bin();
+        cmd.current_dir(&d).arg(&inp).arg(&out);
+        let (code, err) = outcome(cmd.args(["--preset", preset]));
+        assert_eq!(code, Some(2), "{preset}: {err}");
+        assert!(err.contains(want), "{preset}: {err}");
+        assert!(!out.exists(), "{preset}");
+    }
+}
+
+/// A mono 32-bit WAV of 8 samples at 352.8 kHz: `value` at position `at`, zeros elsewhere.
+fn write_impulse(path: &Path, at: usize, value: i32) {
+    const RATE: u32 = 352_800;
+    let mut b = Vec::new();
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36u32 + 32).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    b.extend_from_slice(&1u16.to_le_bytes()); // mono
+    b.extend_from_slice(&RATE.to_le_bytes());
+    b.extend_from_slice(&(RATE * 4).to_le_bytes());
+    b.extend_from_slice(&4u16.to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&32u32.to_le_bytes());
+    for i in 0..8 {
+        b.extend_from_slice(&(if i == at { value } else { 0 }).to_le_bytes());
+    }
+    std::fs::write(path, b).unwrap();
+}
+
+/// `--room FILE` applies the filter and says on stderr what was read; one file per channel
+/// is taken in the order given. A file that is no filter ends with exit status 1 and no
+/// output.
+#[test]
+fn room_files_are_read_reported_and_applied() {
+    let (_guard, d) = scratch("room");
+    let (inp, out) = (d.join("in.dsf"), d.join("out.dsf"));
+    gen_tone(&inp, "-20", "0.05"); // stereo
+    let (half, quarter) = (d.join("half.wav"), d.join("quarter.wav"));
+    write_impulse(&half, 3, 1 << 30);
+    write_impulse(&quarter, 5, 1 << 29);
+    let run = |rooms: &[&Path]| {
+        let mut cmd = bin();
+        cmd.arg(&inp).arg(&out).args(["--rate", "128"]);
+        for r in rooms {
+            cmd.arg("--room").arg(r);
+        }
+        outcome(&mut cmd)
+    };
+    let convert = |rooms: &[&Path]| {
+        let (code, err) = run(rooms);
+        assert_eq!(code, Some(0), "{rooms:?}: {err}");
+        let bytes = std::fs::read(&out).unwrap();
+        std::fs::remove_file(&out).unwrap();
+        (bytes, err)
+    };
+    let (plain, err) = convert(&[]);
+    assert!(!err.contains("room filter"), "{err}");
+    let (one, err) = convert(&[&half]);
+    let want = "room filter: 8 taps at 352800 Hz, 1 channel(s), delay 3 samples removed, \
+                peak gain -6.0 dB";
+    assert!(err.contains(want), "{err}");
+    assert!(one != plain, "the filter was not applied");
+    let (left_right, err) = convert(&[&half, &quarter]);
+    assert!(err.contains("2 channel(s), delay 3 samples"), "{err}");
+    let (right_left, _) = convert(&[&quarter, &half]);
+    assert!(left_right != right_left, "the order of the files is lost");
+    assert!(left_right != one, "the second file was not applied");
+
+    for (bad, want) in [
+        (d.join("missing.wav"), "--room: "),
+        (inp.clone(), "not DSD"),
+    ] {
+        let (code, err) = run(&[&bad]);
+        assert_eq!(code, Some(1), "{err}");
+        assert!(err.contains(want), "{err}");
+        assert!(!out.exists(), "{bad:?}");
+    }
+}
