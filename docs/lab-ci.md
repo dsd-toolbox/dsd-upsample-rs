@@ -21,8 +21,16 @@ and 130 conversions under a counting allocator, with a leaking control), `valgri
 the 130-conversion set, run as three shards, each its own valgrind process of 43 or 44
 conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
-`stability` (item 8), `perf` (the candidate against the previous release on a quiet host) and
+`stability` (item 8), `quality` (item 7, the Rust dsd-measure at the commit the suite pins, previous release
+against the candidate), `perf` (the candidate against the previous release on a quiet host; it also warns when a case is
+more than 3 % slower than the fastest earlier release, named in `tools/gate/fastest-release.txt`) and
 `verdict`. The scripts are in `tools/gate/`.
+
+`perf` builds both releases first, then asks the perf host for quiet with the host's shared script
+(`perf-drain.sh wait`, at most 3 hours) and measures only when that succeeds; afterwards
+`perf-drain.sh done` gives the host its other runners back. When the host works on request (it then has the
+directory `/perf-drain-request`), both calls get `PERF_REQUEST_DIR` and the same `PERF_REQUEST_ID` (run id and
+job name). `tools/gate/test-perf-drain-wait.sh` tests these steps.
 
 ## Documentation-only pull requests
 
@@ -57,8 +65,6 @@ NumPy and SciPy. Per-change jobs use that same image on `lab-container` (`test`,
 `miri-short`, `fuzz-smoke`, `msrv`, `musl`, `asan` and `deny` in `ci.yml`), so a pull request or a push to the default
 branch does not take a `lab-gate` slot. `lab-gate` runs the candidate gate, and the hand-started `try`
 workflow. `lab-perf` has one slot: performance jobs never overlap.
-
-Item 7 (quality, previous release against the candidate) has no job since 23 Dec 2026: the Python dsd-measure runs nowhere (owner order) and the Rust measurement is not wired in yet. The verdict says so and stays red on `quality`; no release is made without the figures.
 
 `lab-long` runs the jobs of `deep-campaign.yml`, except the fuzzing itself. Its runners serve no pull
 request jobs, so a suite of several hours holds no slot that a check waits for. They give way to other

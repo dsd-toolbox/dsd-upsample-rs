@@ -322,8 +322,8 @@ impl Stream {
                 self.n_in
             )));
         }
-        self.finished = true;
         let n_out = output_len(samples, self.fmt.rate(), self.fout)?;
+        self.finished = true;
         for m in &mut self.mods {
             m.packer.left = n_out.saturating_sub(m.packer.taken);
         }

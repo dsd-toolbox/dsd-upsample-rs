@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Release test plan item 7: measure two builds with suites/upconverter.toml and compare them.
 
-Run through tools/quality-compare.sh, which picks the Python of the dsd-measure installation.
+Run through tools/quality-compare.sh. Needs the Rust dsd-measure (the commit the suite pins) as `dsd-measure`
+on PATH or named by DSD_MEASURE; standard library only here.
 
     quality-compare.sh [--dry-run] [--profile quick|full] [--jobs N]
                        [--old-label TEXT] [--new-label TEXT] OLD-CLI NEW-CLI VERSION
@@ -18,20 +19,21 @@ import concurrent.futures as cf
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
 import tomllib
 from pathlib import Path
 
-import numpy as np
-
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "suites" / "upconverter.toml"
+TESTS = "levels,noise"  # the dsd-measure tests that give METRICS and the gain error; the others are not compared
 OUR_KEYS = {"in_rates", "path", "part", "null_args", "level_ref_db"}  # device keys for this script, removed before dsd-measure sees them
 
 #: The largest measured gain error (dB, dsd-measure's ``gain_error_db``) that the level correction
@@ -163,15 +165,15 @@ def safe(name):
 class Runner:
     def __init__(self, args, cfg, work):
         self.args, self.cfg, self.work = args, cfg, work
-        self.bin = Path(sys.executable).parent
-        self.env = dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}")
+        self.tool = shutil.which(os.environ.get("DSD_MEASURE", "dsd-measure"))
+        self.env = dict(os.environ, DSD_MEASURE=self.tool or "")
         self.profile = args.profile or cfg["suite"].get("profile", "quick")
-        self._src, self._src_lock = None, __import__("threading").Lock()
+        self._src, self._src_lock = {}, __import__("threading").Lock()
 
     def dm(self, *a, env=None, log=None, rec=None):
         """Run dsd-measure; return its exit status. With rec (a path), write where it ran there: host, CPU,
         wall time and peak RSS (the largest process of the run, from wait4)."""
-        cmd = [str(self.bin / "dsd-measure"), *map(str, a)]
+        cmd = [self.tool, *map(str, a)]
         t0 = time.monotonic()
         with open(log, "w") if log else open(os.devnull, "w") as f:
             p = subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdin=subprocess.DEVNULL, stdout=f,
@@ -192,7 +194,7 @@ class Runner:
         """(in_rate, device) for every part, device and input rate it applies to.
 
         The suite's devices run at the converter's defaults; the explicit part appends
-        quality.explicit_settings to each command (and to the null test's conversion).
+        quality.explicit_settings to each command (and to the byte comparison's conversion).
         """
         q = self.cfg["quality"]
         out = []
@@ -212,14 +214,11 @@ class Runner:
 
     def probe(self, cli, in_rate, dev):
         """Does this build accept this conversion? A 0.2 s tone through the device's own command."""
-        from dsd_measure.adapters import substitute
-        from dsd_measure.wavio import write_wav
         d = self.work / "probe" / f"{safe(str(cli))}-{in_rate}-{safe(dev['name'])}"
         d.mkdir(parents=True, exist_ok=True)
-        t = np.arange(int(0.2 * in_rate)) / in_rate
-        write_wav(d / "in.wav", 0.25 * np.sin(2 * np.pi * 1000 * t), in_rate, "pcm32")
+        write_wav(d / "in.wav", [0.25 * math.sin(2 * math.pi * 1000 * i / in_rate) for i in range(in_rate // 5)], in_rate)
         import shlex
-        cmd = [substitute(w, input=str(d / "in.wav"), output=str(d / "out.dsf")) for w in shlex.split(dev["command"])]
+        cmd = [w.replace("{input}", str(d / "in.wav")).replace("{output}", str(d / "out.dsf")) for w in shlex.split(dev["command"])]
         r = subprocess.run(cmd, cwd=ROOT, env=dict(self.env, DSDUP_CLI=str(cli)), stdin=subprocess.DEVNULL,
                            capture_output=True, text=True)
         shutil.rmtree(d)
@@ -239,12 +238,13 @@ class Runner:
         else:
             if out.exists():
                 shutil.rmtree(out)
-            rc = self.dm("run", st, "-o", out, env=dict(self.env, DSDUP_CLI=str(cli)), log=d / f"{safe(dev['name'])}.log",
+            rc = self.dm("run", st, "--only", TESTS, "-o", out, env=dict(self.env, DSDUP_CLI=str(cli)), log=d / f"{safe(dev['name'])}.log",
                          rec=d / f"{safe(dev['name'])}.host.json")
         res = (found() or [out / "missing"])[0]
         if rc not in (0, 1) or not res.exists():
-            why = f" (killed by SIGKILL, most likely out of memory; the full profile of dsd-measure 0.1.4 stays under 5 GB per job; {memory_note()})" if rc == -9 else ""
-            raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: see {d / (safe(dev['name']) + '.log')}")
+            why = f" (killed by SIGKILL, most likely out of memory; {memory_note()})" if rc == -9 else ""
+            raise Fail(f"dsd-measure failed ({rc}){why} for {role} {dev['name']} at {in_rate} Hz: "
+                       f"{log_end(d / (safe(dev['name']) + '.log'))}")
         m = json.loads(res.read_text())["metrics"]
         err = m.get("gain_error_db")
         if err is None or abs(err) > GAIN_CHECK_DB:
@@ -260,43 +260,70 @@ class Runner:
                 "level_correction_db": corr, "gain_error_db": err, "ran": ran(d / f"{safe(dev['name'])}.host.json")}
 
     def null(self, tag, path, source, a_cli, b_cli, extra=()):
-        """Null test of two builds along one path; each output is brought to a converter gain of 0 dB first
-        (its explicit or default gain undone), so a moved default gain does not misalign the comparison."""
+        """Do two builds make the same bytes from the same input along one path? A 32-tone multitone goes
+        through both. Files that differ are reported as such; the figures of the two builds then say by how much.
+        (A null depth needs a decoder for DSD128 and DSD256; the Rust dsd-measure compares PCM tracks only so far.)"""
         out = self.work / "null" / tag
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tail = "".join(" " + a for a in extra)
-        dev = lambda role: f"{role}=tools/quality/null-chain.py {role} {path} {{input}} {{output}}{tail}"  # noqa: E731
-        cmd = " ".join(["x", *extra])
-        env = dict(self.env, DSDUP_BASELINE_CLI=str(a_cli), DSDUP_CANDIDATE_CLI=str(b_cli),
-                   DSDUP_BASELINE_LEVEL_DB=repr(-converter_gain(a_cli, cmd)[0]),
-                   DSDUP_CANDIDATE_LEVEL_DB=repr(-converter_gain(b_cli, cmd)[0]))
         res = out / "results.json"
         if self.args.resume and res.exists():  # kept from an earlier run (or merged with --merge)
-            rc = 0
-        else:
-            if out.exists():
-                shutil.rmtree(out)
-            rc = self.dm("null", "--source", source(), "--device", dev("baseline"), "--device", dev("candidate"),
-                         "-o", out, env=env, log=self.work / "null" / f"{tag}.log", rec=self.work / "null" / f"{tag}.host.json")
-        if rc != 0 or not res.exists():
-            raise Fail(f"dsd-measure null failed ({rc}) for {tag}: see {self.work / 'null' / (tag + '.log')}")
-        v = json.loads(res.read_text())["pairs"][0]["verdict"]
-        return {"depth_db": float(v["depth_db"]), "tier": v["tier"], "report": str(out),
-                "ran": ran(self.work / "null" / f"{tag}.host.json")}
+            return json.loads(res.read_text())
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        t0, rate = time.monotonic(), path.rsplit("dsd", 1)[1]
+        dsd = {}
+        for role, cli in (("a", a_cli), ("b", b_cli)):
+            dsd[role] = out / f"{role}.dsf"
+            run([cli, source(path), dsd[role], "--rate", rate, *extra], f"{role} build of null test {tag}")
+        tier = "identical" if sha256(dsd["a"]) == sha256(dsd["b"]) else "different"
+        for f in out.glob("?.*"):
+            f.unlink()
+        got = {"tier": tier, "report": str(out),
+               "ran": {"host": platform.node(), "cpu": cpu(), "seconds": round(time.monotonic() - t0, 1)}}
+        res.write_text(json.dumps(got))
+        return got
 
-    def source(self):
-        """The null test's DSD64 source, made on first use (a merged or resumed run may need none)."""
+    def source(self, path):
+        """The null test's input for one conversion, made on first use: a 32-tone multitone as WAV, or the same as
+        DSD64 by dsd-measure's reference modulator."""
         with self._src_lock:
-            if self._src is None:
-                self._src = self._make_source()
-        return self._src
+            if path not in self._src:
+                d = self.work / "null-source"
+                d.mkdir(parents=True, exist_ok=True)
+                rate = int(path[3:].split("-")[0]) if path.startswith("pcm") else 88200
+                wav = d / f"multitone-{rate}.wav"
+                if not wav.exists():
+                    write_wav(wav, multitone(rate), rate)
+                self._src[path] = wav
+                if path.startswith("dsd64-"):
+                    dsf = d / "multitone.dsf"
+                    if self.dm("modulate", wav, dsf, "2822400", log=d / "modulate.log"):
+                        raise Fail(f"dsd-measure modulate failed: see {d / 'modulate.log'}")
+                    self._src[path] = dsf
+            return self._src[path]
 
-    def _make_source(self):
-        d = self.work / "null-source"
-        if self.dm("signals", d, "--class", "A", "--profile", self.profile, "--only",
-                   self.cfg["quality"]["null_signal"], log=self.work / "null-source.log"):
-            raise Fail("dsd-measure signals failed")
-        return d / f"{self.cfg['quality']['null_signal']}.dsf"
+
+def run(cmd, what):
+    r = subprocess.run(list(map(str, cmd)), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if r.returncode:
+        raise Fail(f"{what} failed ({r.returncode}): {(r.stderr.strip().splitlines() or [''])[-1]}")
+
+
+def multitone(rate, seconds=6.0, tones=32):
+    """32 tones from 20 Hz to 20 kHz in equal ratios, together peaking below -6 dBFS, phases by Schroeder."""
+    f = [20.0 * 1000 ** (i / (tones - 1)) for i in range(tones)]
+    p = [-math.pi * i * i / tones for i in range(tones)]
+    w = [2 * math.pi * x / rate for x in f]
+    y = [sum(math.sin(a * n + b) for a, b in zip(w, p)) for n in range(int(rate * seconds))]
+    k = 0.45 / max(map(abs, y))
+    return [v * k for v in y]
+
+
+def write_wav(path, x, rate, channels=2):
+    """32-bit integer WAV, the same signal in every channel."""
+    data = b"".join(struct.pack("<i", round(v * 0x7FFFFFFF)) * channels for v in x)
+    head = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(data), b"WAVE", b"fmt ", 16, 1, channels, rate,
+                       rate * channels * 4, channels * 4, 32, b"data", len(data))
+    Path(path).write_bytes(head + data)
 
 
 def ran(path):
@@ -362,15 +389,19 @@ def null_path(dev, in_rate):
 
 
 def check_version(cfg, dry_run, runner):
-    got = json.loads(subprocess.run([str(runner.bin / "dsd-measure"), "versions"], capture_output=True, text=True,
-                                    check=True).stdout)["dsd_measure"]
-    want = cfg["quality"]["dsd_measure_version"]
+    """The commit dsd-measure was built from, read from the checkout its binary lies in; anything but the
+    suite's pin is refused, except in a dry run."""
+    want = cfg["quality"]["dsd_measure_commit"]
+    if not runner.tool:
+        raise Fail("dsd-measure is not on PATH (tools/quality/build-dsd-measure.sh builds it)")
+    r = subprocess.run(["git", "-C", str(Path(runner.tool).resolve().parent), "rev-parse", "HEAD"], capture_output=True, text=True)
+    got = r.stdout.strip() or "unknown"
     if got != want:
-        msg = f"the suite pins dsd-measure {want!r}, but {got!r} is installed ({cfg['quality']['dsd_measure_install']})"
+        msg = f"the suite pins dsd-measure {want}, but {runner.tool} is of {got}"
         if not dry_run:
             raise Fail(msg + "; use --dry-run for a labelled trial run")
         print(f"DRY RUN: {msg}", file=sys.stderr)
-    return got
+    return got[:12]
 
 
 def cli_info(cli, label):
@@ -386,6 +417,24 @@ def fmt(x, unit=""):
     return "" if x is None else f"{x:.1f}"
 
 
+def log_end(path):
+    """The last lines of a log, without the progress texts that overwrite each other on one line."""
+    try:
+        lines = [x.split("\r")[-1].strip() for x in path.read_text(errors="replace").splitlines()]
+    except OSError:
+        return f"no log at {path}"
+    return f"see {path}, which ends: " + " / ".join([x for x in lines if x][-4:])
+
+
+def refused_by_candidate(supported):
+    """The suite lists what a release must do: a conversion that the new build refuses, or that the test tools
+    could not run, ends the comparison. Only the previous build may lack one (a new feature)."""
+    bad = [f"{name} from {r} Hz: {why[1] or 'refused'}" for (role, r, name), why in supported.items()
+           if role != "baseline" and not why[0]]
+    if bad:
+        raise Fail("not measured, so not passed: " + "; ".join(bad))
+
+
 def run_all(runner, builds, jobs):
     """builds: {role: cli}. Probes, then measures every supported (role, rate, device) in parallel."""
     supported, results = {}, {}
@@ -393,6 +442,7 @@ def run_all(runner, builds, jobs):
         for r, d in runner.devices():
             if runner.selected(d):
                 supported[(role, r, d["name"])] = runner.probe(cli, r, d)
+    refused_by_candidate(supported)
     with cf.ThreadPoolExecutor(jobs) as ex:
         futs = {ex.submit(runner.measure, role, cli, r, d): (role, r, d["name"])
                 for role, cli in builds.items() for r, d in runner.devices()
@@ -434,7 +484,7 @@ def repeat(args, runner, cfg):
     for r, d in runner.devices():
         if (f"run1", r, d["name"]) in results:
             n = runner.null(f"self-{r}-{safe(d['name'])}", null_path(d, r), src, a, b, d["null_args"])
-            depths.append(f"{null_path(d, r)}: {n['tier']} ({n['depth_db']:.0f} dB)")
+            depths.append(f"{null_path(d, r)}: {n['tier']}")
     lines += ["", "Largest spread per metric: " + ", ".join(f"{METRICS[k][0]} {worst[k]:.4f} dB" for k in METRICS) + ".",
               "Null test of the build against itself: " + "; ".join(depths) + "."]
     out = runner.work / "repeatability.md"
@@ -479,7 +529,7 @@ def compare(args, runner, cfg):
     q = cfg["quality"]
     explained = [e for e in q.get("explained", []) if e.get("version") == args.version]
     hdr = ["Input", "Conversion", "Build"] + [f"{METRICS[k][0]} ({METRICS[k][1]})" for k in METRICS] + [
-        "Alias rejection", "Null depth vs previous (dB)", "Change beyond repeatability"]
+        "Alias rejection", "Output bytes vs previous", "Change beyond repeatability"]
     tables = {part: [] for part in PARTS}
     unexplained, accepted, new_caps, differs = [], [], [], []
     for r, d in runner.devices():
@@ -495,9 +545,9 @@ def compare(args, runner, cfg):
             if role == "candidate":
                 if key_o in results and key_n in results:
                     n = nulls[(r, d["name"])]
-                    nd = "identical" if n["tier"] == "identical" else f"{n['depth_db']:.1f}"
-                    if n["tier"] != "identical":
-                        differs.append((part, n["depth_db"]))
+                    nd = n["tier"]
+                    if nd != "identical":
+                        differs.append((part, where))
                     flags = []
                     for k, (lab, unit, _, _) in METRICS.items():
                         va, vb = results[key_o]["metrics"][k], results[key_n]["metrics"][k]
@@ -534,8 +584,8 @@ def compare(args, runner, cfg):
                  f"the stated repeatability of {old['label']} on every figure"
                  + ("" if not [x for x in accepted if " explicit from " in x] else " apart from the explained changes listed"))
         dd = [x for p_, x in differs if p_ == "explicit"]
-        concl += ("; the null test finds identical output at those settings" if not dd else
-                  f"; the null depth at those settings measures {min(dd):.0f} to {max(dd):.0f} dB (20 Hz to 20 kHz, multitone)")
+        concl += ("; both make the same bytes at those settings" if not dd else
+                  f"; the output bytes at those settings differ for {', '.join(dd)}")
         dflt = [x for x in accepted if " explicit from " not in x]
         concl += ("; at each build's defaults, " + "; ".join(dflt) if dflt else
                   "; at each build's defaults the figures also stay within repeatability")
@@ -545,7 +595,7 @@ def compare(args, runner, cfg):
         concl += "."
     lines = [f"# Quality: {new['label']} against {old['label']}{dry}", ""]
     if args.dry_run:
-        lines += [f"> Dry run (dsd-measure {runner.dm_version}, suite pin {q['dsd_measure_version']}, profile "
+        lines += [f"> Dry run (dsd-measure {runner.dm_version}, suite pin {q['dsd_measure_commit'][:12]}, profile "
                   f"{runner.profile}). Not a release record.", ""]
     lines += [
         f"Measured with dsd-measure {runner.dm_version} (profile {runner.profile}) and "
@@ -565,8 +615,7 @@ def compare(args, runner, cfg):
         lines += [""]
     lines += ["Alias rejection is not measured: dsd-measure measures image rejection for DSD-to-PCM devices "
               "only. DSD64 input is made by dsd-measure's reference modulator, so those rows include its DSD64 stage. "
-              "Null depth: `dsd-measure null` in 20 Hz to 20 kHz on its multitone signal, each build's output decoded "
-              "by its reference decoder, brought to a gain of 0 dB, low-passed at 24 kHz and level-matched.", "", "## Conclusion", "", concl]
+              "Output bytes: a 32-tone multitone converted by both builds, compared by SHA-256.", "", "## Conclusion", "", concl]
     page = "\n".join(lines) + "\n"
     if args.dry_run:
         dest = runner.work / f"{args.version}-dry-run.md"

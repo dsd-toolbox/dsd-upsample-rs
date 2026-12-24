@@ -55,11 +55,14 @@ mod linux {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::io::Cursor;
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
     use std::time::{Duration, Instant};
 
     static LIVE: AtomicUsize = AtomicUsize::new(0);
     static PEAK: AtomicUsize = AtomicUsize::new(0);
+    /// Ends the thread of `Fault::StrayThreadOn`: set once the row that must show it is written, so
+    /// that the control does not depend on how long the wait for the threads takes on a busy host.
+    static STRAY_STOP: AtomicBool = AtomicBool::new(false);
 
     struct Counting;
 
@@ -210,8 +213,8 @@ mod linux {
         LeakEvery(usize),
         /// Leak this many bytes after every conversion of this kind.
         LeakOn(&'static str, usize),
-        /// Leave a thread running for this long after every conversion of this kind.
-        StrayThreadOn(&'static str, Duration),
+        /// Leave a thread running after every conversion of this kind, until its row is written.
+        StrayThreadOn(&'static str),
     }
 
     struct Inputs {
@@ -369,9 +372,14 @@ mod linux {
                     std::mem::forget(std::hint::black_box(vec![0u8; n]));
                 }
             }
-            Fault::StrayThreadOn(k, d) => {
+            Fault::StrayThreadOn(k) => {
                 if KINDS[kind].name == k {
-                    drop(std::thread::spawn(move || std::thread::sleep(d)));
+                    STRAY_STOP.store(false, Relaxed);
+                    drop(std::thread::spawn(|| {
+                        while !STRAY_STOP.load(Relaxed) {
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                    }));
                 }
             }
         };
@@ -414,6 +422,7 @@ mod linux {
                 thr: threads(),
                 settle_ms,
             });
+            STRAY_STOP.store(true, Relaxed);
         }
         for (i, r) in rows.iter().enumerate() {
             if r.live != 0 || r.thr != threads0 {
@@ -662,8 +671,8 @@ mod linux {
                 },
             ),
             (
-                "thread left running 3 s after a cancelled conversion",
-                Fault::StrayThreadOn("cancelled", Duration::from_secs(3)),
+                "thread left running after a cancelled conversion",
+                Fault::StrayThreadOn("cancelled"),
                 |rows, t0| {
                     let k = KINDS.iter().position(|k| k.name == "cancelled").unwrap();
                     rows.iter().any(|r| r.kind == k && r.thr > t0)
@@ -690,10 +699,8 @@ mod linux {
                     bad.push(format!("positive control \"{what}\" was NOT caught"));
                 }
             }
-            // The stray thread ends on its own; wait for it before the next run's baseline.
-            if matches!(fault, Fault::StrayThreadOn(..)) {
-                std::thread::sleep(Duration::from_millis(3100));
-            }
+            // The stray thread was told to end; wait for it before the next run's baseline.
+            settle(t);
         }
 
         // The peak rules, on made-up series.

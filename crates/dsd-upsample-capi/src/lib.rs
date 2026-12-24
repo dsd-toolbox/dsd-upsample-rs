@@ -1882,7 +1882,8 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "reads source text only; nothing for Miri to check")]
     fn every_entry_point_is_called_from_a_test() {
-        let source = include_str!("lib.rs");
+        // a Windows checkout may have CRLF line ends
+        let source = include_str!("lib.rs").replace("\r\n", "\n");
         let (code, tests) = source.split_once("#[cfg(test)]\nmod tests").unwrap();
         let tests = [
             tests,

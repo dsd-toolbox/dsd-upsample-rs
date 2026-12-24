@@ -120,11 +120,25 @@ impl std::fmt::Debug for Input {
 }
 
 /// Opens a DSF, DFF, WAV or FLAC file, recognised by its first four bytes (FLAC also
-/// after a leading ID3v2 tag).
+/// after a leading ID3v2 tag). A file that ends before the audio its header declares is
+/// refused; [`crate::salvage`] converts what is there.
 pub fn open_input(path: &Path) -> Result<Input> {
     Ok(match dsd2pcm::open_input(path)? {
         dsd2pcm::Input::Dsd(r) => Input::Dsd(Box::new(BoxedDsd(r))),
-        dsd2pcm::Input::Pcm(r) => Input::Pcm(Box::new(BoxedPcm(r))),
+        dsd2pcm::Input::Pcm(r) => {
+            // dsd2pcm refuses a short DSF, DFF and FLAC itself, but takes a short WAV as a shorter one
+            let have = r.info().frames;
+            match crate::salvage::declared_wav_frames(&mut std::fs::File::open(path)?)? {
+                Some(declared) if declared > have => {
+                    return Err(Error::Format(format!(
+                        "the WAV file is truncated: its header declares {declared} samples, it holds {have} \
+                         (salvage converts what is there)"
+                    )))
+                }
+                _ => {}
+            }
+            Input::Pcm(Box::new(BoxedPcm(r)))
+        }
     })
 }
 

@@ -1,34 +1,75 @@
 #!/usr/bin/env bash
-# Tests the "Wait until the perf host is drained" step of .forgejo/workflows/candidate-gate.yml:
-# the step's own shell is cut out of the workflow and run against a fake state file.
-# Usage: tools/gate/test-perf-drain-wait.sh   (no lab needed; each case ends in under a second)
+# Tests the two perf-drain steps of job `perf` in .forgejo/workflows/candidate-gate.yml ("Wait until the
+# perf host is drained", "Give the perf host its other runners back"): each step's own shell is cut out of
+# the workflow and run against a fake perf-drain.sh. The real script lives on the perf host.
+# Usage: tools/gate/test-perf-drain-wait.sh   (no lab needed; ends in under a second)
 set -u
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 wf=.forgejo/workflows/candidate-gate.yml
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-# the run block of the step named "Wait until the perf host is drained", up to the next step
-awk '
-  /- name: Wait until the perf host is drained/ {s=1; next}
-  s && /^        run: \|/ {r=1; next}
-  r && /^      - / {exit}
-  r {sub(/^          /, ""); print}
-' "$wf" > "$tmp/step.sh"
-[ -s "$tmp/step.sh" ] || { echo "FAIL: wait step not found in $wf"; exit 1; }
-sed -i "s#/perf-drain/state#$tmp/state#g; s#sleep 20#sleep 0.1#" "$tmp/step.sh"
 fail=0
-check() { # name, expected exit, expected log text, state file content ("-" = no file)
-  rm -f "$tmp/state"
-  [ "$4" = "-" ] || printf '%b' "$4" > "$tmp/state"
-  timeout 5 bash -e "$tmp/step.sh" > "$tmp/out" 2>&1; rc=$?
-  if [ "$rc" = "$2" ] && grep -q -- "$3" "$tmp/out"; then echo "ok   $1"
-  else echo "FAIL $1 (exit $rc, wanted $2 and '$3')"; sed 's/^/     /' "$tmp/out"; fail=1; fi
+cut_step() { # step name, output file: the run block of that step, up to the next step
+  awk -v name="      - name: $1" '
+    $0 == name {s=1; next}
+    s && /^      - / {exit}
+    s && /^        run: \|/ {r=1; next}
+    r {sub(/^          /, ""); print}
+  ' "$wf" > "$2"
+  [ -s "$2" ] || { echo "FAIL: step \"$1\" not found in $wf"; exit 1; }
+  sed -i "s#/perf-drain/#$tmp/drain/#g; s#/perf-drain-request#$tmp/request#g" "$2"
 }
-check "drained with extra lines" 0 "state: state=drained" 'state=drained\nwaited=12\nunits=0\n'
-check "bare drained" 0 "state: drained" 'drained\n'
-check "cap-reached exits at once" 1 "hit its drain cap" 'state=cap-reached\nwaited=14400\nunits=2\n'
-check "cap-reached shows the state file" 1 "units=2" 'state=cap-reached\nunits=2\n'
-# no state ever, or an empty one: reads as missing and keeps waiting (the 5 s timeout ends it: exit 124)
-check "missing file keeps waiting" 124 "state: missing" "-"
-check "empty file reads as missing" 124 "state: missing" ''
-check "draining keeps waiting" 124 "state: state=draining" 'state=draining\nstate=drained\n'
+cut_step "Wait until the perf host is drained" "$tmp/wait.sh"
+cut_step "Give the perf host its other runners back" "$tmp/done.sh"
+host() { # fresh fake host: "script" (exit code, state line), "state-only" or "none"
+  rm -rf "$tmp/drain" "$tmp/request"
+  case "$1" in
+    script)
+      mkdir "$tmp/drain"; echo "$3" > "$tmp/drain/state"
+      printf 'echo "called: $*"; echo "request: ${PERF_REQUEST_DIR-none} ${PERF_REQUEST_ID-none}"; cat "$PERF_DRAIN_STATE"; exit %s\n' "$2" > "$tmp/drain/perf-drain.sh" ;;
+    state-only) mkdir "$tmp/drain"; echo "state=drained" > "$tmp/drain/state" ;;
+  esac
+}
+check() { # name, step, expected exit, expected log text ("" = no output at all)
+  env -u PERF_DRAIN_STATE -u PERF_REQUEST_DIR PERF_REQUEST_ID=7-perf timeout 5 bash -e "$tmp/$2.sh" > "$tmp/out" 2>&1; rc=$?
+  if [ "$rc" = "$3" ] && { if [ -n "$4" ]; then grep -qxF -- "$4" "$tmp/out"; else [ ! -s "$tmp/out" ]; fi; }; then echo "ok   $1"
+  else echo "FAIL $1 (exit $rc, wanted $3 and '$4')"; sed 's/^/     /' "$tmp/out"; fail=1; fi
+}
+host script 0 state=drained
+check "wait asks through the shared script" wait 0 "called: wait"
+check "wait hands over the state file" wait 0 "state=drained"
+check "done goes to the shared script" "done" 0 "called: done"
+check "wait sends no request when the host has no request directory" wait 0 "request: none 7-perf"
+check "done sends no request when the host has no request directory" "done" 0 "request: none 7-perf"
+mkdir "$tmp/request"
+check "wait names the request directory and the id" wait 0 "request: $tmp/request 7-perf"
+check "done names the same directory and id" "done" 0 "request: $tmp/request 7-perf"
+host script 1 state=cap-reached
+check "a failed wait fails the job" wait 1 "state=cap-reached"
+check "a refused done does not fail the job" "done" 0 "called: done"
+host state-only
+check "a state file without the script fails the job" wait 1 "this host has a drain state file but no perf-drain.sh to ask with: not measuring"
+host none
+check "a host without a drain goes on" wait 0 "no drain on this host"
+check "done is silent without a drain" "done" 0 ""
+# the order inside job `perf`: builds, wait, measurement, done
+order=$(awk '
+  /^  [a-z0-9-]+:$/ {job=$1}
+  job != "perf:" {next}
+  /- name: Build the previous release$/ {printf "build "}
+  /- name: Wait until the perf host is drained$/ {printf "wait "}
+  /- name: Performance against the previous release/ {printf "measure "}
+  /- name: Give the perf host its other runners back$/ {printf "done "}
+' "$wf")
+if [ "$order" = "build wait measure done " ]; then echo "ok   step order"
+else echo "FAIL step order: $order"; fail=1; fi
+# the id is set once for the whole job, so that both steps send the same one
+ids=$(awk '
+  /^  [a-z0-9-]+:$/ {job=$1; part=""}
+  job != "perf:" {next}
+  /^    [a-z-]+:/ {part=$1}
+  /PERF_REQUEST_ID:/ {printf "%s%s ", part, substr($0, index($0, ":") + 1)}
+' "$wf")
+# shellcheck disable=SC2016 # the workflow expression is compared as text
+if [ "$ids" = 'env: ${{ github.run_id }}-perf ' ]; then echo "ok   request id of the job"
+else echo "FAIL request id of the job: $ids"; fail=1; fi
 exit $fail

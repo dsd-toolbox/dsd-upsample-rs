@@ -3,8 +3,8 @@
 # Where each check runs
 
 A pull request is checked by the short workflow in `.forgejo/workflows/ci.yml`. On a push to the
-default branch, GitHub Actions runs only two short jobs (`check` and `lint`) with
-`cancel-in-progress` per ref, keeping the shared Actions pool free. Heavy cross-OS and long
+default branch, GitHub Actions runs only two short jobs (`check` and `lint`) of `ci.yml`, keeping the
+shared Actions pool free, and no newer push cancels them. Heavy cross-OS and long
 Linux-portable checks run on GitHub's nightly schedule (staggered on odd minutes), by hand
 (`workflow_dispatch`), and—except the 4-OS `test` matrix already covered by the release
 workflows—on `v*` tags. Pull-request commits are never pushed to GitHub.
@@ -21,7 +21,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 |---|---|---|
 | `changes` | `.forgejo/workflows/ci.yml` | PR (skips Rust jobs on docs-only PRs) |
 | `test` (`make check`: fmt, clippy, debug tests, Python tests) | `.forgejo/workflows/ci.yml` | PR (cancel-in-progress), push to `main` (15m cap) |
-| `build` (release build, C smoke test) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
+| `build` (release build, C smoke test, instruction count: a warning above 1 %) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `doc` (licence files, `cargo doc`, Python checks, release notes) | `.forgejo/workflows/ci.yml` | PR, push to `main` (always runs, 10m cap) |
 | `miri-short` (6 fast C interface tests under Miri) | `.forgejo/workflows/ci.yml` | PR, push to `main` (10m cap) |
 | `fuzz-smoke` (4 fuzz targets, 60s each) | `.forgejo/workflows/ci.yml` | PR, push to `main` (15m cap; 4m fuzz + cold build headroom) |
@@ -32,12 +32,13 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `fast-ok` (every job above passed) | `.forgejo/workflows/ci.yml` | PR (5m cap) |
 | `published-text`, `fast-lane`, `security-approvals`, `pipeline-selftest` | `.forgejo/workflows/` | PR (path-filtered where applicable, cancel-in-progress) |
 | `gate-dry-run` (not a workflow check yet) | `.forgejo/pipeline/gate_dry_run.py` | no workflow runs it; a pull request that changes the candidate gate is dry-run by hand (see `docs/lab-ci.md`) |
-| `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
-| `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (cancel-in-progress), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
+| `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (never cancelled by a newer push), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
+| `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (never cancelled by a newer push), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
 | `test` (Linux x86_64, Linux aarch64, macOS, Windows: debug + release tests, `heap-flat` 10 rounds, C smoke, C leak 100) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch` |
 | `musl` (full musl test suite + C smoke) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `msrv` (full release tests on Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `features` (`--all-features`, `--no-default-features`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
+| `semver` (`cargo semver-checks`: the public interface of `dsd-dsp` and `dsd-upsample` against crates.io) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `deny` (`cargo deny` workspace + `fuzz/`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `miri` (5 shards: `capi:1/5`–`capi:5/5`) | `.github/workflows/miri.yml` | nightly (`23 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `fuzz` (1800s nightly, 300s tag/dispatch) | `.github/workflows/fuzz.yml` | nightly (`41 4 * * *`), `workflow_dispatch`, `v*` tags |
@@ -46,7 +47,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `publish`, `crates` | `.github/workflows/release.yml` | `v*` tags, `workflow_dispatch` (dry run) |
 | `linux-aarch64`, `publish-arm`, `arm-issue` | `.github/workflows/release-arm.yml` | `v*` tags, `workflow_dispatch` (dry run) |
 | `publish-crates` | `.github/workflows/publish-crates.yml` | `workflow_dispatch` |
-| `fuzz-a`, `fuzz-b` (4h/target), `heap-flat` (100 rounds), `soak` (`SOAK_N=1200`), `c-leak` (1000), `bytes-at-exit`, `valgrind`, `hour-run`, `stability`, `quality-dsd256`, `quality-low`, `quality`, `perf`, `miri` (full), `tsan`, `verdict`, `arm64` (advisory, RC tags only) | `.forgejo/workflows/candidate-gate.yml` | `v*-rcN` tags, `workflow_dispatch` (`arm64`: RC tag refs only, skipped on nightly dispatches of `main`) |
+| `fuzz-a`, `fuzz-b` (4h/target), `heap-flat` (100 rounds), `soak` (`SOAK_N=1200`), `c-leak` (1000), `bytes-at-exit`, `valgrind`, `hour-run`, `stability`, `quality` (with the Rust dsd-measure), `perf`, `miri` (full), `tsan`, `verdict`, `arm64` (advisory, RC tags only) | `.forgejo/workflows/candidate-gate.yml` | `v*-rcN` tags, `workflow_dispatch` (`arm64`: RC tag refs only, skipped on nightly dispatches of `main`) |
 | `nightly-gate`, `arm-watch` | `.forgejo/workflows/nightly-gate.yml` | nightly (`7 5 * * *`), `workflow_dispatch` |
 | `perf-baseline` | `.forgejo/workflows/perf-baseline.yml` | push to `feat/perf-*`, `workflow_dispatch` |
 | `plan`, `deep` (matrix `DEEP_SHARD=i/N`), `summary`: one long suite (`fuzz`, `miri`, `asan`, `lsan`, `tsan`, `valgrind`, `deny`, `mutants`) over the whole workspace | `.forgejo/workflows/deep-campaign.yml` | `workflow_dispatch`, by hand or while the runners are idle; not a merge or release check |
@@ -112,8 +113,11 @@ are pinned to a commit, permissions are read-only except where publishing/attest
 and concurrency groups include `github.event_name` so a push to `main` never cancels a nightly
 `schedule` run.
 
-On push to `main`, `.github/workflows/ci.yml` runs only `check` and `lint`, with
-`cancel-in-progress` limited to `github.event_name == 'push' && github.ref == 'refs/heads/main'`.
+On push to `main`, `.github/workflows/ci.yml` runs only `check` and `lint`. Every commit pushed to
+`main` keeps its own run, so a release candidate does not lose its checks when `main` moves on.
+`cancel-in-progress` is limited to pull requests, and the concurrency group of any other run ends in
+`github.run_id`. The run id matters because GitHub keeps only one waiting run per group: in a shared
+group, a run that has not started yet is replaced by a newer one. `codeql.yml` uses the same rule.
 `test` (the 4-OS matrix) runs on `schedule` and `workflow_dispatch` only, because `release.yml`
 and `release-arm.yml` already run release tests on Linux x86_64, macOS, Windows and Linux aarch64
 for every `v*` tag. `musl`, `msrv`, `features`, `deny`, `miri.yml`, `fuzz.yml`, `sanitizers.yml` and

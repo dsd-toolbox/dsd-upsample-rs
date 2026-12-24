@@ -23,7 +23,7 @@
 
 [suite]
 name = "upconverter"
-profile = "full"         # the gate. Under 5 GiB per device with dsd-measure 0.1.4 (docs/quality/README.md);
+profile = "full"         # the gate.
                          # iterate with `--dry-run --profile quick`
 in_rate = 44100          # replaced per run by each rate in quality.in_rates
 out = "target/quality/report"
@@ -36,7 +36,7 @@ class = "B"
 dsd_rate = 2822400
 level_ref_db = 6.0206    # read by quality-compare.sh: WAV full scale is 0 dB SACD
 command = "tools/quality/dut.sh {input} {output} --rate 64"
-path = "pcm-dsd64"       # read by quality-compare.sh: names the conversion for the null test
+path = "pcm-dsd64"       # read by quality-compare.sh: names the conversion for the byte comparison
 
 [[device]]
 name = "PCM to DSD128"
@@ -80,21 +80,14 @@ path = "dsd64-dsd256"
 in_rates = [44100]
 
 [quality]
-# The pinned dsd-measure (v0.1.4, commit 905a1551a7fd18b56f79c2f4bfb694d1543d094a). quality-compare.sh refuses any other version.
-dsd_measure_version = "0.1.4"
-dsd_measure_install = "pipx install git+https://github.com/dsd-toolbox/dsd-measure@905a1551a7fd18b56f79c2f4bfb694d1543d094a"
+# The pinned dsd-measure: the Rust version, a commit of github.com/dsd-toolbox/dsd-measure that
+# tools/quality/build-dsd-measure.sh builds. quality-compare.sh refuses any other commit.
+dsd_measure_commit = "5e5977d0bc6673bec64866dc8df833e906cfc20a"
 in_rates = [44100, 48000]
 
-# Part (a): appended to every device's command and to the null test's conversion. Fixed values, so
+# Part (a): appended to every device's command and to the byte comparison's conversion. Fixed values, so
 # a change of a default cannot move part (a).
 explicit_settings = ["--gain", "-3", "--order", "6"]
-
-# Null test against the previous version, for every device and input rate both builds accept:
-# one DSD64 source (dsd-measure's multitone signal, made by its reference modulator) converted
-# by each build along the device's path, decoded by the reference decoder and compared by
-# `dsd-measure null` (tools/quality/null-chain.py). PCM paths decode the source to the input
-# rate first, the same way for both builds.
-null_signal = "multitone"
 
 # Repeatability: the largest change between runs of one build that is not a change of the
 # converter, in dB, per metric. Any change beyond it, in either direction and in either part,

@@ -4,14 +4,11 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
-
 ## 0.3.0 - 2026-12-24
 
 Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of
 its own. Files converted with the settings of 0.2.0 are byte-identical to those of 0.2.0; a test
-compares 84 conversions. The speed is that of 0.2.0 and 0.1.1: a conversion takes practically the same number of
-processor instructions. The Rust interface changes in ways that break callers (see "Changed").
+compares 84 conversions. The Rust interface changes in ways that break callers (see "Changed").
 
 ### Added
 - DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's
@@ -30,7 +27,7 @@ processor instructions. The Rust interface changes in ways that break callers (s
 - `Stream` for live playback: `push_pcm_into` and `push_dsd_into` borrow the input and append to
   vectors the caller owns, with no allocation once warmed up. `Stream::new_channel` builds channel `c` of
   `n`, so one mono stream per thread gives the bytes of one multi-channel stream, dither and room
-  correction included. `Stream::reset` flushes for a seek. `last_push_time` and `worst_push_time`
+  correction included. `Stream::reset` drops what it holds, for a seek. `last_push_time` and `worst_push_time`
   report how long a push took.
 - The crate `dsd-dsp`: filter tables, polyphase FIR, decimator, resampler, filter presets,
   sigma-delta modulators, dither and the FFT convolution, moved out of `dsd-upsample` for other
@@ -62,11 +59,17 @@ processor instructions. The Rust interface changes in ways that break callers (s
   instead of as `\u2028` and `\u2029`. Both are valid JSON.
 
 ### Fixed
+- A WAV file that ends before the length its header declares is refused, like DSF, DFF and FLAC files.
+  Before, it was converted without a word up to where it ended. `--salvage` converts what is there and says
+  what is missing. A streamed WAV without a length (size 0, 0xFFFFFFFF or the one SoX writes) is still accepted.
 - `Stream`: an error from the `emit` callback makes every later call fail. Before, the output of that
   call was lost and the stream went on, with a gap and a wrong length. In the C interface, a callback
   that returns non-zero makes the stream unusable after `DSDUP_ERR_CANCELLED` (free it).
 
 ### Tests and tools
+- The release comparison and the DSD512/DSD1024 check use the Rust version of dsd-measure, at the commit
+  `suites/upconverter.toml` names. The comparison says whether two builds write the same bytes; it gives no null
+  depth any more.
 - A registered filter or modulator is measured before it can ship: stability, flatness and in-band
   noise (`tests/registry_gate.rs`).
 - Peak memory does not grow with track length (`mem_length`): 44.1 to 192 kHz and DSD64 in, stereo and
