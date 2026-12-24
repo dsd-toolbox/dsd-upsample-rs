@@ -331,10 +331,11 @@ the file converts as it is.
 
 - **`dsd-upsample` is not found:** the folder that holds the command is not on your `PATH`, the list of
   folders where the system looks for commands. [Install](install.md) shows how to add it for each system.
-- **`I/O error: No such file or directory (os error 2)`:** the input file does not exist under that name, or
-  the folder of the output does not exist. Check the spelling, put names with spaces in quotes, and create the
-  output's folder first.
-- **`I/O error: Is a directory (os error 21)`:** an input is a folder. Name the files, for example `*.dsf`.
+- **`song.dsf: I/O error: No such file or directory (os error 2)`:** the input file does not exist under that
+  name. Check the spelling, and put names with spaces in quotes.
+- **`song.dsf: I/O error: cannot write out/song.dsf: ...`:** the output cannot be written, for example because its
+  folder does not exist. Create the folder first.
+- **`music: I/O error: Is a directory (os error 21)`:** an input is a folder. Name the files, for example `*.dsf`.
 - **`--rate 64` is refused:** DSD64 output needs PCM input (WAV or FLAC).
 - **`unsupported: PCM input at 32000 Hz`** (or another rate): PCM input must be at 44.1, 88.2, 176.4, 352.8, 48,
   96, 192 or 384 kHz. Convert other rates to one of these first.
@@ -349,7 +350,7 @@ the file converts as it is.
 - **A batch is refused before it starts:** two inputs would write the same output, or an output would replace
   an input. Use `--suffix` or another `--out-dir`.
 - **The output exists already:** it is replaced when the conversion succeeds. With `--no-overwrite` the
-  conversion fails instead (`I/O error: tone256.dsf exists`).
+  conversion fails instead (`tone.dsf: I/O error: tone256.dsf exists`).
 - **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed, or Ctrl-C was pressed twice,
   before it could clean up. Delete the file. It is hidden: `ls -a` shows it.
 - **Exit status 130:** Ctrl-C stopped the conversion, and unfinished outputs were removed.

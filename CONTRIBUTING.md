@@ -43,7 +43,8 @@ More, when your change touches that part:
 test; the Rust documentation build and the tests of the release scripts; a short Miri run; 60 seconds of
 fuzzing; a compile check with Rust 1.83 (1.85 for the command); a link check of the C library on musl; the leak
 loop with 100 rounds; and `cargo deny` (licences and security advisories). A pull request that changes only
-Markdown files under `docs/`, other than `docs/options.md` and `docs/quality/`, skips the Rust jobs. These checks do not run on
+Markdown files under `docs/` skips the Rust jobs, unless it touches `docs/options.md`, `docs/quality.md`,
+`docs/measurements.md` or a page in `docs/quality/`, which tests and scripts read. These checks do not run on
 GitHub: on a pull request there you see only the CodeQL scan.
 
 **Every night**, on GitHub's machines:

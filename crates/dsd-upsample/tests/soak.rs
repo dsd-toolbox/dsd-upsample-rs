@@ -1,11 +1,28 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Soak test: many conversions in one process. After every conversion, including
 //! cancelled and failed ones, the thread count returns to its baseline (no worker outlives a
-//! conversion), and resident memory plateaus. Linux only (reads /proc/self).
+//! conversion), the live heap stays where it was and resident memory plateaus. Linux only
+//! (reads /proc/self).
 //!
 //! `SOAK_N` sets the number of conversions (default 64, threads only; the release gate ran
-//! 1,200; at least 8, one of each kind). The memory check runs from 800 conversions: before
-//! that the allocator's arenas are still filling and RSS rises without any leak.
+//! 1,200; at least 8, one of each kind). The memory checks run from 1,200 conversions
+//! (the controls below need more than 1,024 to come out above the limits):
+//! - The live heap (bytes allocated and not freed, counted by a global allocator) may rise by at most
+//!   64 KiB from the second quarter's highest value to the last quarter's: 110 bytes per conversion at 1,200.
+//! - The mean resident memory of the last quarter may exceed the second quarter's by at most 4 MiB. With glibc it
+//!   is read after `malloc_trim(0)`: glibc keeps freed memory in per-thread arenas, and on a host with
+//!   transparent huge pages on for every program that looked like growth (v0.4.0-rc1) with a flat live heap.
+//!
+//! What they are for:
+//! - The live heap finds every leak of allocated memory, from 110 bytes per conversion at 1,200, without chance.
+//! - Resident memory is there for what the allocator does not see, such as a mapping. It is no measure for a leak on
+//!   the heap: with large pages for every program, only 4,300 of 9,600 kB really leaked there showed, because
+//!   leaked blocks fill gaps that are resident already. The library has no C code; thread stacks are the one
+//!   thing it takes past the allocator, and the thread count covers those.
+//!
+//! Controls run after it and must fail the same checks: 128 bytes per conversion added to the live heap, 8 KiB
+//! added to a flat series of resident memory and 16 KiB to the measured one. Then real leaks: a block on the
+//! heap must show in the live heap, and 8 KiB per conversion in mappings must show in resident memory.
 #![cfg(target_os = "linux")]
 
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
@@ -17,10 +34,99 @@ use dsd_upsample::Input;
 use dsd_upsample::{
     convert, convert_file_with, convert_with, is_cancelled, InputFormat, Options, Output, Stream,
 };
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::Cursor;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 mod common;
 use common::Probe;
+
+/// The system allocator, counting the bytes allocated and not yet freed.
+struct Counting;
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: every call is passed to the system allocator unchanged; only a counter is kept.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        let p = System.alloc(l);
+        if !p.is_null() {
+            LIVE.fetch_add(l.size(), Relaxed);
+        }
+        p
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        let p = System.alloc_zeroed(l);
+        if !p.is_null() {
+            LIVE.fetch_add(l.size(), Relaxed);
+        }
+        p
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size(), Relaxed);
+        System.dealloc(p, l);
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+        let q = System.realloc(p, l, new);
+        if !q.is_null() {
+            LIVE.fetch_add(new, Relaxed);
+            LIVE.fetch_sub(l.size(), Relaxed);
+        }
+        q
+    }
+}
+
+#[global_allocator]
+static A: Counting = Counting;
+
+/// Gives freed memory back to the system, so that the resident memory is what the process holds.
+fn trim() {
+    #[cfg(target_env = "gnu")]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: glibc's function, callable at any time from any thread.
+        unsafe { malloc_trim(0) };
+    }
+}
+
+/// Takes 8 KiB from the system past the allocator, writes to it and never gives it back.
+fn leak_mapping() {
+    use std::ffi::c_void;
+    extern "C" {
+        fn mmap(
+            at: *mut c_void,
+            len: usize,
+            prot: i32,
+            flags: i32,
+            fd: i32,
+            off: isize,
+        ) -> *mut c_void;
+    }
+    // PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS
+    // SAFETY: a new private mapping, nobody else's memory; it is checked before the write of its own length.
+    unsafe {
+        let p = mmap(std::ptr::null_mut(), 8192, 3, 0x22, -1, 0);
+        assert!(p as isize != -1, "mmap failed");
+        std::ptr::write_bytes(p.cast::<u8>(), 1, 8192);
+    }
+}
+
+/// What is wrong with the memory after the conversions, if anything: the two checks of the module's text.
+fn growth(live: &[usize], rss: &[u64]) -> Option<String> {
+    let (n, q) = (rss.len(), rss.len() / 4);
+    let high = |v: &[usize]| v.iter().copied().max().unwrap();
+    let mean = |v: &[u64]| v.iter().sum::<u64>() / v.len() as u64;
+    let (l2, l4) = (high(&live[q..2 * q]), high(&live[n - q..]));
+    let (r2, r4) = (mean(&rss[q..2 * q]), mean(&rss[n - q..]));
+    eprintln!("soak: live heap, highest of the second quarter {l2} and of the last {l4} bytes; RSS after the trim, mean {r2} and {r4} kB");
+    if l4 > l2 + 65_536 {
+        return Some(format!("the live heap grew: {l2} to {l4} bytes"));
+    }
+    (r4 > r2 + 4096)
+        .then(|| format!("RSS grew: second-quarter mean {r2} kB, last-quarter mean {r4} kB"))
+}
 
 fn threads() -> usize {
     std::fs::read_dir("/proc/self/task").unwrap().count()
@@ -125,7 +231,8 @@ fn soak_threads_return_and_memory_plateaus() {
     std::fs::write(&dsf_path, &dsf64).unwrap();
 
     let baseline = threads();
-    let mut rss = Vec::with_capacity(n);
+    let (mut rss, mut live) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    let mut untrimmed = 0;
     let mut kinds = [0usize; 8];
     let mut settle_ms = 0;
     for i in 0..n {
@@ -219,31 +326,58 @@ fn soak_threads_return_and_memory_plateaus() {
             t, baseline,
             "iteration {i} (kind {kind}): {t} threads, baseline {baseline}"
         );
+        live.push(LIVE.load(Relaxed));
+        untrimmed = untrimmed.max(rss_kb());
+        trim();
         rss.push(rss_kb());
     }
     let marks: Vec<String> = (1..=10)
         .map(|k| format!("{}", rss[(k * n / 10).max(1) - 1]))
         .collect();
     eprintln!("soak: RSS kB at each 10 %: {}", marks.join(" "));
-    // Plateau: per-conversion RSS swings with the allocator's arenas (tens of MB between
-    // conversions), so compare averages, not peaks: the last quarter's mean RSS must not
-    // exceed the second quarter's by more than 4 MiB. A leak grows steadily and fails this.
-    let q = n / 4;
-    let mean = |v: &[u64]| v.iter().sum::<u64>() / v.len() as u64;
-    let early = mean(&rss[q..2 * q]);
-    let late = mean(&rss[n - q..]);
     eprintln!(
-        "soak: {n} conversions {kinds:?}, threads {baseline} -> {} every time (longest settle {settle_ms} ms), RSS kB first {} mean-q2 {early} mean-q4 {late} max {}",
+        "soak: {n} conversions {kinds:?}, threads {baseline} -> {} every time (longest settle {settle_ms} ms), RSS kB first {} max {}, max before the trim {untrimmed}",
         threads(),
         rss[0],
         rss.iter().max().unwrap()
     );
-    if n < 800 {
-        eprintln!("soak: memory check skipped below 800 conversions (arenas still filling)");
+    if n < 1_200 {
+        eprintln!("soak: memory checks skipped below 1,200 conversions");
         return;
     }
-    assert!(
-        late <= early + 4096,
-        "RSS grew: second-quarter mean {early} kB, last-quarter mean {late} kB"
+    let bad = growth(&live, &rss);
+    assert!(bad.is_none(), "{}", bad.unwrap());
+    // The controls: the same series with a leak on top must fail, each in its own check.
+    let leak = |bytes: usize| {
+        live.iter()
+            .enumerate()
+            .map(|(i, l)| l + i * bytes)
+            .collect::<Vec<_>>()
+    };
+    assert!(growth(&leak(128), &rss).is_some_and(|e| e.contains("live heap")));
+    // Resident memory: 8 KiB per conversion on a flat series, where chance plays no part, and 16 KiB on the
+    // measured one. The two quarters lie 600 conversions apart at 1,200, so 16 KiB adds 9,600 kB: 5,504 above
+    // the limit, 2.5 times the largest fall seen (2,173 kB, large pages for every program). 8 KiB adds 4,800,
+    // only 704 above it, and was lost in two of three such runs.
+    let (flat, still) = (vec![rss[n - 1]; n], vec![live[n - 1]; n]);
+    let leaky = |v: &[u64], kb: u64| (0u64..).zip(v).map(|(i, r)| r + kb * i).collect::<Vec<_>>();
+    assert!(growth(&still, &flat).is_none());
+    for more in [leaky(&flat, 8), leaky(&rss, 16)] {
+        assert!(growth(&live, &more).is_some_and(|e| e.contains("RSS")));
+    }
+    // And real ones, each for the check that has to find it. A block that is never freed: the live heap, exactly.
+    let l = LIVE.load(Relaxed);
+    std::mem::forget(std::hint::black_box(vec![1u8; 128 * n]));
+    // not "equal": the test harness has a thread of its own
+    let (low, got) = (l + 128 * n, LIVE.load(Relaxed));
+    assert!((low..low + 4096).contains(&got), "{l} to {got} bytes");
+    // Mappings taken past the allocator and never given back: the live heap cannot see them, resident memory must
+    // show at least half of 8 KiB per conversion.
+    let (l, r) = (LIVE.load(Relaxed), rss_kb());
+    (0..n).for_each(|_| leak_mapping());
+    let (l2, r2) = (LIVE.load(Relaxed), rss_kb());
+    eprintln!(
+        "soak: {n} mappings of 8 KiB leaked: live heap {l} to {l2} bytes, RSS {r} to {r2} kB"
     );
+    assert!(r2 >= r + 4 * n as u64, "RSS {r} to {r2} kB");
 }

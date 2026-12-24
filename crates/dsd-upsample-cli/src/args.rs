@@ -432,11 +432,15 @@ pub(crate) fn is_format(c: char) -> bool {
         | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
-/// A path for the terminal: control and formatting characters escaped (names may come
-/// from anywhere).
+/// A path for the terminal, see [`printable`].
 pub(crate) fn shown(p: &Path) -> String {
-    p.to_string_lossy()
-        .chars()
+    printable(&p.to_string_lossy())
+}
+
+/// Text for the terminal: control and formatting characters escaped. File names may come from
+/// anywhere, and the library's errors hold them as they are.
+pub(crate) fn printable(s: &str) -> String {
+    s.chars()
         .flat_map(|c| {
             if c.is_control() || is_format(c) {
                 c.escape_default().collect::<Vec<_>>()

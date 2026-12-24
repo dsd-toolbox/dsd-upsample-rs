@@ -146,7 +146,8 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
 - **A stream:** `dsdup_stream_new`, then `dsdup_stream_push_dsd` or `dsdup_stream_push_pcm`, with the DSD
   output delivered to a callback, then `dsdup_stream_finish` and `dsdup_stream_free`. A stream gives the same
   bytes as a file conversion. Streams have no salvage mode.
-- **Errors:** every function returns a status code. `dsdup_last_error()` gives the message of the last error.
+- **Errors:** every function that returns `int32_t` returns a status code, except `dsdup_registry_count`, which
+  returns a count, or -1 for an unknown kind. `dsdup_last_error()` gives the message of the last error.
 - **Version and lists:** `dsdup_version()` returns the version string. `dsdup_registry_count` and
   `dsdup_registry_entry` list the filters (kind 0) and the modulators (kind 1) as name, a tab and a description.
 
@@ -164,7 +165,8 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
   whose last byte is partly padding.
 - A stream may be used from any thread, by one thread at a time. A call into a stream from its own callback
   returns `DSDUP_ERR_BUSY`, except `dsdup_stream_delay`. Freeing a stream from its callback is allowed; it takes
-  effect when the outer call returns.
+  effect when the outer call returns. No callback follows, and the outer call returns `DSDUP_OK` but leaves its
+  output parameters, such as `out_samples`, unwritten.
 - A callback must return normally. A C++ exception or a `longjmp` must not leave it, because unwinding through
   the library ends the process.
 

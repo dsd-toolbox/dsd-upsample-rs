@@ -1,7 +1,7 @@
 # Full Miri of the C interface tests, split into five jobs that run side by side.
 # One job was about 70 minutes of execution. The slowest shard is about 15 minutes of tests,
 # plus one compile. Runs nightly, by hand, and on v* tags (never on push to main or on pull
-# requests). Pull requests run only the short subset; see docs/ci.md.
+# requests). Pull requests run only the short subset; see CONTRIBUTING.md.
 name: Miri
 on:
   push:
