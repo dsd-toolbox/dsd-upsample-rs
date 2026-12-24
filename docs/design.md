@@ -66,7 +66,7 @@ its taps. The gain factor comes from dsd2pcm's fixed-order `db_to_linear`, test
 sines from an exact-phase Taylor series. Arithmetic is scalar f64 with a fixed summation
 order; Rust never contracts to FMA and no target-specific features are enabled. Golden
 SHA-256 hashes of fixed synthetic conversions are checked in debug and release, and CI
-checks them on Linux x86_64, macOS (arm64) and Windows x64, and on
+checks them on Linux x86_64 and aarch64, macOS (arm64) and Windows x64, and on
 `x86_64-unknown-linux-musl` (`tools/musl-check.sh`: the test suite and the golden hashes;
 the PR CI `musl` job checks linking the C shared library on musl, [CI](ci.md)).
 

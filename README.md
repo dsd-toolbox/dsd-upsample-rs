@@ -37,12 +37,12 @@ reproduce them.
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/windows.md) |
 | Any of these, as a library | Rust crates `dsd-upsample` and `dsd-dsp` (its DSP core); C library `libdsd_upsample` (pkg-config file on Linux x86_64 and aarch64) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
 
-CI checks the output against golden hashes on Linux x86_64 on every change, and on macOS 15 (arm64) and
-Windows x64 (Windows Server 2025) every night, and every release build runs the full test suite on its runner before
-it is packaged.
+CI checks the output against golden hashes on Linux x86_64 on every change, and on Linux aarch64,
+macOS 15 (arm64) and Windows x64 (Windows Server 2025) every night, and every release build
+runs the full test suite on its runner before it is packaged.
 Which of those checks run before a merge, and which run after, is [written up here](docs/ci.md). The
 Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
-tested. Windows on ARM once tested on
+tested. Windows on ARM is not supported; it comes in a later release, once tested on
 ARM64 Windows. The crates are source and may build elsewhere, but this release makes no claims
 for other systems.
 
