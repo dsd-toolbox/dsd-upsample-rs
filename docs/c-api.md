@@ -74,6 +74,9 @@ A longer example, which lists the modulators and chooses one by name, is
 - **Version and lists:** `dsdup_version()` returns the version string. `dsdup_registry_count` and
   `dsdup_registry_entry` list the filters (kind 0) and the modulators (kind 1) as name, a tab and a description.
 
+<!-- TODO-RELEASE: 0.4.0. The temporary file has this name from 0.4.0 on; up to 0.3.1 it is NAME.partN.EXT.
+Remove this comment when 0.4.0 is the latest release. -->
+
 ## Rules for streams
 
 - PCM streams take 44.1, 88.2, 176.4 or 352.8 kHz, or 48, 96, 192 or 384 kHz. Other rates return

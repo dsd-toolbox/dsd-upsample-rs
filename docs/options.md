@@ -22,6 +22,9 @@ Every output is written to a hidden temporary file next to it (`.dsd-upsample-XX
 the conversion succeeds. A failure or Ctrl-C removes it. `gen` writes the same way, but Ctrl-C ends it at once
 and can leave its temporary file.
 
+<!-- TODO-RELEASE: 0.4.0. The temporary file has this name from 0.4.0 on; up to 0.3.1 it is NAME.partN.EXT.
+Remove this comment when 0.4.0 is the latest release. -->
+
 ## Information
 
 | Option | Meaning |
