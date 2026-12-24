@@ -2,7 +2,7 @@
 # Quality suite for release test plan item 7: the converter against its previous release.
 # Run it with tools/quality-compare.sh OLD-CLI NEW-CLI VERSION (see docs/quality/README.md).
 #
-# The [suite] and [[device]] tables are a audioproof suite. The converter is a black box: each
+# The [suite] and [[device]] tables are an audioproof suite. The converter is a black box: each
 # device runs tools/quality/dut.py, which runs the binary named by DSDUP_CLI, so the suite takes
 # the CLI path as a parameter and nothing in audioproof knows this converter. The [quality]
 # table is read only by tools/quality-compare.sh (audioproof ignores it).

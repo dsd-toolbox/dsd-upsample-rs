@@ -18,8 +18,8 @@ build provenance attestations.
 macOS and Windows x64: the full test suite and golden hashes on GitHub's runners (macOS 26 arm64 for
 the release files, macOS 15 arm64 in CI, Windows Server 2025). Windows 11 itself is not part of that. The
 Intel half of the macOS archive is built but not run in our tests; Windows 10 is not tested.
-Linux aarch64 archives are tested natively on an ARM runner and added to a release after the other files (the release notes say so until they are there); Windows on ARM once tested on ARM64
-Windows.
+Linux aarch64 archives are tested natively on an ARM runner and added to a release after the other files (the release notes say so until they are there).
+Windows on ARM is not supported; it comes in a later release, once tested on ARM64 Windows.
 
 ## See also
 

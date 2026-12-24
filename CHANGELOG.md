@@ -4,6 +4,27 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+- `--help`, `--version` and the lists ended with a panic (exit status 101) when the reader of a pipe had closed it.
+  That is a success now; a full disk is an I/O error (exit status 1).
+- An I/O error in single-file mode names the file, as in batch mode, and an output that cannot be created or put in
+  place is named too.
+- Control characters in a file name are escaped in every error message, not only where the name stands first.
+- A mistake on the command line prints the error and one line that points to `--help`, not the whole help text.
+
+### Documentation
+- C interface: a build from source needs a link for the library's soname; the page gives the command.
+- `gen`: the defaults of its options, and `--fs` is shown as optional. The help text says the same.
+- Release test plan: what no release job tests.
+
+### Tests and tools
+- The soak test counts the memory that is allocated and not freed, and reads resident memory after freed memory is
+  given back. It must find leaks put in on purpose, in every run. It was red once for 0.4.0 on a machine that gives
+  every program large memory pages, with nothing leaked; the release page of 0.4.0 has the figures.
+- A release candidate tag starts no release. The release page gets a block with the tests that ran.
+
 ## 0.4.0 - 2026-12-24
 
 The move to dsd2pcm 0.3. The Rust interface changes in ways that break callers; the command line and the C

@@ -1,11 +1,12 @@
-# Release builds on a v* tag: the CLI and the C library for Linux x86_64 (glibc), macOS
-# (universal, signed and notarized) and Windows x86_64 (signed unless WINDOWS_SIGNING is off),
-# with SHA-256 sums and build provenance attestations, into a draft GitHub release that the
-# maintainer publishes. Each build job first runs the full test suite in release, golden
-# hashes included, on its runner (the macOS job on arm64). Linux aarch64 is NOT part of this
-# workflow: release-arm.yml builds and tests it natively on GitHub's ARM runner for the same
-# tag and adds it to the same release, so a red ARM job never holds this release up. The notes
-# say "the ARM files follow" until then. Windows on ARM ships only once tested on ARM64 Windows.
+# Release builds on a v* tag, except a release candidate (v*-rc*, which starts nothing here):
+# the CLI and the C library for Linux x86_64 (glibc), macOS (universal, signed and notarized)
+# and Windows x86_64 (signed unless WINDOWS_SIGNING is off), with SHA-256 sums and build
+# provenance attestations, into a draft GitHub release that the maintainer publishes. Each
+# build job first runs the full test suite in release, golden hashes included, on its runner
+# (the macOS job on arm64). Linux aarch64 is NOT part of this workflow: release-arm.yml builds
+# and tests it natively on GitHub's ARM runner for the same tag and adds it to the same
+# release, so a red ARM job never holds this release up. The notes say "the ARM files follow"
+# until then. Windows on ARM ships only once tested on ARM64 Windows.
 #
 # Building and signing are separate jobs. The build jobs (linux, macos, windows) have no
 # environment and read no secret. Signing runs in macos-sign and windows-sign, which take the
@@ -39,7 +40,8 @@
 name: Release
 on:
   push:
-    tags: ["v*"]
+    # A release candidate (vX.Y.Z-rcN, vX.Y.Z-rc.N) starts no release.
+    tags: ["v*", "!v*-rc*"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -369,11 +371,51 @@ jobs:
           name: windows-x86_64-pc-windows-msvc
           path: dsd-upsample-*.zip*
           if-no-files-found: error
-  publish:
+  # "Tested before release": what was run on this commit, counted from the job records, as text for the release
+  # notes. A job of its own, because the script needs read rights only: it never sees the environment, the write
+  # token or the files that are published. It cannot hold a release up: "publish" does not ask for its result.
+  # NOT_COVERED follows docs/release-test-plan.md, "What no release job tests"; change both together.
+  tested:
     needs: [linux, macos-sign, windows, windows-sign]
+    # Only when "publish" can run, so that a repeat after a lost macOS machine counts once, at the end.
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled()
+      && needs.linux.result == 'success' && needs.windows.result == 'success'
+      && needs.macos-sign.result == 'success' && needs.windows-sign.result != 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
+      - name: Count what was tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOT_COVERED: >-
+            real music (the jobs convert generated signals), playback on a DAC, installing the
+            archives on clean machines, the Intel half of the macOS archive (built, not run),
+            Windows 10, and Windows on ARM (not built).
+        run: |
+          timeout 900 bash src/.github/scripts/tested-before-release.sh \
+            --plan "https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/release-test-plan.md" \
+            --not-covered "$NOT_COVERED" > tested.md || : > tested.md
+          [ -s tested.md ] || echo "::warning::no figures for the block Tested before release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tested-before-release
+          path: tested.md
+          if-no-files-found: ignore
+  publish:
+    needs: [linux, macos-sign, windows, windows-sign, tested]
     # Only a tag publishes; a dry run never reaches a release. Every build and signing job
     # must have succeeded: a cancelled or skipped one (for example no macOS runner was free)
     # stops the publish. Only windows-sign may be skipped, and only when WINDOWS_SIGNING is off.
+    # The result of "tested" is not asked for on purpose: a missing text is no reason to stop.
     if: >-
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled()
       && needs.linux.result == 'success' && needs.windows.result == 'success'
@@ -427,6 +469,16 @@ jobs:
             "${GITHUB_REF_NAME#v}" src/CHANGELOG.md > release-notes.md
           # Removed by release-arm.yml when the Linux aarch64 files are added.
           printf '\n<!-- arm-follows -->\nThe Linux aarch64 files follow for this version and are added to this release.\n' >> release-notes.md
+      # The text of the job "tested". Without it the notes stay as they are.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with:
+          name: tested-before-release
+          path: tested
+      - name: Tested before release
+        run: |
+          if [ -s tested/tested.md ]; then { echo; cat tested/tested.md; } >> release-notes.md
+          else echo "::warning::the release notes have no block Tested before release"; fi
       - name: GitHub release (draft; the maintainer publishes it)
         env:
           GH_TOKEN: ${{ github.token }}

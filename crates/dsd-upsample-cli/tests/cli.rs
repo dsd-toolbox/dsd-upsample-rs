@@ -42,6 +42,103 @@ fn version() {
     }
 }
 
+/// A closed pipe behind `--help` is no error, and no panic; a full disk is one.
+#[test]
+#[cfg(target_os = "linux")]
+fn stdout_that_fails() {
+    for arg in ["--help", "--version", "--list-filters"] {
+        let mut gone = Command::new("true")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let writer = gone.stdin.take().unwrap(); // `true` ends without reading, so the pipe has no reader
+        gone.wait().unwrap();
+        let o = bin().arg(arg).stdout(writer).output().unwrap();
+        assert_eq!((o.status.code(), o.stderr.len()), (Some(0), 0), "{arg}");
+        let full = std::fs::File::create("/dev/full").unwrap();
+        let o = bin().arg(arg).stdout(full).output().unwrap();
+        assert_eq!(o.status.code(), Some(1), "{arg}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("standard output"));
+    }
+}
+
+/// A file name with an escape sequence never reaches the terminal raw, also not through an error text of the
+/// library: single file, batch mode and `gen`.
+#[test]
+#[cfg(unix)]
+fn errors_escape_control_characters_in_names() {
+    let (_guard, d) = scratch("escape");
+    let name = "a\u{1b}[31mred\u{202e}.dsf";
+    let inp = d.join(name);
+    gen_tone(&inp, "-6", "0.05");
+    let outdir = d.join("out");
+    let batch = || {
+        let mut c = bin();
+        c.arg(&inp).arg("--out-dir").arg(&outdir);
+        c.args(["--rate", "128", "--no-overwrite"]);
+        c.output().unwrap()
+    };
+    std::fs::create_dir_all(&outdir).unwrap();
+    assert!(batch().status.success());
+    let missing = d.join("nodir").join(name);
+    let errors = [
+        ("batch, the output exists", batch()),
+        (
+            "single file, no folder",
+            bin()
+                .arg(&inp)
+                .arg(&missing)
+                .args(["--rate", "128"])
+                .output()
+                .unwrap(),
+        ),
+        (
+            "single file, the output exists",
+            bin()
+                .arg(&inp)
+                .arg(outdir.join(name))
+                .args(["--rate", "128", "--no-overwrite"])
+                .output()
+                .unwrap(),
+        ),
+        (
+            "gen, no folder",
+            bin().arg("gen").arg(&missing).output().unwrap(),
+        ),
+    ];
+    for (what, o) in errors {
+        assert_eq!(o.status.code(), Some(1), "{what}");
+        let e = String::from_utf8(o.stderr).unwrap();
+        assert!(!e.contains(['\u{1b}', '\u{202e}']), "{what}: {e:?}");
+        assert!(e.contains("\\u{1b}[31mred"), "{what}: {e:?}");
+    }
+}
+
+/// An I/O error names the file: the input that is not there, or the output that cannot be written.
+#[test]
+fn io_errors_name_the_file() {
+    let (_guard, d) = scratch("io-names");
+    let tone = d.join("tone.dsf");
+    gen_tone(&tone, "-6", "0.05");
+    let (none, bad) = (d.join("none.dsf"), d.join("nodir").join("out.dsf"));
+    let folder = d.join("folder.dsf"); // fails at the end, when the finished file is moved there
+    std::fs::create_dir(&folder).unwrap();
+    for (inp, out, name) in [
+        (&none, &d.join("x.dsf"), "none.dsf"),
+        (&tone, &bad, "out.dsf"),
+        (&tone, &folder, "folder.dsf"),
+    ] {
+        let o = bin()
+            .args([inp, out])
+            .args(["--rate", "128"])
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(1));
+        let e = String::from_utf8_lossy(&o.stderr);
+        assert!(e.contains(name), "{e}");
+    }
+}
+
 /// Latin-1 file names (bytes that are not UTF-8) work in single and batch mode, as inputs,
 /// outputs, output directory and suffix (Linux file systems take any bytes).
 #[cfg(target_os = "linux")]
@@ -208,10 +305,10 @@ fn exit_statuses() {
     for extra in usage {
         let o = bin().arg(&inp).arg(&out).args(*extra).output().unwrap();
         assert_eq!(o.status.code(), Some(2), "{extra:?}");
-        assert!(
-            String::from_utf8_lossy(&o.stderr).contains("usage:"),
-            "{extra:?}"
-        );
+        // the error and where the options are, not the whole help text
+        let e = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(e.lines().count(), 2, "{extra:?}: {e}");
+        assert!(e.contains("dsd-upsample --help"), "{extra:?}: {e}");
         assert!(!out.exists(), "{extra:?}");
     }
     // IN without OUT
@@ -235,7 +332,7 @@ fn exit_statuses() {
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(1));
-    assert!(!String::from_utf8_lossy(&o.stderr).contains("usage:"));
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("--help"));
     std::fs::write(d.join("junk.dsf"), b"not a DSF file").unwrap();
     let o = bin()
         .arg(d.join("junk.dsf"))

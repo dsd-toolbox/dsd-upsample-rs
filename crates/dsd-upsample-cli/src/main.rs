@@ -6,8 +6,8 @@
 mod args;
 
 use args::{
-    before_end, builtin_preset, options_with, parse_preset, shown, split, usage, Args, Fail,
-    Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
+    before_end, builtin_preset, options_with, parse_preset, printable, shown, split, usage, Args,
+    Fail, Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
 };
 use dsd_upsample::dsd2pcm::progress::FnProgress;
 use dsd_upsample::dsd2pcm::wav::WavFormat;
@@ -29,7 +29,7 @@ const USAGE: &str = "usage:
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
   dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]
   dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
-  dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
+  dsd-upsample gen OUT.wav [--fs HZ] [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
 
 IN is DSF, DFF (DSD64..DSD256), WAV or FLAC (44.1, 88.2, 176.4, 352.8 kHz, or 48, 96, 192, 384 kHz, which are
 resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them; at 512 use order 6 (default) or higher, order 5 misses one of our quality limits there (noise from 50 to 100 kHz). DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
@@ -72,12 +72,27 @@ Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file fai
 gaps), 130 interrupted
 (Ctrl-C before every conversion finished; unfinished outputs are removed).";
 
-/// A conversion error: [`Fail::Interrupted`] if Ctrl-C cancelled it.
-fn run_error(e: dsd_upsample::Error) -> Fail {
+/// A conversion error, with the input's name as in batch mode: [`Fail::Interrupted`] if Ctrl-C
+/// cancelled it.
+fn run_error(inp: &Path, e: dsd_upsample::Error) -> Fail {
     if dsd_upsample::is_cancelled(&e) {
         Fail::Interrupted
     } else {
-        Fail::Run(e.to_string())
+        Fail::Run(format!("{}: {e}", shown(inp)))
+    }
+}
+
+/// Writes `text` to stdout. A reader that has closed the pipe (`dsd-upsample --help | head -1`) has
+/// what it wanted, so that is a success; any other failure, such as a full disk, is an I/O error.
+fn print_text(text: &str) -> ExitCode {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+            eprintln!("dsd-upsample: standard output: {e}");
+            ExitCode::from(1)
+        }
+        _ => ExitCode::SUCCESS,
     }
 }
 
@@ -389,7 +404,7 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
         &mut dsd_upsample::dsd2pcm::prodash::progress::Discard,
         &CANCEL,
     )
-    .map_err(run_error)?;
+    .map_err(|e| run_error(inp, e))?;
     eprintln!("{}", report(&rep, t.elapsed().as_secs_f64()));
     if let Some(w) = limit_warning(&rep) {
         eprintln!("dsd-upsample: warning: {w}");
@@ -641,7 +656,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                                 ("error", J::T(&e.to_string())),
                             ]);
                         }
-                        eprintln!("{}: {e}", shown(inp));
+                        eprintln!("{}: {}", shown(inp), printable(&e.to_string()));
                     }
                 }
             }));
@@ -738,23 +753,21 @@ fn main() -> ExitCode {
     // --version and --help win over everything else before `--`, as packagers' checks
     // expect.
     if before_end(&args).any(|a| a == "--version" || a == "-V") {
-        println!("dsd-upsample {}", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
+        return print_text(&format!("dsd-upsample {}\n", env!("CARGO_PKG_VERSION")));
     }
     for (flag, list) in [
         ("--list-filters", dsd_upsample::registry::filters()),
         ("--list-modulators", dsd_upsample::registry::modulators()),
     ] {
         if before_end(&args).any(|a| a == flag) {
-            for e in list {
-                println!("{}\t{}", e.name, e.description);
-            }
-            return ExitCode::SUCCESS;
+            let lines = list
+                .iter()
+                .map(|e| format!("{}\t{}\n", e.name, e.description));
+            return print_text(&lines.collect::<String>());
         }
     }
     if before_end(&args).any(|a| a == "--help" || a == "-h") {
-        println!("{USAGE}");
-        return ExitCode::SUCCESS;
+        return print_text(&format!("{USAGE}\n"));
     }
     if args.first().is_none_or(|a| a != "gen") {
         install_cancel_handler();
@@ -773,8 +786,13 @@ fn finish(res: Result<(), Fail>) -> ExitCode {
     match &f {
         // already reported with the gaps
         Fail::Damaged => {}
-        Fail::Usage(e) => eprintln!("dsd-upsample: {e}\n\n{USAGE}"),
-        Fail::Run(e) => eprintln!("dsd-upsample: {e}"),
+        Fail::Usage(e) => {
+            eprintln!(
+                "dsd-upsample: {}\nTry 'dsd-upsample --help' for the options.",
+                printable(e)
+            )
+        }
+        Fail::Run(e) => eprintln!("dsd-upsample: {}", printable(e)),
         Fail::Interrupted => {
             eprintln!("dsd-upsample: interrupted; unfinished outputs were removed")
         }

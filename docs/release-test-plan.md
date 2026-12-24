@@ -69,7 +69,10 @@ must fail it.
 - ThreadSanitizer (`tools/gate/tsan.sh`): the CLI built with `-Zsanitizer=thread -Zbuild-std`, a multi-file batch and
   batches cancelled by SIGINT; any reported race is red, and a deliberately racing C program must be caught.
 - The soak test with 1,200 conversions (`SOAK_N=1200`): threads back to their baseline after every
-  conversion; resident memory recorded as an observation.
+  conversion; the counted live heap no more than 64 KiB, and resident memory after `malloc_trim` no more than 4 MiB,
+  above the second quarter's in the last quarter; leaks put in on purpose must fail both checks. The live heap
+  finds every leak of allocated memory from 110 bytes per conversion on; resident memory is for memory taken past the
+  allocator and is no measure for a leak on the heap (`crates/dsd-upsample/tests/soak.rs`).
 - The C leak loop (`tools/c-leak.sh 1000`) under AddressSanitizer with leak detection.
 - A one-hour run of the CLI's batch mode over the music set below: the counted live heap at
   the idle points between conversions equal each time; resident memory and the cgroup's peak
@@ -184,6 +187,18 @@ of the same set is part of every change (`tests/stability.rs`).
 After the tag, the published assets and packages are installed as a user would: from the
 release archives (Linux, macOS, Windows) and crates.io. A failure here means a patch release,
 not a withdrawn one.
+
+## What no release job tests
+
+The release page lists these as "Not covered" (`NOT_COVERED` in `.github/workflows/release.yml`;
+change both together):
+
+- real music: the jobs convert generated signals, and [item 3](#3-real-music) is run by hand;
+- playback on a DAC;
+- installing the archives on clean machines: [item 4](#4-release-archives-and-crates) and the
+  [install checks](#install-checks) are done by hand;
+- the Intel half of the macOS archive, which is built but not run;
+- Windows 10, and Windows on ARM, which is not built.
 
 ## Recording results
 

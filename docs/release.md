@@ -38,8 +38,13 @@ process shared by all DSD Toolbox projects is in
      signing jobs), checks the sums and the exact list of six files, adds
      build provenance attestations and creates a draft release with the notes from that
      section; it stops if the section is missing, empty or undated. The notes end with a line
-     saying the Linux aarch64 files follow.
-   The same tag also starts `.github/workflows/release-arm.yml` (see below).
+     saying the Linux aarch64 files follow, then the block "Tested before release": what ran
+     on the tagged commit, and [what no release job tests](release-test-plan.md#what-no-release-job-tests).
+     The job `tested` makes that text with read rights only (`.github/scripts/tested-before-release.sh`,
+     which counts the job records). A figure that cannot be read is left out, and a missing block never
+     stops a release: both jobs warn.
+   The same tag also starts `.github/workflows/release-arm.yml` (see below). A release candidate tag
+   (`vX.Y.Z-rcN` or `vX.Y.Z-rc.N`) starts neither workflow, and `release-arm.yml` refuses one given by hand.
 3. Check the draft and publish it. The crates need no hand step: the `crates` job of `release.yml`
    runs after `publish` on the same tag, enters the environment `release` and gets a short-lived
    crates.io token by trusted publishing (`rust-lang/crates-io-auth-action`; crates.io trusts
