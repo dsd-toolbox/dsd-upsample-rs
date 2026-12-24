@@ -2,9 +2,9 @@
 
 # DSD512 and DSD1024 output: design note
 
-Status: **proposal, written before any code** (issue #71). No figure on this page is a
-measurement unless it says so; every "estimate" is replaced by a measured value in the
-validation report before the rates ship. Choices the issue left open are marked **Decision**,
+Status: **built and shipped in 0.2.0, measured on 23 December 2026** ([figures](quality/dsd512-1024.md)). The
+rest of this page is the proposal written before any code (issue #71). No figure in it is a
+measurement unless it says so. Choices the issue left open are marked **Decision**,
 each with the reason.
 
 ## Contents
@@ -199,35 +199,31 @@ the owner-visible decision recorded in the item; it is never dropped.
 - **Inputs:** each of DSF (DSD64, 128, 256), DFF, WAV (44.1 to 384 kHz) and FLAC, to both rates.
 - **CI:** a short profile (a subset: 1 kHz tones, an idle test, one overload burst, one 30 s
   music extract, determinism hash) runs on every change under the signal path
-  (`crates/dsd-upsample/src/{filters,modulator,tables}.rs`, `tools/modulator`, `tools/gen_tables.py`).
+  (`crates/dsd-dsp/src/{filters,modulator,tables}.rs`, `tools/modulator`, `tools/gen_tables.py`).
   The long form (the full set, the corpus albums, the hot set) runs before a release.
 - **Report:** committed in `docs/quality/` with the dsd-measure version, the commit and the
   host, in the format of the earlier reports there.
 
-### Step 6 preparation (status 14 Dec 2026)
+### Result (23 Dec 2026)
 
-What is known and what is not, so the validation run can start when the measurement side is ready:
+The validation is done and published: [DSD512 and DSD1024: measured quality](quality/dsd512-1024.md). It uses
+dsd-measure's `modcheck` on the converter's own output, in the full form, for every order from PCM and for the
+default order from DSD64. All rows are inside their limits. `tools/quality/modcheck.py` repeats it, and the
+short form belongs to every release candidate ([release test plan](release-test-plan.md), item 7).
 
-- **Kit facts (from the dsd-measure item, 13 Dec):** dsd-measure 0.1.4
-  `modcheck --reference --form gate --rates 64 128 256 512 1024` judged the kit's own reference
-  modulator: form gate, DSD512 pass, DSD1024 pass (x86_64, 117 s, 662 MiB peak). This shows the
-  kit can judge both rates within limits the reference meets. **It says nothing about this
-  converter's output yet.**
-- **Inputs to produce here:** the gate signals rendered by this converter at `--rate 512` and
-  `--rate 1024` (`dsd-upsample IN OUT.dsf --rate 512|1024`). `dsd-upsample gen` writes DSD64, 128
-  and 256 only, so the inputs are DSD256 `gen` tones (and the existing test sources) converted up;
-  a `gen` rate of 512/1024 is not needed and is not added.
-- **Command shape for the converter's output:** `modcheck` with the converter's renders in place of
-  the reference modulator, once the companion item offers that mode. Until then the
-  converter-side checks that exist here (`tools/modulator/oob_check.py`, the golden hashes, the
-  stability runs) are the only evidence, and the README keeps the "not yet quality-checked" wording
-  (release 0.2.0, #199).
-- **Where the report goes:** `docs/quality/dsd512-1024.md`, with the dsd-measure version, this
-  repository's commit and the host, one table for DSD64 to DSD1024 side by side, and each limit of
-  the table above marked pass or fail. A failing line is fixed or recorded as an exception, never
-  dropped.
-- **Waiting on:** the companion item (modcheck judging the converter's own output; the full form;
-  x86_64 against aarch64). Nothing in this repository can close that step before it.
+Against the plan above:
+
+- **Not lower than DSD256 in the audio band:** met on every noise, distortion and level row, at both rates.
+- **Idle tones:** met. At DSD1024 the largest line with a very quiet input on a DC offset is higher than at
+  DSD256 (−180.7 against −185.9 dBFS), and inside this plan's limit (the DSD256 noise floor plus 6 dB,
+  −176.8 dBFS). The meter's own run reads −182.4 dBFS there.
+- **Recovery after a burst:** as fast as at DSD256, at both rates: the first window after the burst already
+  reads the final value. At DSD1024 that value is 2.6 dB lower than without the burst (174.6 against 177.2 dB of
+  dynamic range, limit 3 dB). It is a second steady level, not a tail; the
+  [report](quality/dsd512-1024.md#what-the-figures-say) has the figures.
+- **Real material:** the complete albums were not run.
+- **Out-of-band noise against the design tool's prediction:** measured with `tools/modulator/oob_check.py` in the
+  [research spike](research/dsd512-dsd1024-spike.md), not repeated here.
 
 ## Downstream: sacdfs
 

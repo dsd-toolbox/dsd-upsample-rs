@@ -26,14 +26,14 @@ fn silent_dsf(path: &Path, samples: u64, pad: u8) {
 }
 
 fn scratch() -> (tempfile::TempDir, PathBuf) {
-    let t = tempfile::tempdir().unwrap();
+    let t = tempfile::Builder::new().prefix("dsdup-").tempdir().unwrap();
     let d = t.path().to_path_buf();
     (t, d)
 }
 
 #[test]
 fn padding_bits_are_not_audio() {
-    let (_d_guard, d) = scratch();
+    let (_guard, d) = scratch();
     let samples = 8 * 35_280 + 3; // 0.1 s of DSD64 and 3 samples
     let (zero, idle) = (d.join("zero.dsf"), d.join("idle.dsf"));
     silent_dsf(&zero, samples, 0x00);

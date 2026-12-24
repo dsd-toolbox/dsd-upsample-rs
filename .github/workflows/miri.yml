@@ -1,0 +1,40 @@
+# Full Miri of the C interface tests, split into five jobs that run side by side.
+# One job was about 70 minutes of execution. The slowest shard is about 15 minutes of tests,
+# plus one compile. Runs nightly, by hand, and on v* tags (never on push to main or on pull
+# requests). Pull requests run only the short subset; see docs/ci.md.
+name: Miri
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  FUZZ_NIGHTLY: nightly-2026-11-01
+jobs:
+  miri:
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$FUZZ_NIGHTLY" --profile minimal --component miri,rust-src && rustup default "$FUZZ_NIGHTLY"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          prefix-key: miri
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+      - name: Miri shard
+        run: .github/scripts/miri-capi.sh "capi:${SHARD}/5"
+        env:
+          SHARD: ${{ matrix.shard }}
+          MIRIFLAGS: -Zmiri-strict-provenance

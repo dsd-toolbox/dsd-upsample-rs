@@ -35,6 +35,7 @@ fn run(input: Input, mult: u32, opts: &Options) -> (Vec<u8>, dsd_upsample::Repor
     let ch = match &input {
         Input::Dsd(r) => r.info().channels,
         Input::Pcm(r) => r.info().channels,
+        _ => unreachable!(),
     };
     let mut w = DsfWriter::new(Cursor::new(Vec::new()), ch, 44_100 * mult, None).unwrap();
     let rep = convert(input, &mut w, opts).unwrap();
@@ -425,17 +426,20 @@ fn hot_input_is_limited_not_unstable() {
 fn bad_options_are_errors() {
     let input = dsd_input(64, &sine(-6.0, 0.01));
     for o in [
-        Options {
-            order: 4,
-            ..Options::new(Output::Dsd { mult: 256 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.order = 4;
+            o
         },
-        Options {
-            gain_db: 30.0,
-            ..Options::new(Output::Dsd { mult: 256 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.gain_db = 30.0;
+            o
         },
-        Options {
-            input_limit: Some(0.0),
-            ..Options::new(Output::Dsd { mult: 128 })
+        {
+            let mut o = Options::new(Output::Dsd { mult: 128 });
+            o.input_limit = Some(0.0);
+            o
         },
         Options::new(Output::Dsd { mult: 2048 }),
     ] {
@@ -447,8 +451,9 @@ fn bad_options_are_errors() {
 /// Converting a file onto itself (same path, or a hard link) is refused and leaves it intact.
 #[test]
 fn output_onto_input_is_refused() {
-    let _dir_guard = tempfile::tempdir().unwrap();
-    let dir = _dir_guard.path().to_path_buf();
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("in.dsf");
     let bytes = dsd_input(64, &sine(-6.0, 0.01));
     std::fs::write(&p, &bytes).unwrap();
@@ -481,21 +486,24 @@ fn hostile_options_are_errors() {
         -120.5,
         1e308,
     ] {
-        bad.push(Options {
-            gain_db: g,
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.gain_db = g;
+            o
         });
     }
     for l in [f64::NAN, 0.0, -0.5, 1.000_001, f64::INFINITY] {
-        bad.push(Options {
-            input_limit: Some(l),
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.input_limit = Some(l);
+            o
         });
     }
     for order in [0, 1, 4, 9, usize::MAX] {
-        bad.push(Options {
-            order,
-            ..base.clone()
+        bad.push({
+            let mut o = base.clone();
+            o.order = order;
+            o
         });
     }
     for mult in [0, 1, 32, 127, 2048, 4096, u32::MAX] {
@@ -760,8 +768,9 @@ fn unequal_channel_lengths_are_an_error() {
 #[test]
 fn file_output_container_and_tags() {
     use dsd_upsample::{convert_file_to, Container, FileOutput};
-    let _dir_guard = tempfile::tempdir().unwrap();
-    let dir = _dir_guard.path().to_path_buf();
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 0.01))).unwrap();
     let out = dir.join("out.tmp");
@@ -769,35 +778,27 @@ fn file_output_container_and_tags() {
         ("title".to_string(), "T".to_string()),
         ("SOURCE".to_string(), "x".to_string()),
     ];
-    let file = FileOutput {
-        container: Some(Container::Dsf),
-        tags: tags.clone(),
-        no_overwrite: false,
-        salvage_note: false,
-    };
+    let mut file = FileOutput::default();
+    file.container = Some(Container::Dsf);
+    file.tags = tags.clone();
     let o = Options::new(Output::Dsd { mult: 128 });
     convert_file_to(&inp, &out, &o, &file, &mut Discard, &NO).unwrap();
     let r = DsfReader::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).unwrap();
     assert_eq!(
         r.metadata(),
-        Some(&dsd_upsample::id3::tag(&tags).unwrap()[..])
+        Some(&dsd_upsample::dsd2pcm::id3::write_v24_utf8(&tags).unwrap()[..])
     );
     // DFF and WAV output take no tags
     for c in [Container::Dff, Container::Wav] {
-        let f = FileOutput {
-            container: Some(c),
-            tags: tags.clone(),
-            no_overwrite: false,
-            salvage_note: false,
-        };
+        let mut f = FileOutput::default();
+        f.container = Some(c);
+        f.tags = tags.clone();
         assert!(convert_file_to(&inp, &out, &o, &f, &mut Discard, &NO).is_err());
     }
     // no_overwrite: the existing output is refused and left as it was
     let before = std::fs::read(&out).unwrap();
-    let f = FileOutput {
-        no_overwrite: true,
-        ..FileOutput::default()
-    };
+    let mut f = FileOutput::default();
+    f.no_overwrite = true;
     let dsf_out = dir.join("out.dsf");
     std::fs::write(&dsf_out, &before).unwrap();
     assert!(convert_file_to(&inp, &dsf_out, &o, &f, &mut Discard, &NO).is_err());
@@ -808,8 +809,9 @@ fn file_output_container_and_tags() {
 #[test]
 fn pcm_output_progress_and_cancel() {
     use dsd_upsample::dsd2pcm::PcmRate;
-    let _dir_guard = tempfile::tempdir().unwrap();
-    let dir = _dir_guard.path().to_path_buf();
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
     let inp = dir.join("in.dsf");
     std::fs::write(&inp, dsd_input(64, &sine(-6.0, 1.0))).unwrap();
     let out = dir.join("out.wav");
@@ -913,8 +915,9 @@ fn input_mean_measures_the_dc_offset() {
 /// output).
 #[test]
 fn zero_sample_header_with_data_is_refused() {
-    let _d_guard = tempfile::tempdir().unwrap();
-    let d = _d_guard.path().to_path_buf();
+    let _guard = tempfile::tempdir().unwrap();
+    let d = _guard.path().to_path_buf();
+    std::fs::create_dir_all(&d).unwrap();
     let mut bad = dsd_input(64, &sine(-6.0, 0.1));
     bad[64..72].copy_from_slice(&0u64.to_le_bytes());
     let data = u64::from_le_bytes(bad[84..92].try_into().unwrap()) - 12;

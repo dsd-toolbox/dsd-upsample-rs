@@ -22,6 +22,7 @@ use std::time::Instant;
 const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256|512|1024 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
+                      [--modulator crfb|second-order]
                       [--dither] [--limit FRACTION] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
                       [--salvage-note] [--room FILE]...
@@ -35,7 +36,7 @@ resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
---filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
+--modulator picks the modulator (default crfb; second-order ignores --order; DSD output only; --list-modulators). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
 DSD64 input is decimated with a 140 dB Kaiser filter; --cutoff selects dsd2pcm's
 filters instead (the PCM-output filters; PCM output default 40). gen levels are dB re 0 dB SACD for DSD (at most +3.1, the Super Audio CD peak level; above 0 a second-order modulator makes the tone, with more noise in the audio band) and
 dBFS for WAV. With --out-dir, every IN is converted to DIR/<name>.<format> (default dsf,
@@ -62,7 +63,8 @@ length, reason) and, with --json, in the done event (damaged, gaps); exit status
 file was converted with damage. Formats without checksums (DSF, DFF, WAV) show no damage in the
 middle of the data. --salvage-note (DSF output) also writes a `salvage` note into the tag of a
 damaged file: gap count, missing samples and the first gap; a tag carried over from a DSF input is kept
-as it is, without the note. --help (-h) prints this text, --version (-V) the version.
+as it is, without the note. --help (-h) prints this text, --version (-V) the version, --list-filters and
+--list-modulators the registered filters and modulators (name, description).
 
 Exit status: 0 success, 1 a conversion or I/O error (in batch mode: any file failed),
 2 a usage error (the command line is invalid; nothing was converted), 3 converted with
@@ -91,15 +93,14 @@ fn cancelled() -> bool {
 }
 
 /// The first Ctrl-C cancels cleanly; a second one quits at once with status 130 (a temporary
-/// `.dsd-upsample-XXXXXX.part` file may then stay behind). Also SIGTERM and, on Unix,
-/// SIGHUP (Ctrl-Break and SIGTERM on Windows).
+/// `.dsd-upsample-XXXXXX.part` file may then stay behind). Also SIGTERM and, on Unix, SIGHUP.
 fn install_cancel_handler() {
     use signal_hook::consts::{SIGINT, SIGTERM};
     static SIGNALS: AtomicUsize = AtomicUsize::new(0);
     #[cfg(unix)]
     let signals = [SIGINT, SIGTERM, signal_hook::consts::SIGHUP];
-    #[cfg(windows)]
-    let signals = [SIGINT, SIGTERM, signal_hook::consts::SIGBREAK];
+    #[cfg(not(unix))]
+    let signals = [SIGINT, SIGTERM];
     for sig in signals {
         // Without a handler (registration can fail), the signal keeps its default effect.
         //
@@ -258,6 +259,7 @@ fn report_size_warning(rep: &dsd_upsample::Report, output: Output) -> Option<Str
     match output {
         Output::Dsd { .. } => size_warning(rep.out_samples, rep.counters.len()),
         Output::Pcm(_) => None,
+        _ => None,
     }
 }
 
@@ -373,12 +375,11 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     if same_file(inp, out) {
         return Err(usage(format!("output {} is the input file", shown(out))));
     }
-    let file = FileOutput {
-        container: format,
-        tags: a.tags.clone(),
-        no_overwrite: a.flag("--no-overwrite"),
-        salvage_note: a.flag("--salvage-note"),
-    };
+    let mut file = FileOutput::default();
+    file.container = format;
+    file.tags = a.tags.clone();
+    file.no_overwrite = a.flag("--no-overwrite");
+    file.salvage_note = a.flag("--salvage-note");
     let t = Instant::now();
     let rep = convert_file_to(
         inp,
@@ -498,6 +499,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
         (Some(f @ ("dsf" | "dff")), Output::Dsd { .. }) => f,
         (Some("wav"), Output::Pcm(_)) => "wav",
         (Some(f), _) => return Err(usage(format!("--format {f} does not fit --rate"))),
+        (None, _) => return Err(usage("unsupported output kind")),
     };
     let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::new();
     for inp in &a.pos {
@@ -559,11 +561,9 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some((inp, out)) = jobs.get(i) else { break };
                 let t = Instant::now();
-                let file = FileOutput {
-                    no_overwrite: a.flag("--no-overwrite"),
-                    salvage_note: a.flag("--salvage-note"),
-                    ..FileOutput::default()
-                };
+                let mut file = FileOutput::default();
+                file.no_overwrite = a.flag("--no-overwrite");
+                file.salvage_note = a.flag("--salvage-note");
                 let last = std::sync::atomic::AtomicU64::new(0);
                 let mut tick = FnProgress::new(&CANCEL, |done: u64, total: u64| {
                     let pct = (done * 100).checked_div(total).unwrap_or(100);
@@ -741,6 +741,17 @@ fn main() -> ExitCode {
         println!("dsd-upsample {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    for (flag, list) in [
+        ("--list-filters", dsd_upsample::registry::filters()),
+        ("--list-modulators", dsd_upsample::registry::modulators()),
+    ] {
+        if before_end(&args).any(|a| a == flag) {
+            for e in list {
+                println!("{}\t{}", e.name, e.description);
+            }
+            return ExitCode::SUCCESS;
+        }
+    }
     if before_end(&args).any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
@@ -783,8 +794,9 @@ mod tests {
     /// it sets the process-wide cancel flag.
     #[test]
     fn ctrl_c_counts_only_while_converting() {
-        let tmpdir = tempfile::tempdir().unwrap();
-        let d = tmpdir.path().to_path_buf();
+        let _guard = tempfile::tempdir().unwrap();
+        let d = _guard.path().to_path_buf();
+        std::fs::create_dir_all(&d).unwrap();
         let inp = d.join("in.dsf");
         let s = Sine {
             freq: 1000,

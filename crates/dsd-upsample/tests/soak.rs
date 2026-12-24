@@ -109,8 +109,9 @@ fn soak_threads_return_and_memory_plateaus() {
         n >= 8,
         "SOAK_N={n}: needs at least 8 conversions (one of each kind)"
     );
-    let _dir_guard = tempfile::tempdir().unwrap();
-    let dir = _dir_guard.path().to_path_buf();
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = _guard.path().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
     let dsf64 = dsf_bytes(64, &sine(2, 0.4, -6.0));
     let dsf128 = dsf_bytes(128, &sine(2, 0.2, -6.0));
     // 44.1 kHz-family input and 48 kHz-family input (through the resampler), in turn

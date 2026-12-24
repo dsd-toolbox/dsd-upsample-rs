@@ -19,7 +19,7 @@ use dsd_upsample::dsd2pcm::progress::FnProgress;
 use dsd_upsample::modulator::Counters;
 use dsd_upsample::{
     convert_file_to, is_cancelled, Band, Error, FileOutput, FilterPreset, Gap, GapReason,
-    InputFormat, Options, Output, Room, Stream,
+    InputFormat, ModulatorKind, Options, Output, Room, Stream,
 };
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -61,11 +61,19 @@ pub const DSDUP_FILTER_MINIMUM: u32 = 1;
 pub const DSDUP_FILTER_APODIZING: u32 = 2;
 pub const DSDUP_FILTER_LONG: u32 = 3;
 
+/// `DSDUP_MODULATOR_*`: the entries of the modulator registry (`dsdup_registry_entry`, kind 1),
+/// in the same order.
+pub const DSDUP_MODULATOR_CRFB: u32 = 0;
+pub const DSDUP_MODULATOR_SECOND_ORDER: u32 = 1;
+
 pub const DSDUP_MAX_CHANNELS: usize = 6;
 
 /// Size of `dsdup_settings` in ABI 1.0 (up to and including `band`): the smallest struct a
 /// caller may pass. Fields after it read as 0 (their defaults) from a struct that ends there.
 const SETTINGS_V1_SIZE: usize = 48;
+
+/// Bytes of `dsdup_settings.modulator_name`, the terminating NUL included.
+pub const MODULATOR_NAME_LEN: usize = 32;
 
 /// `dsdup_settings`.
 #[repr(C)]
@@ -85,8 +93,14 @@ pub struct DsdupSettings {
     pub band: u32,
     /// `DSDUP_FILTER_*`: the audio-band filter; 0 (linear phase) is the default.
     pub filter: u32,
-    /// Must be 0 (fills the struct's tail, so there is no implicit padding).
-    pub reserved: u32,
+    /// `DSDUP_MODULATOR_*`: the modulator, an index into the modulator registry; 0 (the CRFB
+    /// modulator) is the default. Fills the struct's tail, so there is no implicit padding.
+    pub modulator: u32,
+    /// The modulator by registry name, NUL-terminated (at most 31 characters); an empty name
+    /// (all zero bytes, the default) uses `modulator`. A non-empty name wins over `modulator`;
+    /// an unknown name is refused. A byte array, not a pointer, so the layout is the same on
+    /// every target and the struct has no padding.
+    pub modulator_name: [u8; MODULATOR_NAME_LEN],
 }
 
 /// `dsdup_counters`.
@@ -135,8 +149,8 @@ pub struct DsdupGap {
 // header's `_Static_assert`s.
 const _: () = {
     use std::mem::{offset_of, size_of};
-    assert!(size_of::<DsdupSettings>() == 56);
-    assert!(size_of::<DsdupSettings>() == 4 * 4 + 2 * 8 + 6 * 4);
+    assert!(size_of::<DsdupSettings>() == 88);
+    assert!(size_of::<DsdupSettings>() == 4 * 4 + 2 * 8 + 6 * 4 + MODULATOR_NAME_LEN);
     assert!(SETTINGS_V1_SIZE == 48);
     assert!(offset_of!(DsdupSettings, struct_size) == 0);
     assert!(offset_of!(DsdupSettings, output) == 4);
@@ -149,7 +163,8 @@ const _: () = {
     assert!(offset_of!(DsdupSettings, no_overwrite) == 40);
     assert!(offset_of!(DsdupSettings, band) == 44);
     assert!(offset_of!(DsdupSettings, filter) == 48);
-    assert!(offset_of!(DsdupSettings, reserved) == 52);
+    assert!(offset_of!(DsdupSettings, modulator) == 52);
+    assert!(offset_of!(DsdupSettings, modulator_name) == 56);
     assert!(size_of::<DsdupCounters>() == 24);
     assert!(size_of::<DsdupReport>() == 224);
     assert!(size_of::<DsdupReport>() == 4 + 4 + 8 + 8 + 4 + 4 + DSDUP_MAX_CHANNELS * (24 + 8));
@@ -249,7 +264,8 @@ fn defaults(output: u32) -> Result<DsdupSettings, Fail> {
         no_overwrite: 0,
         band: DSDUP_BAND_AUDIO,
         filter: DSDUP_FILTER_LINEAR,
-        reserved: 0,
+        modulator: DSDUP_MODULATOR_CRFB,
+        modulator_name: [0; MODULATOR_NAME_LEN],
     })
 }
 
@@ -328,9 +344,30 @@ fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
         DSDUP_FILTER_LONG => FilterPreset::Long,
         v => return Err(invalid(format!("filter {v}: not a DSDUP_FILTER_* value"))),
     };
-    if s.reserved != 0 {
-        return Err(invalid("settings.reserved must be 0"));
-    }
+    o.modulator = if s.modulator_name[0] != 0 {
+        let Some(end) = s.modulator_name.iter().position(|&b| b == 0) else {
+            return Err(invalid(
+                "modulator_name is not NUL-terminated within 32 bytes".to_string(),
+            ));
+        };
+        let name = std::str::from_utf8(&s.modulator_name[..end]).unwrap_or("");
+        ModulatorKind::from_name(name).ok_or_else(|| {
+            invalid(format!(
+                "modulator_name {:?}: not a modulator name; see dsdup_registry_entry(1, ...)",
+                String::from_utf8_lossy(&s.modulator_name[..end])
+            ))
+        })?
+    } else {
+        match s.modulator {
+            DSDUP_MODULATOR_CRFB => ModulatorKind::Crfb,
+            DSDUP_MODULATOR_SECOND_ORDER => ModulatorKind::SecondOrder,
+            v => {
+                return Err(invalid(format!(
+                    "modulator {v}: not a DSDUP_MODULATOR_* value"
+                )))
+            }
+        }
+    };
     o.gain_db = s.gain_db;
     o.input_limit = (s.input_limit != 0.0).then_some(s.input_limit);
     o.dither = s.dither != 0;
@@ -371,6 +408,55 @@ fn counters(c: &Counters) -> DsdupCounters {
 #[no_mangle]
 pub extern "C" fn dsdup_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
+fn registry_list(kind: u32) -> Result<&'static [dsd_upsample::registry::Entry], Fail> {
+    match kind {
+        0 => Ok(dsd_upsample::registry::filters()),
+        1 => Ok(dsd_upsample::registry::modulators()),
+        _ => Err(invalid(format!(
+            "kind {kind}: 0 (filters) or 1 (modulators)"
+        ))),
+    }
+}
+
+/// The number of registered filters (`kind` 0) or modulators (`kind` 1), or -1 for another
+/// kind.
+#[no_mangle]
+pub extern "C" fn dsdup_registry_count(kind: u32) -> i32 {
+    registry_list(kind).map_or(-1, |l| l.len() as i32)
+}
+
+/// Writes entry `index` of the list to `buf` (`cap` bytes) as `name`, a tab and the
+/// one-line description, NUL-terminated, and returns `DSDUP_OK`; an error code if `kind`
+/// or `index` is out of range or `buf` is too small.
+///
+/// # Safety
+/// `buf` is writable for `cap` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn dsdup_registry_entry(
+    kind: u32,
+    index: u32,
+    buf: *mut c_char,
+    cap: usize,
+) -> i32 {
+    guard(|| {
+        let list = registry_list(kind)?;
+        let e = list
+            .get(index as usize)
+            .ok_or_else(|| invalid(format!("index {index} is out of range")))?;
+        let text = format!("{}\t{}", e.name, e.description);
+        if buf.is_null() || text.len() >= cap {
+            return Err(invalid("buffer is missing or too small".to_string()));
+        }
+        // SAFETY: `buf` is writable for `cap` bytes (caller contract) and
+        // `text.len() + 1 <= cap`.
+        unsafe {
+            std::ptr::copy_nonoverlapping(text.as_ptr(), buf.cast::<u8>(), text.len());
+            *buf.add(text.len()) = 0;
+        }
+        Ok(())
+    })
 }
 
 /// The last error on this thread.
@@ -521,6 +607,8 @@ pub unsafe extern "C" fn dsdup_convert_file_salvage_sized(
                 reason: match g.reason {
                     GapReason::Truncated => DSDUP_GAP_TRUNCATED,
                     GapReason::Corrupt => DSDUP_GAP_CORRUPT,
+                    // a reason added later: the C ABI has these two values only
+                    _ => DSDUP_GAP_CORRUPT,
                 },
                 reserved: 0,
             };
@@ -586,10 +674,8 @@ unsafe fn convert_file_impl(
             std::mem::size_of::<DsdupReport>()
         )));
     }
-    let file = FileOutput {
-        no_overwrite: st.no_overwrite != 0,
-        ..FileOutput::default()
-    };
+    let mut file = FileOutput::default();
+    file.no_overwrite = st.no_overwrite != 0;
     let user = UserData(user);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut cb = FnProgress::new(&cancel, move |done: u64, total: u64| match progress {
@@ -759,10 +845,14 @@ pub unsafe extern "C" fn dsdup_room_peak_gain_db(room: *const DsdupRoom, gain_db
 /// `room` is NULL or from `dsdup_room_load` or `dsdup_room_from_taps`, not freed before.
 #[no_mangle]
 pub unsafe extern "C" fn dsdup_room_free(room: *mut DsdupRoom) {
-    if !room.is_null() {
+    if room.is_null() {
+        return;
+    }
+    // A panic in a destructor must not cross the boundary.
+    let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: from Box::into_raw, freed once (caller contract).
         drop(unsafe { Box::from_raw(room) });
-    }
+    }));
 }
 
 /// `dsdup_convert_file` with a room-correction filter (`room` may be NULL: none); the
@@ -1340,28 +1430,52 @@ mod tests {
     }
 
     /// A free from the output callback during finish: no further callback, DSDUP_OK, and
-    /// out_samples is not written.
-    #[test]
-    fn no_callback_after_free_in_finish() {
-        let cases = [
-            (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
-            (DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128),
-            (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
-            (DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64),
-        ];
-        // Under Miri (about 1,000 times slower) one DSD and one PCM case: they reach the same
-        // unsafe blocks (push_dsd, push_pcm, finish, free inside the callback) as the four.
-        #[cfg(miri)]
-        let cases = [cases[1], cases[3]];
-        for (kind, rate, out) in cases {
-            let (calls, _, r, n) = finish_with(false, kind, rate, out);
+    /// out_samples is not written. Each long conversion is its own test so a full Miri run
+    /// can put them in different jobs. The two short conversions run only outside Miri;
+    /// they hit the same unsafe blocks.
+    fn assert_no_callback(free: bool, kind: u32, rate: u32, out: u32) {
+        let (calls, after, r, n) = finish_with(free, kind, rate, out);
+        if free {
+            assert_eq!((calls, after, r, n), (1, 0, DSDUP_OK, 12345));
+        } else {
             assert_eq!(r, DSDUP_OK);
             assert_ne!(n, 12345);
             eprintln!("kind {kind} rate {rate} out {out}: finish emits {calls} time(s)");
             assert!(calls >= 1);
-            let (calls, after, r, n) = finish_with(true, kind, rate, out);
-            assert_eq!((calls, after, r, n), (1, 0, DSDUP_OK, 12345));
         }
+    }
+
+    /// DSD 2.8 MHz to DSD256, and PCM 44.1 kHz to DSD256.
+    #[cfg(not(miri))]
+    #[test]
+    fn no_callback_native_only_cases() {
+        for (kind, rate, out) in [
+            (DSDUP_IN_DSD, 2_822_400, DSDUP_OUT_DSD256),
+            (DSDUP_IN_PCM, 44_100, DSDUP_OUT_DSD256),
+        ] {
+            assert_no_callback(false, kind, rate, out);
+            assert_no_callback(true, kind, rate, out);
+        }
+    }
+
+    #[test]
+    fn no_callback_dsd128_finish() {
+        assert_no_callback(false, DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128);
+    }
+
+    #[test]
+    fn no_callback_dsd128_free() {
+        assert_no_callback(true, DSDUP_IN_DSD, 11_289_600, DSDUP_OUT_DSD128);
+    }
+
+    #[test]
+    fn no_callback_pcm352_finish() {
+        assert_no_callback(false, DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64);
+    }
+
+    #[test]
+    fn no_callback_pcm352_free() {
+        assert_no_callback(true, DSDUP_IN_PCM, 352_800, DSDUP_OUT_DSD64);
     }
 
     /// What the output callback sees when it queries its own stream.
@@ -1492,7 +1606,7 @@ mod tests {
         let read = unsafe { super::settings(small.as_ptr().cast()) }
             .map_err(|f| f.0)
             .unwrap();
-        assert_eq!((read.filter, read.reserved), (0, 0));
+        assert_eq!((read.filter, read.modulator), (0, 0));
         assert_eq!(read.output, DSDUP_OUT_DSD128);
         // every byte of the struct is written: garbage and zeros before give the same bytes
         let (mut a, mut z) = ([0xcdu8; OURS], [0u8; OURS]);
@@ -1502,11 +1616,10 @@ mod tests {
             assert_eq!(r, DSDUP_OK);
         }
         assert_eq!(a, z);
-        assert_eq!(&a[44..56], &[0; 12]);
+        assert_eq!(&a[44..88], &[0; 44]);
     }
 
-    /// `filter`: the four names map to the library's presets; other values and a nonzero
-    /// `reserved` are refused.
+    /// `filter`: the four names map to the library's presets; other values are refused.
     #[test]
     fn filter_values() {
         let mut s = settings(DSDUP_OUT_DSD128);
@@ -1522,9 +1635,47 @@ mod tests {
         }
         s.filter = 4;
         assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
-        s.filter = 0;
-        s.reserved = 1;
+    }
+
+    /// `modulator`: the registry entries map to the library's kinds, in registry order;
+    /// other values are refused.
+    #[test]
+    fn modulator_values() {
+        let mut s = settings(DSDUP_OUT_DSD128);
+        assert_eq!(s.modulator, DSDUP_MODULATOR_CRFB);
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::Crfb));
+        s.modulator = DSDUP_MODULATOR_SECOND_ORDER;
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::SecondOrder));
+        for (i, k) in ModulatorKind::ALL.iter().enumerate() {
+            s.modulator = i as u32;
+            assert!(options_of(&s).is_ok_and(|o| o.modulator == *k));
+        }
+        s.modulator = ModulatorKind::ALL.len() as u32;
         assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
+    }
+
+    /// `modulator_name`: every registry name selects its kind (and wins over `modulator`);
+    /// an unknown or unterminated name is refused.
+    #[test]
+    fn modulator_name_values() {
+        let set = |s: &mut DsdupSettings, n: &[u8]| {
+            s.modulator_name = [0; MODULATOR_NAME_LEN];
+            s.modulator_name[..n.len()].copy_from_slice(n);
+        };
+        let mut s = settings(DSDUP_OUT_DSD128);
+        s.modulator = 99; // ignored while a name is set
+        for k in ModulatorKind::ALL {
+            set(&mut s, k.name().as_bytes());
+            assert!(options_of(&s).is_ok_and(|o| o.modulator == k));
+        }
+        set(&mut s, b"nope");
+        let e = options_of(&s).unwrap_err();
+        assert_eq!(e.0, DSDUP_ERR_INVALID_ARGUMENT);
+        s.modulator_name = [b'a'; MODULATOR_NAME_LEN];
+        assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
+        s.modulator_name = [0; MODULATOR_NAME_LEN];
+        s.modulator = DSDUP_MODULATOR_SECOND_ORDER;
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::SecondOrder));
     }
 
     /// `band`: 0 (the default) is accepted; 1 (reserved) and anything else are refused.
@@ -1537,5 +1688,242 @@ mod tests {
             s.band = v;
             assert!(options_of(&s).is_err_and(|f| f.0 == DSDUP_ERR_INVALID_ARGUMENT));
         }
+    }
+
+    /// The room-filter entry points with good and bad arguments and the peak gain.
+    /// No files; runs under Miri.
+    #[test]
+    fn room_from_taps_and_peak() {
+        let taps = [1.0f64, 0.25, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0];
+        let two: Vec<f64> = taps.iter().chain(taps.iter()).copied().collect();
+        let mut room: *mut DsdupRoom = std::ptr::NonNull::dangling().as_ptr();
+        // SAFETY (all calls below): pointers are NULL, or valid for the sizes passed.
+        unsafe {
+            // NULL out pointer; NULL taps (the out pointer is cleared).
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, taps.as_ptr(), std::ptr::null_mut()),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, std::ptr::null(), &mut room),
+                DSDUP_ERR_NULL
+            );
+            assert!(room.is_null());
+            // Channel counts 0 and 7, taps 0 and too many, rate, non-finite, all zeros.
+            for ch in [0u32, 7] {
+                assert_eq!(
+                    dsdup_room_from_taps(44_100, ch, 1, two.as_ptr(), &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            for frames in [0usize, dsd_upsample::room::MAX_TAPS + 1] {
+                assert_eq!(
+                    dsdup_room_from_taps(44_100, 1, frames, two.as_ptr(), &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            assert_eq!(
+                dsdup_room_from_taps(48_000, 1, 8, taps.as_ptr(), &mut room),
+                DSDUP_ERR_INVALID_ARGUMENT
+            );
+            for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let mut t = taps;
+                t[3] = bad;
+                assert_eq!(
+                    dsdup_room_from_taps(44_100, 1, 8, t.as_ptr(), &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            let zeros = [0.0f64; 8];
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, zeros.as_ptr(), &mut room),
+                DSDUP_ERR_INVALID_ARGUMENT
+            );
+            assert!(room.is_null());
+
+            // Good: mono and stereo.
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 8, taps.as_ptr(), &mut room),
+                DSDUP_OK
+            );
+            assert!(!room.is_null());
+            dsdup_room_free(room);
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 2, 8, two.as_ptr(), &mut room),
+                DSDUP_OK
+            );
+
+            // Peak gain: NULL arguments, then the value.
+            let mut g = 1234.0f64;
+            assert_eq!(
+                dsdup_room_peak_gain_db(std::ptr::null(), &mut g),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(
+                dsdup_room_peak_gain_db(room, std::ptr::null_mut()),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(g, 1234.0);
+            assert_eq!(dsdup_room_peak_gain_db(room, &mut g), DSDUP_OK);
+            assert!(g.is_finite() && g > 0.0, "peak gain {g}");
+
+            dsdup_room_free(room);
+        }
+    }
+
+    /// A stream made with a room keeps its own reference after `dsdup_room_free`. Not run
+    /// under Miri: a stream's filter design is too slow there (as for the short
+    /// conversions above); the room entry points are run by the test before it.
+    #[cfg(not(miri))]
+    #[test]
+    fn room_stream_outlives_room_handle() {
+        let taps = [1.0f64, 0.25, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0];
+        let two: Vec<f64> = taps.iter().chain(taps.iter()).copied().collect();
+        let mut room: *mut DsdupRoom = std::ptr::null_mut();
+        // SAFETY (all calls below): pointers are NULL, or valid for the sizes passed.
+        unsafe {
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 2, 8, two.as_ptr(), &mut room),
+                DSDUP_OK
+            );
+            // A stream with the room; free the room before pushing and finishing.
+            let s = settings(DSDUP_OUT_DSD256);
+            let mut st = std::ptr::null_mut();
+            assert_eq!(
+                dsdup_stream_new_room(
+                    &s,
+                    room,
+                    DSDUP_IN_PCM,
+                    44_100,
+                    2,
+                    Some(count),
+                    std::ptr::null_mut(),
+                    &mut st
+                ),
+                DSDUP_OK
+            );
+            assert!(!st.is_null());
+            dsdup_room_free(room);
+            dsdup_room_free(std::ptr::null_mut()); // NULL is ignored
+            let x = [0.1f64; 400];
+            let ch = [x.as_ptr(), x.as_ptr()];
+            let frames = x.len();
+            assert_eq!(dsdup_stream_push_pcm(st, ch.as_ptr(), frames), DSDUP_OK);
+            let mut n = 0u64;
+            assert_eq!(dsdup_stream_finish(st, &mut n), DSDUP_OK);
+            dsdup_stream_free(st);
+
+            // A NULL room means none;
+            // a NULL stream pointer is refused.
+            assert_eq!(
+                dsdup_stream_new_room(
+                    &s,
+                    std::ptr::null(),
+                    DSDUP_IN_PCM,
+                    44_100,
+                    2,
+                    Some(count),
+                    std::ptr::null_mut(),
+                    &mut st
+                ),
+                DSDUP_OK
+            );
+            dsdup_stream_free(st);
+            assert_eq!(
+                dsdup_stream_new_room(
+                    &s,
+                    std::ptr::null(),
+                    DSDUP_IN_PCM,
+                    44_100,
+                    2,
+                    Some(count),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut()
+                ),
+                DSDUP_ERR_NULL
+            );
+        }
+    }
+
+    /// `dsdup_room_load` and `dsdup_convert_file_room_sized` argument checks that need no
+    /// file (the file paths run in `tests/c/leak.c` under AddressSanitizer).
+    #[test]
+    fn room_load_and_convert_argument_checks() {
+        let mut room: *mut DsdupRoom = std::ptr::NonNull::dangling().as_ptr();
+        let p = c"ir.wav".as_ptr();
+        let two = [p, p];
+        let with_null = [p, std::ptr::null()];
+        // SAFETY: pointers are NULL or valid for the counts passed.
+        unsafe {
+            assert_eq!(
+                dsdup_room_load(two.as_ptr(), 1, std::ptr::null_mut()),
+                DSDUP_ERR_NULL
+            );
+            assert_eq!(
+                dsdup_room_load(std::ptr::null(), 1, &mut room),
+                DSDUP_ERR_NULL
+            );
+            assert!(room.is_null());
+            for n in [0usize, DSDUP_MAX_CHANNELS + 1] {
+                assert_eq!(
+                    dsdup_room_load(two.as_ptr(), n, &mut room),
+                    DSDUP_ERR_INVALID_ARGUMENT
+                );
+                assert!(room.is_null());
+            }
+            assert_eq!(
+                dsdup_room_load(with_null.as_ptr(), 2, &mut room),
+                DSDUP_ERR_NULL
+            );
+            assert!(room.is_null());
+
+            let s = settings(DSDUP_OUT_DSD128);
+            assert_eq!(
+                dsdup_convert_file_room_sized(
+                    std::ptr::null(),
+                    p,
+                    &s,
+                    std::ptr::null(),
+                    None,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    0
+                ),
+                DSDUP_ERR_NULL
+            );
+        }
+    }
+
+    /// Every exported function is called from a test: here (these run under Miri) or in the C
+    /// tests (these run under AddressSanitizer). A new entry point cannot land untested.
+    #[test]
+    #[cfg_attr(miri, ignore = "reads source text only; nothing for Miri to check")]
+    fn every_entry_point_is_called_from_a_test() {
+        let source = include_str!("lib.rs");
+        let (code, tests) = source.split_once("#[cfg(test)]\nmod tests").unwrap();
+        let tests = [
+            tests,
+            include_str!("../tests/c/smoke.c"),
+            include_str!("../tests/c/leak.c"),
+        ];
+        let names: Vec<&str> = code
+            .split("#[no_mangle]")
+            .skip(1)
+            .map(|f| {
+                let at = f.find(" fn dsdup_").expect("a function follows no_mangle") + 4;
+                f[at..].split('(').next().unwrap()
+            })
+            .collect();
+        assert!(names.len() >= 21, "only {} entry points found", names.len());
+        let called = |name: &str| tests.iter().any(|t| t.contains(&format!("{name}(")));
+        // C code calls the `_sized` functions through the header's macro of the short name.
+        let missing: Vec<&str> = names
+            .into_iter()
+            .filter(|n| !called(n) && !n.strip_suffix("_sized").is_some_and(called))
+            .collect();
+        assert!(missing.is_empty(), "called from no test: {missing:?}");
     }
 }

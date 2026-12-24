@@ -43,5 +43,6 @@ fuzz_target!(|data: &[u8]| {
             }
             assert_eq!(got, info.frames);
         }
+        _ => unreachable!(),
     }
 });

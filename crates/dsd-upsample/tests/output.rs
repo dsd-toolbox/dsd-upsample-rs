@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! File output: the conversion writes a hidden temporary file (`.dsd-upsample-*.part`) next to the output and
-//! renames it on success, so a failed, cancelled or panicking conversion leaves no partial
+//! File output: the conversion writes a hidden temporary file (`.dsd-upsample-*.part`) next to
+//! the output and renames it on success, so a failed, cancelled or panicking conversion leaves no partial
 //! file, an existing output survives a failed run, and `no_overwrite` never replaces a file
 //! that appears during the conversion.
 
@@ -13,19 +13,21 @@ use std::path::{Path, PathBuf};
 mod common;
 use common::{Discard, Probe, NO};
 
-/// A fresh directory, removed with the returned guard.
-fn scratch(_name: &str) -> (tempfile::TempDir, PathBuf) {
-    let t = tempfile::tempdir().unwrap();
-    let p = t.path().to_path_buf();
-    (t, p)
-}
-
 /// Whether `dir` holds a temporary file of a conversion.
 fn has_temp(dir: &Path) -> bool {
     std::fs::read_dir(dir).unwrap().any(|e| {
         let n = e.unwrap().file_name().to_string_lossy().into_owned();
         n.starts_with(".dsd-upsample-") && n.ends_with(".part")
     })
+}
+
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let t = tempfile::Builder::new()
+        .prefix(&format!("dsdup-{name}-"))
+        .tempdir()
+        .unwrap();
+    let d = t.path().to_path_buf();
+    (t, d)
 }
 
 /// A DSD64 DSF input of `seconds`, written to `dir/in.dsf`.
@@ -221,10 +223,8 @@ fn no_overwrite_race() {
     let (_guard, d) = scratch("race");
     let inp = input(&d, 0.2);
     let out = d.join("out.dsf");
-    let file = FileOutput {
-        no_overwrite: true,
-        ..FileOutput::default()
-    };
+    let mut file = FileOutput::default();
+    file.no_overwrite = true;
     // free name: converted
     convert_file_to(&inp, &out, &opts(true), &file, &mut Discard, &NO).unwrap();
     let converted = std::fs::read(&out).unwrap();

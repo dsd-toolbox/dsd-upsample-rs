@@ -83,6 +83,10 @@ extern "C" {
 #define DSDUP_FILTER_APODIZING 2 /* gentle edge: removes the source filter's ringing */
 #define DSDUP_FILTER_LONG 3      /* very long sinc: steep edge, about 8x the taps */
 
+/* Modulator (dsdup_settings.modulator): the index in the modulator registry. */
+#define DSDUP_MODULATOR_CRFB 0         /* cascade of resonators, order from settings.order */
+#define DSDUP_MODULATOR_SECOND_ORDER 1 /* second order; settings.order does not apply */
+
 /* Stream input kinds. */
 #define DSDUP_IN_DSD 0
 #define DSDUP_IN_PCM 1
@@ -109,7 +113,15 @@ typedef struct dsdup_settings {
                               DSDUP_ERR_INVALID_ARGUMENT */
     uint32_t filter;       /* DSDUP_FILTER_* (default DSDUP_FILTER_LINEAR). Added after ABI 1.0:
                               a struct of the older, 48-byte layout reads as linear phase. */
-    uint32_t reserved;     /* must be 0 */
+    uint32_t modulator;    /* DSDUP_MODULATOR_* (default DSDUP_MODULATOR_CRFB): the index of
+                              the modulator in dsdup_registry_entry(1, ...). This field was
+                              `reserved` (must be 0) before, so 0 is unchanged. */
+    char modulator_name[32]; /* the modulator by registry name (dsdup_registry_entry(1, ...)),
+                                NUL-terminated, at most 31 characters, e.g. "second-order".
+                                Empty (the default) uses `modulator`; a non-empty name wins.
+                                An unknown name is refused with DSDUP_ERR_INVALID_ARGUMENT
+                                (dsdup_last_error names it). Added after ABI 1.0: a struct of
+                                the older, 56-byte layout reads as empty. */
 } dsdup_settings;
 
 /* Overload counters of one channel. Fixed: this struct never grows. */
@@ -153,11 +165,12 @@ typedef struct dsdup_gap {
 #define DSDUP_STATIC_ASSERT_(cond, msg) _Static_assert(cond, msg)
 #endif
 #ifdef DSDUP_STATIC_ASSERT_
-DSDUP_STATIC_ASSERT_(sizeof(dsdup_settings) == 56, "dsdup_settings layout");
+DSDUP_STATIC_ASSERT_(sizeof(dsdup_settings) == 88, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, gain_db) == 16, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, dither) == 32, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, band) == 44, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, filter) == 48, "dsdup_settings layout");
+DSDUP_STATIC_ASSERT_(offsetof(dsdup_settings, modulator_name) == 56, "dsdup_settings layout");
 DSDUP_STATIC_ASSERT_(sizeof(dsdup_counters) == 24, "dsdup_counters layout");
 DSDUP_STATIC_ASSERT_(sizeof(dsdup_report) == 224, "dsdup_report layout");
 DSDUP_STATIC_ASSERT_(offsetof(dsdup_report, seconds) == 8, "dsdup_report layout");
@@ -173,7 +186,9 @@ DSDUP_STATIC_ASSERT_(offsetof(dsdup_gap, reason) == 16, "dsdup_gap layout");
 typedef int32_t (*dsdup_progress_fn)(void *user, uint64_t done, uint64_t total);
 
 /* Stream output: one buffer of `bytes` bytes per channel. Return 0 to continue, anything
- * else to stop: the call that produced the output then returns DSDUP_ERR_CANCELLED. It may
+ * else to stop: the call that produced the output then returns DSDUP_ERR_CANCELLED. That
+ * output is lost, so the stream is unusable afterwards: every later push or finish returns
+ * an error; free it. It may
  * call dsdup_stream_free on its own stream (see Conventions); it is then not called again. */
 typedef int32_t (*dsdup_output_fn)(void *user, const uint8_t *const *channels,
                                    uint32_t n_channels, size_t bytes);
@@ -182,6 +197,14 @@ typedef struct dsdup_stream dsdup_stream;
 
 /* Library version, e.g. "0.1.0". Static; never free. */
 const char *dsdup_version(void);
+
+/* The registered filters (kind 0) or modulators (kind 1): the count, or -1 for another
+ * kind. A new entry in the library shows here without a change in the caller. */
+int32_t dsdup_registry_count(uint32_t kind);
+
+/* Entry `index` of the list as "name<TAB>description", NUL-terminated, in `buf` of `cap`
+ * bytes. Returns DSDUP_OK, or an error code (kind or index out of range, buffer too small). */
+int32_t dsdup_registry_entry(uint32_t kind, uint32_t index, char *buf, size_t cap);
 
 /* The message of the last error on this thread, or "" if none. Valid until the next call
  * into the library on this thread. */
@@ -202,8 +225,8 @@ int32_t dsdup_settings_init_sized(dsdup_settings *settings, size_t size, uint32_
  *                                void *user, dsdup_report *report);
  * The output format follows the extension (.dsf, .dff, .wav). `progress` and `report` may
  * be NULL; `report` is filled on success only. An output that is the input is refused.
- * The output is written to a temporary file next to it (NAME.partN.EXT) and renamed to
- * the output's name on success, so after an error or a cancel no output and no temporary
+ * The output is written to a temporary file next to it (.dsd-upsample-XXXXXX.part) and
+ * renamed to the output's name on success, so after an error or a cancel no output and no temporary
  * file are left, and an existing output is replaced only by a complete one. With
  * no_overwrite, the rename never replaces a file that appeared during the conversion
  * (DSDUP_ERR_EXISTS).

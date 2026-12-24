@@ -19,11 +19,12 @@
 //! stage sees its samples in order, so the result does not depend on thread timing.
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
-use crate::io::{open_input, DsdWrite, Input};
-use crate::modulator::{Counters, Modulator};
+use crate::io::{open_input, unknown_input, DsdWrite, Input};
+use crate::modulator::{Counters, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
+use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
-use crate::room::{Convolver, Room};
+use crate::room::Room;
 use crate::tables;
 use crate::{Error, Result};
 use dsd2pcm::decimator::{self as sbpcm, Cutoff, PcmRate};
@@ -32,6 +33,8 @@ use dsd2pcm::dsf::DsfWriter;
 use dsd2pcm::prodash;
 use dsd2pcm::wav::{WavFormat, WavWriter};
 use dsd2pcm::PcmOptions;
+use dsd_dsp::convolve::Convolver;
+use dsd_dsp::dither::TpdfDither;
 use prodash::Progress;
 use std::fs::File;
 use std::io::BufWriter;
@@ -47,6 +50,7 @@ const RESAMPLE_DOWN: u32 = 160;
 
 /// What to produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Output {
     /// DSD at `44.1 kHz x mult`; `mult` is 64 (PCM input only), 128, 256, 512 or 1024.
     Dsd {
@@ -69,6 +73,7 @@ pub enum Band {
 
 /// Conversion settings.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Options {
     /// Output kind and rate.
     pub output: Output,
@@ -91,6 +96,10 @@ pub struct Options {
     /// leaves the output byte-identical to releases before filter presets. A preset other
     /// than linear needs DSD output and cannot be combined with `cutoff`.
     pub filter: FilterPreset,
+    /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
+    /// output byte-identical to releases before this field. DSD output only. The
+    /// second-order modulator ignores [`Options::order`].
+    pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
     /// Modulator input limit, as a fraction of 100 % modulation; `None` = the default.
@@ -126,6 +135,7 @@ impl Options {
             gain_db,
             cutoff: None,
             filter: FilterPreset::Linear,
+            modulator: ModulatorKind::Crfb,
             dither: false,
             input_limit: None,
             threads: true,
@@ -202,6 +212,7 @@ pub const DEFAULT_GAIN_DB: f64 = -6.0;
 
 /// Result of one conversion.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Report {
     /// Input sample rate (Hz).
     pub in_rate: u32,
@@ -235,6 +246,7 @@ impl Report {
 
 /// Output container, by file extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Container {
     /// DSF.
     Dsf,
@@ -289,11 +301,12 @@ pub fn convert_file(input: &Path, output: &Path, opts: &Options) -> Result<Repor
 
 /// Output file settings beyond [`Options`].
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct FileOutput {
     /// The container; `None`: by the output's extension.
     pub container: Option<Container>,
-    /// Tags for DSF output (ID3v2.4, see [`dsd2pcm::id3::write_v24_utf8`]), replacing any tag carried
-    /// over from a DSF input. Not supported for DFF or WAV output.
+    /// Tags for DSF output (ID3v2.4, see [`dsd2pcm::id3::write_v24_utf8`]), replacing any tag
+    /// carried over from a DSF input. Not supported for DFF or WAV output.
     pub tags: Vec<(String, String)>,
     /// Refuse to replace an existing output file: the conversion fails with an
     /// [`std::io::ErrorKind::AlreadyExists`] error if the output exists when it starts, and
@@ -310,8 +323,8 @@ pub struct FileOutput {
 /// [`convert_file_with`] with explicit [`FileOutput`] settings.
 ///
 /// Every file conversion writes to a new temporary file next to the output, named
-/// `.dsd-upsample-XXXXXX.part` (a unique name made by the `tempfile` crate), flushes it to disk and
-/// renames it to the output's name only when the conversion succeeds. After an error, a
+/// `.dsd-upsample-XXXXXX.part` (a unique name made by the `tempfile` crate), flushes it to
+/// disk and renames it to the output's name only when the conversion succeeds. After an error, a
 /// cancel or a panic the temporary file is removed: no partial output is ever left under
 /// the output's name, and an existing output is replaced only by a complete one. A process
 /// that is killed outright can leave the temporary file behind.
@@ -728,7 +741,7 @@ fn write_output(
                 .and_then(|t| wav_mask_for_dsf_type(t, info.channels));
             let mut w = WavWriter::new(out, WavFormat::I24, info.channels, rate.hz())?;
             let pcm_opts = pcm_options(opts, rate);
-            let rep = dsd2pcm::convert::dsd64_to_pcm_with(r, &mut w, &pcm_opts, progress, cancel)?;
+            let rep = dsd2pcm::convert::dsd_to_pcm_with(r, &mut w, &pcm_opts, progress, cancel)?;
             w.finish()?;
             if let Some(mask) = layout {
                 // dsd2pcm 0.1.2 writes the channel mask of the count; the input's layout
@@ -762,6 +775,7 @@ fn write_output(
                     mask_type(input_path, r.info().channels),
                     new_tag.or(note_only),
                 ),
+                _ => return Err(unknown_input()),
             };
             let rate = BASE * mult;
             let mut sink: Box<dyn DsdWrite> = match container {
@@ -866,6 +880,12 @@ fn check_common(opts: &Options) -> Result<f64> {
 
 /// A filter preset other than linear phase needs DSD output and the crate's own decimator.
 fn check_filter(opts: &Options) -> Result<()> {
+    if opts.modulator != ModulatorKind::Crfb && matches!(opts.output, Output::Pcm(_)) {
+        return Err(Error::InvalidArgument(format!(
+            "modulator {}: modulators apply to DSD output",
+            opts.modulator
+        )));
+    }
     if opts.filter == FilterPreset::Linear {
         return Ok(());
     }
@@ -896,7 +916,7 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         )));
     }
     let accepted = accepted_orders(opts.band, mult);
-    if !accepted.contains(&opts.order) {
+    if opts.modulator == ModulatorKind::Crfb && !accepted.contains(&opts.order) {
         let list: Vec<String> = accepted.iter().map(|o| o.to_string()).collect();
         return Err(Error::InvalidArgument(format!(
             "modulator order {}: DSD{mult} output accepts {}",
@@ -911,31 +931,16 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         ));
     }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
-    let table = tables::modulator(mult, opts.order, false)
+    // The order does not apply to the second-order modulator: the table is the default's.
+    let order = if opts.modulator == ModulatorKind::Crfb {
+        opts.order
+    } else {
+        default_order(opts.output)
+    };
+    let table = tables::modulator(mult, order, false)
         .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?;
     Ok((gain, mult, table, limit))
 }
-
-/// SplitMix64 (Steele, Lea & Flood 2014): a small deterministic generator for dither.
-#[derive(Clone, Debug)]
-struct SplitMix(u64);
-
-impl SplitMix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-    /// Uniform in [0, 1), exact.
-    fn unit(&mut self) -> f64 {
-        (self.next() >> 11) as f64 * (1.0 / 9_007_199_254_740_992.0)
-    }
-}
-
-/// TPDF dither amplitude: one 24-bit LSB of full scale.
-const DITHER_LSB: f64 = 1.0 / 8_388_608.0;
 
 /// Builds one channel's front end and the scale applied to its output.
 type FrontMaker = Box<dyn Fn() -> Result<(Front, f64)>>;
@@ -998,8 +1003,8 @@ impl Packer {
 pub(crate) struct FrontStage {
     front: Front,
     scale: f64,
-    interps: Vec<Interpolator>,
-    dither: Option<SplitMix>,
+    interps: Vec<Box<dyn RateFilter>>,
+    dither: Option<TpdfDither>,
     /// Room filter: applied before the interpolator with this index.
     room: Option<(usize, Convolver)>,
     front_out: Vec<f64>,
@@ -1009,7 +1014,7 @@ pub(crate) struct FrontStage {
 
 /// One channel's modulator and bit packer.
 pub(crate) struct ModStage {
-    pub(crate) modulator: Modulator,
+    pub(crate) modulator: Shaper,
     pub(crate) packer: Packer,
     pub(crate) flushed: bool,
 }
@@ -1020,17 +1025,38 @@ pub(crate) enum Chunk {
     Pcm(Vec<f64>),
 }
 
+/// A borrowed input chunk of one channel.
+#[derive(Clone, Copy)]
+pub(crate) enum ChunkRef<'a> {
+    Dsd(&'a [u8]),
+    Pcm(&'a [f64]),
+}
+
+impl Chunk {
+    fn as_ref(&self) -> ChunkRef<'_> {
+        match self {
+            Chunk::Dsd(x) => ChunkRef::Dsd(x),
+            Chunk::Pcm(x) => ChunkRef::Pcm(x),
+        }
+    }
+}
+
 impl FrontStage {
     /// Runs the chunk through the front end and passes the modulator input to `sink` in
     /// blocks of at most `BLOCK` front-end samples, so that every stage's buffer stays in
     /// cache; each stage is a stream, so the blocking does not change the output.
     pub(crate) fn process(&mut self, input: &Chunk, sink: &mut impl FnMut(&[f64])) {
+        self.process_ref(input.as_ref(), sink);
+    }
+
+    /// [`FrontStage::process`] for a borrowed chunk.
+    pub(crate) fn process_ref(&mut self, input: ChunkRef<'_>, sink: &mut impl FnMut(&[f64])) {
         self.front_out.clear();
         match (&mut self.front, input) {
-            (Front::Sb(d), Chunk::Dsd(x)) => d.push(x, &mut self.front_out),
-            (Front::Own(d), Chunk::Dsd(x)) => d.push(x, &mut self.front_out),
-            (Front::Pcm, Chunk::Pcm(x)) => self.front_out.extend_from_slice(x),
-            (Front::Resample(r), Chunk::Pcm(x)) => r.process(x, &mut self.front_out),
+            (Front::Sb(d), ChunkRef::Dsd(x)) => d.push(x, &mut self.front_out),
+            (Front::Own(d), ChunkRef::Dsd(x)) => d.push(x, &mut self.front_out),
+            (Front::Pcm, ChunkRef::Pcm(x)) => self.front_out.extend_from_slice(x),
+            (Front::Resample(r), ChunkRef::Pcm(x)) => r.process(x, &mut self.front_out),
             _ => {}
         }
         let s = self.scale;
@@ -1053,12 +1079,28 @@ impl FrontStage {
                 continue;
             }
             if let Some(rng) = &mut self.dither {
-                for v in &mut self.a {
-                    let d = (rng.unit() - rng.unit()) * DITHER_LSB;
-                    *v += d;
-                }
+                rng.add_to(&mut self.a);
             }
             sink(&self.a);
+        }
+    }
+}
+
+/// The modulator of a channel. An enum and not a `Box<dyn BitModulator>`: the bits go straight
+/// into the packer inside the modulator's loop. Through the trait they were first collected in a
+/// vector, which cost 9 to 18 % of the speed (versions between 0.2.0 and 0.3.0).
+// One value per channel: its size does not matter.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Shaper {
+    Crfb(Modulator),
+    SecondOrder(SecondOrder),
+}
+
+impl Shaper {
+    pub(crate) fn counters(&self) -> Counters {
+        match self {
+            Shaper::Crfb(m) => m.counters,
+            Shaper::SecondOrder(m) => m.counters(),
         }
     }
 }
@@ -1066,7 +1108,10 @@ impl FrontStage {
 impl ModStage {
     pub(crate) fn process(&mut self, u: &[f64]) {
         let p = &mut self.packer;
-        self.modulator.run(u, &mut |bit| p.put(bit));
+        match &mut self.modulator {
+            Shaper::Crfb(m) => m.run(u, &mut |bit| p.put(bit)),
+            Shaper::SecondOrder(m) => m.run(u, &mut |bit| p.put(bit)),
+        }
     }
 
     /// Ends a chunk: flushes the last partial byte once the output is complete, and
@@ -1078,6 +1123,19 @@ impl ModStage {
             self.flushed = true;
         }
         (std::mem::take(&mut self.packer.out), done)
+    }
+
+    /// [`ModStage::end_chunk`] that appends the bytes to `out` and keeps the packer's
+    /// buffer, so that a warmed-up stage does not allocate.
+    pub(crate) fn end_chunk_into(&mut self, out: &mut Vec<u8>) -> bool {
+        let done = self.packer.done();
+        if done && !self.flushed {
+            self.packer.flush_partial();
+            self.flushed = true;
+        }
+        out.extend_from_slice(&self.packer.out);
+        self.packer.out.clear();
+        done
     }
 }
 
@@ -1101,6 +1159,7 @@ fn interp_table(out_rate: u32) -> Option<&'static crate::filters::InterpTable> {
 
 /// The format of an input stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InputFormat {
     /// DSD, MSB-first bytes per channel, at `rate` Hz (DSD64, DSD128 or DSD256).
     Dsd {
@@ -1136,6 +1195,18 @@ pub(crate) struct Built {
 
 /// Validates the settings and builds the stages for `channels` channels of `fmt`.
 pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<Built> {
+    build_range(fmt, channels, 0, channels, opts)
+}
+
+/// Like [`build`], for the `count` channels from index `first` of a stream of `channels`
+/// channels: each channel's dither sequence and room taps come from its index in the whole.
+pub(crate) fn build_range(
+    fmt: InputFormat,
+    channels: u16,
+    first: u16,
+    count: u16,
+    opts: &Options,
+) -> Result<Built> {
     let (gain, mult, table, limit) = check_dsd(opts)?;
     let fout = BASE * mult;
     if mult == 64 && matches!(fmt, InputFormat::Dsd { .. }) {
@@ -1252,7 +1323,12 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
                     r.channels()
                 )));
             }
-            Some((at, r.rate(), crate::room::RoomPlan::new(), Arc::clone(r)))
+            Some((
+                at,
+                r.rate(),
+                dsd_dsp::convolve::ConvolverPlan::new(),
+                Arc::clone(r),
+            ))
         }
     };
     let room_delay = room.as_ref().map_or(0, |(_, rate, _, r)| {
@@ -1264,18 +1340,26 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
         .sum::<u64>()
         + front_delay.0 * u64::from(fout / front_delay.1)
         + room_delay;
-    let ch = usize::from(channels);
+    if count == 0 || u32::from(first) + u32::from(count) > u32::from(channels) {
+        return Err(Error::InvalidArgument(format!(
+            "{count} channels from channel {first} do not fit a stream of {channels} channels"
+        )));
+    }
+    let ch = usize::from(count);
     let mut fronts = Vec::with_capacity(ch);
     let mut mods = Vec::with_capacity(ch);
-    for c in 0..ch {
+    for c in usize::from(first)..usize::from(first) + ch {
         let (front, scale) = mk_front()?;
         fronts.push(FrontStage {
             front,
             scale,
-            interps: plan.iter().map(|t| Interpolator::new(t)).collect(),
+            interps: plan
+                .iter()
+                .map(|t| Box::new(Interpolator::new(t)) as Box<dyn RateFilter>)
+                .collect(),
             dither: opts
                 .dither
-                .then_some(SplitMix(0x5EED_0000_0000_0000 ^ c as u64)),
+                .then(|| TpdfDither::new(0x5EED_0000_0000_0000 ^ c as u64)),
             room: room
                 .as_ref()
                 .map(|(at, _, rp, r)| (*at, rp.convolver(r.taps(c)))),
@@ -1284,7 +1368,15 @@ pub(crate) fn build(fmt: InputFormat, channels: u16, opts: &Options) -> Result<B
             b: Vec::new(),
         });
         mods.push(ModStage {
-            modulator: Modulator::new(table, limit).for_rate(mult),
+            modulator: match opts.modulator {
+                ModulatorKind::Crfb => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                ModulatorKind::SecondOrder => {
+                    Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
+                }
+                // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
+                // needs an arm here, so an unknown one falls back to the default.
+                _ => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+            },
             packer: Packer {
                 skip: delay,
                 left: u64::MAX,
@@ -1371,6 +1463,7 @@ pub fn convert_with(
                 i.frames,
             )
         }
+        _ => return Err(unknown_input()),
     };
     let Built {
         fronts,
@@ -1579,6 +1672,7 @@ impl ChunkReader {
                 }
                 Ok(bufs.into_iter().map(Chunk::Pcm).collect())
             }
+            _ => Err(unknown_input()),
         }
     }
 }
@@ -1606,7 +1700,7 @@ fn run_serial(
             tick.written(out[0].len())?;
         }
         if done {
-            return Ok(mods.iter().map(|m| m.modulator.counters).collect());
+            return Ok(mods.iter().map(|m| m.modulator.counters()).collect());
         }
     }
 }
@@ -1670,7 +1764,7 @@ fn run_pipelined(
                         }
                     }
                 }
-                m.modulator.counters
+                m.modulator.counters()
             }));
             to_front.push(tx_in);
             from_mod.push(rx_out);
@@ -1744,15 +1838,19 @@ mod file_tests {
 
     use super::*;
 
-    fn scratch(_name: &str) -> tempfile::TempDir {
-        tempfile::tempdir().unwrap()
+    fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let t = tempfile::Builder::new()
+            .prefix(&format!("dsdup-{name}-"))
+            .tempdir()
+            .unwrap();
+        let d = t.path().to_path_buf();
+        (t, d)
     }
 
     /// The temporary file is hidden, next to the output and gone when dropped.
     #[test]
     fn temp_file_is_next_to_the_output_and_removed_on_drop() {
-        let tmpdir = scratch("temp");
-        let d = tmpdir.path().to_path_buf();
+        let (_guard, d) = scratch("temp");
         let out = d.join("song.dsf");
         let t = temp_in(&out).unwrap();
         let name = t.path().file_name().unwrap().to_string_lossy().into_owned();
@@ -1772,8 +1870,7 @@ mod file_tests {
     #[cfg(unix)]
     #[test]
     fn same_file_sees_links() {
-        let tmpdir = scratch("same");
-        let d = tmpdir.path().to_path_buf();
+        let (_guard, d) = scratch("same");
         let a = d.join("a.dsf");
         std::fs::write(&a, b"x").unwrap();
         let hard = d.join("hard.dsf");
@@ -1794,8 +1891,7 @@ mod file_tests {
     /// (overflow checks) or passed on as a seek's I/O error.
     #[test]
     fn dsf_data_len_refuses_overflowing_fmt_size() {
-        let tmpdir = scratch("fmtsize");
-        let d = tmpdir.path().to_path_buf();
+        let (_guard, d) = scratch("fmtsize");
         let f = d.join("bad.dsf");
         let mut h = vec![0u8; 92];
         h[..4].copy_from_slice(b"DSD ");
@@ -1823,8 +1919,7 @@ mod file_tests {
     /// as they were.
     #[test]
     fn persist_new_never_replaces() {
-        let tmpdir = scratch("claim");
-        let d = tmpdir.path().to_path_buf();
+        let (_guard, d) = scratch("claim");
         let out = d.join("t.dsf");
         std::fs::write(&out, b"old").unwrap();
         let tmp = temp_in(&out).unwrap();
@@ -1883,6 +1978,21 @@ mod gate {
             "{e}"
         );
     }
+
+    #[test]
+    fn second_order_ignores_the_order_and_needs_dsd_output() {
+        let mut o = Options::new(Output::Dsd { mult: 128 });
+        o.modulator = ModulatorKind::SecondOrder;
+        o.order = 8;
+        assert!(o.validate().is_ok());
+        let mut p = Options::new(Output::Pcm(PcmRate::Hz352800));
+        p.modulator = ModulatorKind::SecondOrder;
+        assert!(p.validate().is_err());
+        assert_eq!(
+            Options::new(Output::Dsd { mult: 64 }).modulator,
+            ModulatorKind::Crfb
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1903,17 +2013,21 @@ mod cutoff_gain {
         }
     }
 
+    /// One hundredth of the signal under Miri, which is too slow for a whole second.
+    const DIV: usize = if cfg!(miri) { 100 } else { 1 };
+
     /// Amplitude of the 1 kHz component of the decimator's 352.8 kHz output, over 500
-    /// whole periods after the first 0.1 s.
+    /// whole periods after the first 0.1 s (5 periods after 0.001 s under Miri).
     fn level_1k(dsd: &[u8], cutoff: Option<Cutoff>) -> f64 {
         let mut o = Options::new(Output::Dsd { mult: 128 });
         o.gain_db = 0.0;
         o.cutoff = cutoff;
         let mut b = build(InputFormat::Dsd { rate: 64 * BASE }, 1, &o).unwrap();
         let f = &mut b.fronts[0];
+        f.interps.clear(); // only the decimator is measured; the stages after it are most of the time
         f.process(&Chunk::Dsd(dsd.to_vec()), &mut |_| {});
         let x: Vec<f64> = f.front_out.iter().map(|v| v * f.scale).collect();
-        let (start, n) = (35_280usize, 176_400usize);
+        let (start, n) = (35_280 / DIV, 176_400 / DIV);
         assert!(x.len() >= start + n);
         let (mut s, mut c) = (0.0, 0.0);
         for (i, v) in x[start..start + n].iter().enumerate() {
@@ -1930,16 +2044,22 @@ mod cutoff_gain {
         let tone = Sine {
             freq: 1000,
             level_db: -6.0,
-            seconds: 1.0,
+            seconds: 1.0 / DIV as f64,
             channels: 1,
         };
         write_dsd_to(&mut cap, 64, &tone).unwrap();
         let default = level_1k(&cap.0, None);
+        // -6 dB SACD is 0.2506 of full scale
+        assert!((default - 0.2506).abs() < 1e-3, "level {default}");
         for (name, cut) in [
             ("30", Cutoff::Low),
             ("40", Cutoff::Standard),
             ("wide", Cutoff::Wide),
-        ] {
+        ]
+        .into_iter()
+        // Under Miri the default decimator alone; each filter takes minutes.
+        .take(if cfg!(miri) { 0 } else { 3 })
+        {
             let db = 20.0 * (level_1k(&cap.0, Some(cut)) / default).log10();
             eprintln!("--cutoff {name}: {db:+.4} dB at 1 kHz re the default decimator");
             // docs/options.md quotes +0.0034 (30), -0.0026 (40) and -0.0009 dB (wide)
@@ -1958,12 +2078,18 @@ mod alignment {
     use crate::testsignal::sin_turns;
 
     fn max_error(rate: u32, mult: u32) -> f64 {
+        // the input length and the compared span, as divisors of one second
+        let (len, from, to) = if cfg!(miri) {
+            (80, 250, 200)
+        } else {
+            (5, 50, 10)
+        };
         let mut o = Options::new(Output::Dsd { mult });
         o.gain_db = 0.0;
         let b = build(InputFormat::Pcm { rate }, 1, &o).unwrap();
         let skip = b.mods[0].packer.skip as usize;
         let mut f = b.fronts.into_iter().next().unwrap();
-        let n = rate as usize / 5;
+        let n = rate as usize / len;
         let x: Vec<f64> = (0..n as u64)
             .map(|i| 0.5 * sin_turns(i * 1000, u64::from(rate)))
             .collect();
@@ -1971,7 +2097,7 @@ mod alignment {
         f.process(&Chunk::Pcm(x), &mut |blk| u.extend_from_slice(blk));
         let fout = BASE * mult;
         // compare the middle (away from the start-up and the missing tail)
-        let (a, z) = (fout as usize / 50, fout as usize / 10);
+        let (a, z) = (fout as usize / from, fout as usize / to);
         assert!(u.len() >= skip + z);
         (a..z)
             .map(|m| (u[skip + m] - 0.25 * sin_turns(m as u64 * 1000, u64::from(fout))).abs())
@@ -1992,7 +2118,12 @@ mod alignment {
             }
             v
         };
-        for mult in [512u32, 1024] {
+        let (short, mults): (usize, &[u32]) = if cfg!(miri) {
+            (20, &[512])
+        } else {
+            (1, &[512, 1024])
+        };
+        for &mult in mults {
             let fout = BASE * mult;
             let plan = chain(fout);
             assert_eq!(plan.last().unwrap().out_rate, fout);
@@ -2000,7 +2131,7 @@ mod alignment {
                 .iter()
                 .map(|t| t.delay as u64 * u64::from(fout / t.out_rate))
                 .sum();
-            let n = PCM_RATE as usize / 100;
+            let n = PCM_RATE as usize / (100 * short);
             let x: Vec<f64> = (0..n as u64)
                 .map(|i| 0.5 * sin_turns(i * 1000, u64::from(PCM_RATE)))
                 .collect();
@@ -2021,7 +2152,7 @@ mod alignment {
             };
             let u = run(1024);
             assert_eq!(u.len() as u64, n as u64 * u64::from(fout / PCM_RATE));
-            let (a, z) = (fout as usize / 500, fout as usize / 150);
+            let (a, z) = (fout as usize / (500 * short), fout as usize / (150 * short));
             let e = (a..z)
                 .map(|m| {
                     (u[delay as usize + m] - 0.5 * sin_turns(m as u64 * 1000, u64::from(fout)))
@@ -2039,10 +2170,17 @@ mod alignment {
 
     #[test]
     fn pcm_inputs_align_with_the_output() {
-        for rate in [
-            44_100, 88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000,
-        ] {
-            for mult in [64, 128, 256] {
+        // Under Miri: 48 kHz to DSD64, the path that runs every kind of stage.
+        let (rates, mults): (&[u32], &[u32]) = if cfg!(miri) {
+            (&[48_000], &[64])
+        } else {
+            let rates = &[
+                44_100, 88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000,
+            ];
+            (rates, &[64, 128, 256])
+        };
+        for &rate in rates {
+            for &mult in mults {
                 let e = max_error(rate, mult);
                 assert!(e < 1e-6, "{rate} Hz to DSD{mult}: max error {e:e}");
             }
@@ -2094,8 +2232,9 @@ mod channel_mask {
             v.extend_from_slice(&[0u8; 64]);
             v
         }
-        let tmpdir = tempfile::tempdir().unwrap();
-        let dir = tmpdir.path().to_path_buf();
+        let _guard = tempfile::tempdir().unwrap();
+        let dir = _guard.path().to_path_buf();
+        std::fs::create_dir_all(&dir).unwrap();
         let run = |name: &str, bytes: &[u8], ctype: Option<u32>| -> Vec<u8> {
             let path = dir.join(name);
             let mut f = std::fs::File::create(&path).unwrap();

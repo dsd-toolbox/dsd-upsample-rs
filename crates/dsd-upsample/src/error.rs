@@ -5,47 +5,39 @@
 //! [`crate::io::DsdWrite`] or [`crate::io::PcmRead`] builds its variants directly. Errors of the
 //! `dsd2pcm` readers and writers are mapped into it, keeping their messages.
 
-use std::fmt;
-
 /// Errors returned by conversions, readers and writers. No operation panics on bad input.
 ///
 /// New variants may be added in minor versions: match with a wildcard arm.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// Underlying I/O failure.
-    Io(std::io::Error),
+    #[error("I/O error: {0}")]
+    Io(#[source] std::io::Error),
     /// The input is not a valid file of the expected container format.
+    #[error("invalid file: {0}")]
     Format(String),
     /// The input is valid but uses a feature this version does not support
     /// (for example DST-compressed DFF or an unsupported rate).
+    #[error("unsupported: {0}")]
     Unsupported(String),
     /// A caller-supplied option is out of range.
+    #[error("invalid argument: {0}")]
     InvalidArgument(String),
     /// The caller's progress hook asked to stop the conversion.
+    #[error("conversion cancelled")]
     Cancelled,
 }
 
 /// Result alias used throughout the crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Io(e) => write!(f, "I/O error: {e}"),
-            Error::Format(m) => write!(f, "invalid file: {m}"),
-            Error::Unsupported(m) => write!(f, "unsupported: {m}"),
-            Error::InvalidArgument(m) => write!(f, "invalid argument: {m}"),
-            Error::Cancelled => write!(f, "conversion cancelled"),
-        }
-    }
-}
-
-impl std::error::Error for Error {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Error::Io(e) => Some(e),
-            _ => None,
+impl From<dsd_dsp::Error> for Error {
+    fn from(e: dsd_dsp::Error) -> Self {
+        match e {
+            dsd_dsp::Error::InvalidArgument(m) => Error::InvalidArgument(m),
+            #[allow(unreachable_patterns)]
+            e => Error::InvalidArgument(e.to_string()),
         }
     }
 }
@@ -95,9 +87,10 @@ mod tests {
     }
 
     fn tempfile_less_bad_input() -> Error {
-        let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("bad.bin");
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("bad.bin");
         std::fs::write(&p, b"xxxxxxxx").unwrap();
-        dsd2pcm::open_input(&p).unwrap_err().into()
+        let e = dsd2pcm::open_input(&p).unwrap_err();
+        e.into()
     }
 }

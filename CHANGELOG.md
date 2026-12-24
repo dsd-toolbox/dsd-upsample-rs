@@ -6,54 +6,96 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
-### Changed
-- **Breaking (Rust API; next minor release, 0.3.0):** the crate moves from dsd2pcm 0.1.2 to
-  dsd2pcm 0.2, and no longer exposes dsd2pcm's sealed or non-constructible types in its own
-  API. `dsd_upsample::Error` and `Result` are now the crate's own (`dsd_upsample::error`; the
-  variants and messages are those of dsd2pcm 0.1: `Io`, `Format(String)`, `Unsupported(String)`,
-  `InvalidArgument(String)`, `Cancelled`); errors of dsd2pcm are mapped into them. The stream
-  traits `DsdRead`, `DsdWrite` and `PcmRead`, and `Input` and `open_input`, are the crate's own
-  (`dsd_upsample::io`, also at the crate root): implement them for your own sources and sinks, as
-  before. The dsd2pcm readers and writers (`DsfReader`, `DsfWriter`, `WavReader`, ...) implement
-  them, so code that passes those to `convert` and `convert_with` is unchanged. To migrate: take
-  `Input`, `open_input`, `DsdRead`, `DsdWrite` and `PcmRead` from `dsd_upsample` (or
-  `dsd_upsample::io`) instead of `dsd_upsample::dsd2pcm`, and build `DsdInfo` and `PcmInfo`
-  with `DsdInfo::new` and `PcmInfo::new` (dsd2pcm 0.2 marks them non-exhaustive). The C
-  interface and the command line are unchanged, and so is every output byte: the golden hashes,
-  the command line's output on DSD64 to PCM, DSD to DSD, PCM to DSD and `--salvage` conversions
-  compare equal before and after. DSD64 to PCM output keeps dsd2pcm's `Filter::Fast`, which is
-  what dsd2pcm 0.1 used by default. One copy of dsd2pcm 0.2 now serves this crate and the
-  programs that build on it; its readers take DSD128 and DSD256 files and carry its salvage fixes.
+The Rust interface changes in ways that break callers, so the next release is a new minor version. The
+converted bytes do not change: the 84 baseline conversions of 0.2.0 give the same hashes.
 
-- **Breaking (Rust API; 0.3.0, supersedes the paragraph above where they differ):** on dsd2pcm
-  0.3 (whose `DsdWrite` and `PcmRead` are no longer sealed) the crate's own copies of the
-  stream traits are gone: `dsd_upsample::io::{DsdRead, DsdWrite, PcmRead, DsdInfo, PcmInfo,
-  Input, open_input}` are dsd2pcm's, re-exported. `dsd_upsample::Error` stays the crate's own and
-  converts from dsd2pcm's; a source or sink of your own now returns `dsd2pcm::Result`
-  (`dsd2pcm::Error::format`, `unsupported` and `invalid` build the variants) instead of this
-  crate's. Migration: change the `Result` of your trait methods.
-- **Breaking (Rust API; 0.3.0):** progress and cancellation. `convert_with`, `convert_file_with`
-  and `convert_file_to` take `progress: &mut impl prodash::Progress` and `cancel: &AtomicBool`
-  in place of `Option<Progress>` (the `Progress` callback type is removed). `prodash` is
-  re-exported as `dsd2pcm::prodash`. The progress is initialised with the output samples per
-  channel and set to the samples written after every chunk (DSD output) or block (PCM output);
-  once the flag is set the conversion stops at the next one with `cancelled()`, as the callback
-  returning `false` did. `dsd2pcm::progress::FnProgress` wraps a function for callers that have
-  one; pass `&mut prodash::progress::Discard` and `&AtomicBool::new(false)` for neither.
-- **Breaking (Rust API; 0.3.0):** `dsd_upsample::id3` is removed; the tag writer is
-  `dsd2pcm::id3::write_v24_utf8` (the same function and the same bytes).
-- The temporary output file is made by the `tempfile` crate: `.dsd-upsample-XXXXXX.part` next to
-  the output (it was `NAME.partN.EXT`), with the mode a new file gets; it is removed on an
-  error, a cancel or a panic as before, and the output is replaced or created without
-  replacing (`no_overwrite`) as before. A killed process can still leave the file behind.
-  Output bytes are unchanged: the baseline hashes of 0.2.0 (`tests/baseline_published.rs`) hold.
+### Changed
+
+- **Breaking (Rust): dsd2pcm 0.3.** `io::{DsdRead, DsdWrite, PcmRead, Input, open_input}` are now those of
+  dsd2pcm, re-exported, and no longer this crate's own copies. A source or sink of your own returns
+  `dsd2pcm::Result`; build its errors with `dsd2pcm::Error::format`, `unsupported` or `invalid`. A `match` on
+  `Input` needs a wildcard arm. `dsd_upsample::Error` stays, and converts from dsd2pcm's error.
+- **Breaking (Rust): progress and cancellation.** `convert_with`, `convert_file_with` and `convert_file_to` take
+  `progress: &mut impl prodash::Progress` and `cancel: &AtomicBool` instead of an optional callback, and the
+  type `Progress` is gone. The progress gets the output samples per channel as its maximum and the samples
+  written after every chunk or block. When the flag is set, the conversion stops at the next one with
+  `Error::Cancelled`. `dsd2pcm::progress::FnProgress` wraps a function; for neither, pass
+  `&mut prodash::progress::Discard` and `&AtomicBool::new(false)`. `prodash` is re-exported as
+  `dsd2pcm::prodash`.
+- **Breaking (Rust): `id3` is removed.** Use `dsd2pcm::id3::write_v24_utf8`, which writes the same bytes.
+- The temporary output file is now hidden and named `.dsd-upsample-XXXXXX.part` (it was `NAME.partN.EXT`). As
+  before, it is next to the output and is removed after an error, a cancel or a panic; a killed process can
+  leave it behind.
+
+## 0.3.0 - 2026-12-24
+
+Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of
+its own. Files converted with the settings of 0.2.0 are byte-identical to those of 0.2.0; a test
+compares 84 conversions. The speed is that of 0.2.0 and 0.1.1: a conversion takes practically the same number of
+processor instructions. The Rust interface changes in ways that break callers (see "Changed").
 
 ### Added
+- DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's
+  check for these rates ([figures](docs/quality/dsd512-1024.md)). `tools/quality/modcheck.py` repeats the
+  check for a release candidate, with a control that must fail (#71).
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate
-  (44.1, 88.2, 176.4 or 352.8 kHz), with its delay removed. The convolution is the library's own,
-  identical on every platform. Output without `--room` is unchanged. User guide: how to export a
-  filter from REW (#201).
+  (44.1, 88.2, 176.4 or 352.8 kHz), with its delay removed. The convolution is the library's own and
+  gives the same bytes on every platform. The user guide says how to export a filter from REW (#201).
+- `--modulator crfb|second-order` and `Options::modulator` (`ModulatorKind`) select the modulator.
+  `crfb` stays the default. `second-order` is a simple modulator with two integrators (noise transfer
+  function (1 − z⁻¹)², Candy 1985) that ignores the order option; it has far more noise in the audio band.
+- `--list-filters` and `--list-modulators` (C: `dsdup_registry_count`, `dsdup_registry_entry`) list the
+  filters and modulators with a description, the source of the design and where its figures are. How to
+  add one: `docs/design.md`.
+- `Stream` for live playback: `push_pcm_into` and `push_dsd_into` borrow the input and append to
+  vectors the caller owns, with no allocation once warmed up. `Stream::new_channel` builds channel `c` of
+  `n`, so one mono stream per thread gives the bytes of one multi-channel stream, dither and room
+  correction included. `Stream::reset` flushes for a seek. `last_push_time` and `worst_push_time`
+  report how long a push took.
+- The crate `dsd-dsp`: filter tables, polyphase FIR, decimator, resampler, filter presets,
+  sigma-delta modulators, dither and the FFT convolution, moved out of `dsd-upsample` for other
+  programs to use. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
+  unchanged. [What is in it](docs/dsd-dsp-for-consumers.md), its version policy and its real-time rule.
+- C interface: `dsdup_settings.modulator` selects a modulator by registry index (the field was
+  `reserved`, so 0 is unchanged), and `dsdup_settings.modulator_name` (32 bytes, appended) by name. The struct grows
+  from 56 to 88 bytes; older structs are still read. Example:
+  `crates/dsd-upsample-capi/examples/modulators.c`.
+
+### Changed
+- **Breaking (Rust):** the crate moves from dsd2pcm 0.1.2 to dsd2pcm 0.2 and has its own `Error`,
+  `Result`, `Input`, `open_input` and stream traits `DsdRead`, `DsdWrite` and `PcmRead` (at the crate
+  root and in `dsd_upsample::io` and `dsd_upsample::error`; the error variants and messages are
+  the same). To migrate: take these names from `dsd_upsample` instead of `dsd_upsample::dsd2pcm`, and build
+  `DsdInfo` and `PcmInfo` with `new`. Code that passes dsd2pcm's readers and writers to `convert` and
+  `convert_with` is unchanged.
+- **Breaking (Rust):** `Options`, `Report`, `FileOutput`, `modulator::Counters`, `Gap` and the enums
+  `Output`, `Container`, `InputFormat`, `FilterPreset` and `GapReason` are `#[non_exhaustive]`, so a later
+  field or variant no longer breaks callers. Build `Options` and `FileOutput` with `new` or `default` and
+  set fields; build a `Gap` with `Gap::new`; keep a wildcard arm in a match. `modulator::Modulator`
+  and `testsignal` are hidden from the documentation and not covered by semantic versioning. The `dsd2pcm`
+  types in the interface (`Output::Pcm`, `Options::cutoff`) follow `dsd2pcm`'s versions.
+- Command line: the arguments are read with clap. Every option, short flag and exit status is the same,
+  and `--opt=value` is accepted too. Building the command line needs Rust 1.85 (the libraries: 1.83).
+- Command line: SIGINT and SIGTERM (and SIGHUP on Unix) cancel cleanly; a second signal quits with
+  status 130. The line "stopping" is no longer printed.
+- Command line: in the `--json` lines, U+2028 and U+2029 in a path or message are written as they are
+  instead of as `\u2028` and `\u2029`. Both are valid JSON.
+
+### Fixed
+- `Stream`: an error from the `emit` callback makes every later call fail. Before, the output of that
+  call was lost and the stream went on, with a gap and a wrong length. In the C interface, a callback
+  that returns non-zero makes the stream unusable after `DSDUP_ERR_CANCELLED` (free it).
+
+### Tests and tools
+- A registered filter or modulator is measured before it can ship: stability, flatness and in-band
+  noise (`tests/registry_gate.rs`).
+- Peak memory does not grow with track length (`mem_length`): 44.1 to 192 kHz and DSD64 in, stereo and
+  5.1, DSD128 to DSD1024 out.
+- Every function of the C interface is called from a test, and a test keeps it so. `dsdup_room_free`
+  catches a panic like every other function.
+- Fuzzing covers DSD1024, both modulators, room filters, salvage and the C interface, and checks that the
+  output does not depend on how the input is split into pushes.
 
 ## 0.2.0 - 2026-12-13
 

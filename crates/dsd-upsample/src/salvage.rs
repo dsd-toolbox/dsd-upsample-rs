@@ -42,6 +42,7 @@ pub const STEP_FRAMES: usize = 64;
 
 /// Why a stretch of the input was not converted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GapReason {
     /// The input ends (or becomes unreadable) before the length it declares; everything
     /// after the last good data is missing.
@@ -63,6 +64,7 @@ impl GapReason {
 
 /// A stretch of the input that salvage mode could not convert.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Gap {
     /// First missing sample, per channel, in input samples (DSD: bits; PCM: frames).
     pub position: u64,
@@ -70,6 +72,17 @@ pub struct Gap {
     pub length: u64,
     /// Why.
     pub reason: GapReason,
+}
+
+impl Gap {
+    /// A gap of `length` samples per channel at `position`.
+    pub const fn new(position: u64, length: u64, reason: GapReason) -> Gap {
+        Gap {
+            position,
+            length,
+            reason,
+        }
+    }
 }
 
 struct CapDsd {
@@ -149,6 +162,7 @@ fn scan(input: &mut Input) -> u64 {
                 bufs.iter_mut().for_each(Vec::clear);
             }
         }
+        _ => {}
     }
     total
 }
@@ -376,6 +390,7 @@ fn open_one<R: Read + Seek + Send + 'static>(
                     };
                     d.unwrap_or(frames).max(frames)
                 }
+                _ => return Err(crate::io::unknown_input()),
             };
             return Ok((inp, declared));
         }
@@ -491,6 +506,7 @@ pub fn salvage_with<R: Read + Seek + Send + 'static>(
                 gaps,
             ))
         }
+        _ => Err(crate::io::unknown_input()),
     }
 }
 

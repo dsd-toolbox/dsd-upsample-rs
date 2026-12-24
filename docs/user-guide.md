@@ -34,7 +34,9 @@ While it runs, the converter writes to a temporary file next to the output,
 a hidden `.dsd-upsample-XXXXXX.part` file, and renames it to the output's name when
 it has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed:
 no half-written file is left under the output's name, and an existing output is replaced
-only by a complete one. A second Ctrl-C quits at once and may leave the temporary file.
+only by a complete one. SIGTERM and (on Unix) SIGHUP cancel the same way. No "stopping" line is
+printed on the first signal; a second signal quits at once with status 130 and may leave the
+temporary file.
 
 The defaults (order 6; gain -6 dB; input limit 0.51) suit most material; the
 [measurements](measurements.md) show what changing them does. The output is 6 dB quieter
@@ -66,6 +68,8 @@ and `ok`; a failed file adds `error`, a converted one adds:
 | `clipped` | Samples with clipped modulator states, all channels together |
 | `resets` | Modulator resets, all channels together |
 | `clamped` | PCM output: samples clamped to 24 bits, all channels together (0 for DSD output) |
+| `damaged` | Only with `--salvage`: whether the input had gaps |
+| `gaps` | Only with `--salvage`: list of `{position, length, reason}` entries |
 | `warning` | Only when present: the warning the report prints (see below) |
 
 ```json
@@ -127,7 +131,23 @@ the figures for the default filter.
 
 From Rust, set `Options::filter` to a `FilterPreset`; from C, `dsdup_settings.filter` to
 `DSDUP_FILTER_LINEAR`, `DSDUP_FILTER_MINIMUM`, `DSDUP_FILTER_APODIZING` or `DSDUP_FILTER_LONG`
-([C API](c-api.md)).
+([C API](c-api.md)). `--list-filters` prints the registered filters.
+
+## Modulators
+
+`--modulator NAME` chooses the sigma-delta modulator for DSD output (`--list-modulators` prints
+the registered names and descriptions):
+
+- `crfb` (default): cascade of resonators with distributed feedback, order 5 to 8 (5 to 7 at
+  DSD128). Output is byte-identical to earlier releases.
+- `second-order`: two integrators, noise transfer function (1 − z⁻¹)²; ignores `--order`, has
+  more in-band noise than `crfb`.
+
+Figures and stability checks for each registered modulator are in
+[Modulators](quality/modulators.md). From Rust, set `Options::modulator` to a `ModulatorKind`;
+from C, set `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`)
+or `dsdup_settings.modulator_name` (a NUL-terminated registry name, which takes precedence when
+non-empty; [C API](c-api.md)).
 
 ## Saved settings (presets)
 
@@ -216,13 +236,22 @@ with the likely cause: a DC offset in the source (an input mean of 0.1 of full s
 named with its value and channel; some releases carry one) or a source too loud for the
 input limit. The warning changes nothing in the output; a lower `--gain` reduces the
 limiting. Each channel runs on two threads (front end and modulator); the modulator sets the
-pace: a stereo file converts to DSD256 at about 8.6 × real time with the default threads on
-an Intel Core i9-13900H (both channels in parallel; [speed](measurements.md#speed) has the
-conditions), so batch mode is what uses a large machine.
+pace: a stereo file converts to DSD256 at about 8.6 × real time with the default threads (2 ch / 4
+threads) on an Intel Core i9-13900H ([speed](measurements.md#speed) has the conditions), so batch
+mode is what uses a large machine.
 
 ## DSD512 and DSD1024
 
-**Not yet quality-checked:** the dsd-measure validation of these two rates follows in 0.2.1.
+**Quality:** every order (5 to 8) of the default modulator meets all limits of dsd-measure's check for DSD512 and DSD1024
+modulators ([report](quality/dsd512-1024.md)). With the defaults, from PCM:
+
+| | DSD256 | DSD512 | DSD1024 |
+|---|--:|--:|--:|
+| Noise 20 Hz to 20 kHz, dBFS | −182.8 | −191.8 | −192.5 |
+| Noise 20 Hz to 100 kHz, dBFS | −101.8 | −140.8 | −179.2 |
+| THD+N, 1 kHz at 0 dB SACD input, dB | −167.2 | −177.1 | −173.1 |
+
+The `second-order` modulator does not meet them. The gain over DSD256 is above the audio band; in the band all three are far below any source.
 
 `--rate 512` writes DSD512 (22.5792 MHz) and `--rate 1024` writes DSD1024 (45.1584 MHz), from
 every input the converter accepts. Three things differ from the lower rates:
@@ -239,17 +268,17 @@ every input the converter accepts. Three things differ from the lower rates:
   DSF and DFF hold files over 4 GiB, and the converter writes them, one file per input as at
   every rate. Some players read no file over 4 GiB, and a FAT32 drive cannot store one, so the
   converter prints a warning when the audio of an output is larger than that.
-- **Conversion is slower.** The modulator's work grows with the output rate, so expect about
-  half the speed of DSD256 at DSD512 and a quarter at DSD1024. The measured speeds will be
-  in [measurements](measurements.md#speed) with the validation report; until then this is an
-  estimate ([design note, cost](dsd512-1024-design.md#cost)).
+- **Conversion is slower.** Measured on a Ryzen 9 5950X (30 s stereo, release build,
+  [measurements](measurements.md#baseline-at-dsd512-and-dsd1024)): with default threads
+  (2 ch / 4 threads), DSD512 runs at 5.31× real time (DSD64 DSF input) / 5.13× (176.4 kHz PCM)
+  and DSD1024 at 2.72× / 2.66×; with `--single-thread` (2 ch / 1 thread), DSD512 runs at
+  2.11× / 2.14× and DSD1024 at 1.09× / 1.09×.
 - **Few devices play them.** Check that your player and DAC accept the rate as native DSD
   before you convert a library; DSD over PCM (DoP) at these rates needs PCM carrier rates that
   typical hardware does not have ([design note, players and DACs](dsd512-1024-design.md#players-and-dacs)).
 
 The settings are the same as at the other rates: order 6 by default, orders 5 to 8 accepted,
-gain −6 dB. The noise and distortion figures of the two rates are not published yet: they
-come with the validation report ([design note, validation plan](dsd512-1024-design.md#validation-plan)).
+gain −6 dB.
 DSD512 and DSD1024 are output rates only; as input the converter reads DSD64, DSD128 and
 DSD256.
 

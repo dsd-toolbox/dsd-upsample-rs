@@ -11,11 +11,14 @@ keywords = ["dsd", "audio", "dsf", "sacd", "upsampling"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 
 [dependencies]
-# Containers, the DSD64 decimator, the stream traits (src/io.rs), the ID3v2.4 tag writer,
-# progress (prodash, re-exported) and the output file's atomic replace (tempfile).
+# Containers, the DSD64 decimator, the stream traits (src/io.rs), the ID3v2.4 tag writer and
+# progress (prodash, re-exported by dsd2pcm).
+dsd-dsp.workspace = true
 dsd2pcm.workspace = true
 same-file.workspace = true
+# The output file: a temporary file next to it, renamed at the end.
 tempfile.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true
@@ -28,4 +31,9 @@ test = true
 # Its own main: no test-harness thread allocates while it counts (tests/heap_flat.rs).
 [[test]]
 name = "heap_flat"
+harness = false
+
+# Peak heap against track length, its own counting allocator (tests/mem_length.rs).
+[[test]]
+name = "mem_length"
 harness = false

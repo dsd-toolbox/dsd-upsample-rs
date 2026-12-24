@@ -321,7 +321,7 @@ mod linux {
                 file(&ins.dsd64, &out_dsf, &o)
             }
             "cancelled" => {
-                // FnProgress does not allocate: the counted section stays flat.
+                // FnProgress allocates its shared counter once, when it is made.
                 let calls = std::sync::atomic::AtomicUsize::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
                 let mut progress =
@@ -373,10 +373,10 @@ mod linux {
     fn run(ins: &Inputs, rounds: usize, fault: Fault, warm: bool) -> (Vec<Row>, Vec<String>) {
         let inject = |kind: usize| match fault {
             Fault::None => {}
-            Fault::LeakEvery(n) => std::mem::forget(vec![0u8; n]),
+            Fault::LeakEvery(n) => std::mem::forget(std::hint::black_box(vec![0u8; n])),
             Fault::LeakOn(k, n) => {
                 if KINDS[kind].name == k {
-                    std::mem::forget(vec![0u8; n]);
+                    std::mem::forget(std::hint::black_box(vec![0u8; n]));
                 }
             }
             Fault::StrayThreadOn(k, d) => {

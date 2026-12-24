@@ -2,6 +2,7 @@
 /* Smoke test of the C interface: tools/c-smoke.sh builds and runs it.
  * Usage: smoke IN.dsf OUTDIR */
 #include "dsd_upsample.h"
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,17 @@ static int32_t cancel_at_2(void *user, uint64_t done, uint64_t total) {
     (void)done;
     (void)total;
     return ++(*calls) < 2;
+}
+
+/* The temporary files of conversions (.dsd-upsample-XXXXXX.part) in `dir`; -1: unreadable. */
+static int temp_files(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return -1;
+    int n = 0;
+    for (struct dirent *e; (e = readdir(d));)
+        n += strncmp(e->d_name, ".dsd-upsample-", 14) == 0;
+    closedir(d);
+    return n;
 }
 
 struct sink {
@@ -103,6 +115,19 @@ static int32_t on_output_free_owner(void *user, const uint8_t *const *ch, uint32
 }
 
 /* Size of a file, or -1 if it cannot be opened. */
+static int files_equal(const char *pa, const char *pb) {
+    FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
+    int same = fa && fb;
+    while (same) {
+        int ca = fgetc(fa), cb = fgetc(fb);
+        if (ca != cb) same = 0;
+        if (ca == EOF || cb == EOF) break;
+    }
+    if (fa) fclose(fa);
+    if (fb) fclose(fb);
+    return same;
+}
+
 static long file_size(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
@@ -119,6 +144,15 @@ int main(int argc, char **argv) {
     }
     char out[4096];
     printf("dsd-upsample %s, ABI %d\n", dsdup_version(), DSDUP_ABI_VERSION);
+    {
+        char ent[256];
+        CHECK(dsdup_registry_count(0) >= 1 && dsdup_registry_count(1) >= 1);
+        CHECK(dsdup_registry_count(2) == -1);
+        CHECK(dsdup_registry_entry(0, 0, ent, sizeof ent) == DSDUP_OK && strncmp(ent, "linear\t", 7) == 0);
+        CHECK(dsdup_registry_entry(1, 0, ent, sizeof ent) == DSDUP_OK && strncmp(ent, "crfb\t", 5) == 0);
+        CHECK(dsdup_registry_entry(0, 99, ent, sizeof ent) != DSDUP_OK);
+        CHECK(dsdup_registry_entry(0, 0, ent, 4) != DSDUP_OK);
+    }
 
     /* settings */
     dsdup_settings s;
@@ -179,9 +213,47 @@ int main(int argc, char **argv) {
         CHECK(rs == NULL);
         CHECK(strstr(dsdup_last_error(), "reserved") != NULL);
         r.band = DSDUP_BAND_AUDIO;
+        /* modulator: a registry index; one past the last is refused */
+        r.modulator = (uint32_t)dsdup_registry_count(1);
+        CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) ==
+              DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(rs == NULL);
+        CHECK(strstr(dsdup_last_error(), "modulator") != NULL);
+        r.modulator = DSDUP_MODULATOR_CRFB;
         CHECK(dsdup_stream_new(&r, DSDUP_IN_DSD, 2822400, 2, on_output, NULL, &rs) == DSDUP_OK);
         CHECK(rs != NULL);
         dsdup_stream_free(rs);
+    }
+
+    /* modulator by name: every registry entry, chosen by name, gives the same file as the
+     * same entry chosen by index; an unknown or unterminated name is refused */
+    {
+        dsdup_settings r = s;
+        char a[4096], b[4096];
+        snprintf(a, sizeof a, "%s/mod-name.dsf", argv[2]);
+        snprintf(b, sizeof b, "%s/mod-index.dsf", argv[2]);
+        int32_t nm = dsdup_registry_count(1);
+        for (int32_t i = 0; i < nm; i++) {
+            char ent[256];
+            CHECK(dsdup_registry_entry(1, (uint32_t)i, ent, sizeof ent) == DSDUP_OK);
+            char *tab = strchr(ent, '\t');
+            CHECK(tab != NULL);
+            *tab = 0;
+            memset(r.modulator_name, 0, sizeof r.modulator_name);
+            memcpy(r.modulator_name, ent, strlen(ent));
+            r.modulator = 99; /* ignored: the name wins */
+            CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_OK);
+            memset(r.modulator_name, 0, sizeof r.modulator_name);
+            r.modulator = (uint32_t)i;
+            CHECK(dsdup_convert_file(argv[1], b, &r, NULL, NULL, NULL) == DSDUP_OK);
+            CHECK(files_equal(a, b));
+        }
+        strcpy(r.modulator_name, "no-such-modulator");
+        CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(dsdup_last_error(), "modulator_name") != NULL);
+        memset(r.modulator_name, 'x', sizeof r.modulator_name);
+        CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(dsdup_last_error(), "NUL") != NULL);
     }
 
     /* whole file, with progress and report */
@@ -231,17 +303,15 @@ int main(int argc, char **argv) {
     CHECK(dsdup_convert_file(argv[1], out, &s, cancel_at_2, &calls, NULL) ==
           DSDUP_ERR_CANCELLED);
     CHECK(file_size(out) == good);
-    char part[4096];
-    snprintf(part, sizeof part, "%s/c128.part1.dsf", argv[2]);
-    CHECK(file_size(part) == -1);
+    CHECK(temp_files(argv[2]) == 0);
     /* a cancelled new output leaves nothing */
+    char part[4096];
     snprintf(part, sizeof part, "%s/cancelled.dsf", argv[2]);
     calls = 0;
     CHECK(dsdup_convert_file(argv[1], part, &s, cancel_at_2, &calls, NULL) ==
           DSDUP_ERR_CANCELLED);
     CHECK(file_size(part) == -1);
-    snprintf(part, sizeof part, "%s/cancelled.part1.dsf", argv[2]);
-    CHECK(file_size(part) == -1);
+    CHECK(temp_files(argv[2]) == 0);
 
     /* same file, NULLs, bad settings */
     CHECK(dsdup_convert_file(argv[1], argv[1], &s, NULL, NULL, NULL) ==

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Argument parsing: splitting the command line and reading the conversion options. No
-//! files are touched here, so the fuzz target `cli_args` can include this file and feed
-//! it arbitrary argument vectors.
+//! Argument parsing: splitting the command line (clap) and reading the conversion options.
+//! No files are touched here.
 
+use clap::{value_parser, Arg, ArgAction, Command};
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
 use dsd_upsample::{FilterPreset, Options, Output};
 use std::ffi::{OsStr, OsString};
@@ -51,9 +51,21 @@ pub(crate) struct Args {
 pub(crate) const OS_OPTIONS: [&str; 4] = ["out-dir", "suffix", "preset", "room"];
 
 /// Options of a conversion that take a value (`--tag` among them).
-pub(crate) const CONVERT_VALUES: [&str; 13] = [
-    "rate", "order", "gain", "cutoff", "limit", "format", "tag", "out-dir", "jobs", "suffix",
-    "filter", "preset", "room",
+pub(crate) const CONVERT_VALUES: [&str; 14] = [
+    "rate",
+    "order",
+    "gain",
+    "cutoff",
+    "limit",
+    "format",
+    "tag",
+    "out-dir",
+    "jobs",
+    "suffix",
+    "filter",
+    "preset",
+    "room",
+    "modulator",
 ];
 /// Options of a conversion without a value.
 pub(crate) const CONVERT_FLAGS: [&str; 6] = [
@@ -73,24 +85,50 @@ pub(crate) fn before_end(args: &[OsString]) -> impl Iterator<Item = &OsString> {
     args.iter().take_while(|a| *a != "--")
 }
 
-/// Splits the arguments of a conversion or (`gen`) of the test signal generator. Arguments
-/// are [`OsString`]s: positional arguments (paths) and the values of [`OS_OPTIONS`] need
-/// not be valid UTF-8; option names and other values must be. An argument starting with
-/// `--` is an option; after a bare `--`, every argument is positional. Options of the other
-/// mode and unknown options are usage errors.
-pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
+/// The clap command for a conversion or (`gen`) of the test signal generator. `--help`,
+/// `--version` and the `--list-*` options are handled by `main` before this runs.
+fn command(gen: bool) -> Command {
     let (values, flags): (&[&str], &[&str]) = if gen {
         (&GEN_VALUES, &[])
     } else {
         (&CONVERT_VALUES, &CONVERT_FLAGS)
     };
-    let mut a = Args {
-        pos: Vec::new(),
-        kv: Vec::new(),
-        os_kv: Vec::new(),
-        tags: Vec::new(),
-        flags: Vec::new(),
-    };
+    let mut cmd = Command::new("dsd-upsample")
+        .disable_help_flag(true)
+        .disable_version_flag(true)
+        .disable_help_subcommand(true)
+        .arg(
+            Arg::new("pos")
+                .num_args(0..)
+                .value_parser(value_parser!(OsString)),
+        );
+    for &k in values {
+        cmd = cmd.arg(
+            Arg::new(k)
+                .long(k)
+                .num_args(1)
+                .allow_hyphen_values(true)
+                .action(ArgAction::Append)
+                .value_parser(value_parser!(OsString)),
+        );
+    }
+    for &k in flags {
+        cmd = cmd.arg(Arg::new(k).long(k).action(ArgAction::SetTrue));
+    }
+    cmd
+}
+
+/// Splits the arguments of a conversion or (`gen`) of the test signal generator with clap.
+/// Arguments are [`OsString`]s: positional arguments (paths) and the values of
+/// [`OS_OPTIONS`] need not be valid UTF-8; option names and other values must be. An
+/// argument starting with `--` is an option; after a bare `--`, every argument is
+/// positional. Options of the other mode and unknown options are usage errors.
+pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
+    let m = command(gen)
+        .try_get_matches_from(
+            std::iter::once(OsString::from("dsd-upsample")).chain(args.iter().cloned()),
+        )
+        .map_err(|e| refusal(&e, gen))?;
     let utf8 = |what: &str, v: &OsString| -> Result<String, Fail> {
         v.to_str().map(str::to_string).ok_or_else(|| {
             usage(format!(
@@ -99,24 +137,25 @@ pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
             ))
         })
     };
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        if arg == "--" {
-            a.pos.extend(it.by_ref().map(PathBuf::from));
-            break;
-        }
-        if !arg.as_encoded_bytes().starts_with(b"--") {
-            a.pos.push(PathBuf::from(arg));
-            continue;
-        }
-        let s = utf8("option", arg)?;
-        let k = &s[2..];
-        if flags.contains(&k) {
-            a.flags.push(s);
-        } else if values.contains(&k) {
-            let v = it
-                .next()
-                .ok_or_else(|| usage(format!("{s} needs a value")))?;
+    let mut a = Args {
+        pos: m
+            .get_many::<OsString>("pos")
+            .into_iter()
+            .flatten()
+            .map(PathBuf::from)
+            .collect(),
+        kv: Vec::new(),
+        os_kv: Vec::new(),
+        tags: Vec::new(),
+        flags: Vec::new(),
+    };
+    let (values, flags): (&[&str], &[&str]) = if gen {
+        (&GEN_VALUES, &[])
+    } else {
+        (&CONVERT_VALUES, &CONVERT_FLAGS)
+    };
+    for &k in values {
+        for v in m.get_many::<OsString>(k).into_iter().flatten() {
             if k == "tag" {
                 let v = utf8("--tag", v)?;
                 let (key, val) = v
@@ -126,21 +165,49 @@ pub(crate) fn split(args: &[OsString], gen: bool) -> Result<Args, Fail> {
             } else if OS_OPTIONS.contains(&k) {
                 a.os_kv.push((k.to_string(), v.clone()));
             } else {
-                a.kv.push((k.to_string(), utf8(&s, v)?));
+                a.kv.push((k.to_string(), utf8(&format!("--{k}"), v)?));
             }
-        } else if gen && (CONVERT_VALUES.contains(&k) || CONVERT_FLAGS.contains(&k)) {
-            return Err(usage(format!(
-                "{s} is a conversion option; it does not apply to gen"
-            )));
-        } else if !gen && GEN_VALUES.contains(&k) {
-            return Err(usage(format!(
-                "{s} is a gen option (test signals); it does not apply to a conversion"
-            )));
-        } else {
-            return Err(usage(format!("unknown option {s}")));
+        }
+    }
+    for &k in flags {
+        if m.get_flag(k) {
+            a.flags.push(format!("--{k}"));
         }
     }
     Ok(a)
+}
+
+/// A refused command line as a usage error; options of the other mode are named as such.
+fn refusal(e: &clap::Error, gen: bool) -> Fail {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    let arg = match e.get(ContextKind::InvalidArg) {
+        Some(ContextValue::String(s)) => Some(s.clone()),
+        _ => None,
+    };
+    if e.kind() == ErrorKind::UnknownArgument {
+        if let Some(s) = arg {
+            let k = s
+                .split(['=', ' '])
+                .next()
+                .unwrap_or("")
+                .trim_start_matches('-');
+            if gen && (CONVERT_VALUES.contains(&k) || CONVERT_FLAGS.contains(&k)) {
+                return usage(format!(
+                    "--{k} is a conversion option; it does not apply to gen"
+                ));
+            }
+            if !gen && GEN_VALUES.contains(&k) {
+                return usage(format!(
+                    "--{k} is a gen option (test signals); it does not apply to a conversion"
+                ));
+            }
+            return usage(format!("unknown option {s}"));
+        }
+    }
+    // clap's own text, without its trailing usage block and the "error: " prefix
+    let text = e.render().to_string();
+    let first = text.lines().next().unwrap_or("");
+    usage(first.trim_start_matches("error: ").to_string())
 }
 
 impl Args {
@@ -332,9 +399,14 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
     o.filter = match a.get("filter") {
         Some(f) => f
             .parse()
-            .map_err(|e: dsd_upsample::Error| usage(e.to_string()))?,
+            .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?,
         None => preset.and_then(|p| p.filter).unwrap_or_default(),
     };
+    if let Some(m) = a.get("modulator") {
+        o.modulator = m
+            .parse()
+            .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?;
+    }
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
     o.salvage = a.flag("--salvage");
@@ -373,4 +445,135 @@ pub(crate) fn shown(p: &Path) -> String {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn os(args: &[&str]) -> Vec<OsString> {
+        args.iter().map(OsString::from).collect()
+    }
+
+    fn msg(f: Fail) -> String {
+        match f {
+            Fail::Usage(m) => m,
+            other => panic!("expected a usage error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_builtin_preset_parses_and_sets_a_rate() {
+        for (name, _, _) in BUILTIN_PRESETS {
+            let p = builtin_preset(name).unwrap_or_else(|| panic!("{name}"));
+            let rate = p
+                .rate
+                .as_deref()
+                .unwrap_or_else(|| panic!("{name}: no rate"));
+            assert!(output_of(rate).is_ok(), "{name}: {rate}");
+            assert!(p.filter.is_some(), "{name}: no filter");
+        }
+        assert!(builtin_preset("nonesuch").is_none());
+        assert_eq!(
+            builtin_preset("minimum-phase").unwrap().filter,
+            Some(FilterPreset::Minimum)
+        );
+    }
+
+    #[test]
+    fn preset_file_keys_comments_and_blank_lines() {
+        let p = parse_preset(
+            "# a comment\n\n rate = 512 \nfilter=long\norder = 3\ngain = -1.5\nlimit = 0.9\n",
+        )
+        .unwrap();
+        assert_eq!(p.rate.as_deref(), Some("512"));
+        assert_eq!(p.filter, Some(FilterPreset::Long));
+        assert_eq!(p.order, Some(3));
+        assert_eq!(p.gain, Some(-1.5));
+        assert_eq!(p.limit, Some(0.9));
+        assert_eq!(parse_preset("").unwrap(), Preset::default());
+    }
+
+    #[test]
+    fn preset_file_errors_name_the_line() {
+        for (text, want) in [
+            ("rate = 128\nrate = 256\n", "line 2: rate is set twice"),
+            ("\nbogus = 1\n", "line 2: unknown key bogus"),
+            ("rate 128\n", "line 1: expected key = value"),
+            ("rate = 100\n", "line 1: rate 100"),
+            ("filter = steep\n", "line 1: filter steep"),
+            ("order = x\n", "line 1: bad order x"),
+            ("gain = NaN\n", "line 1: bad gain NaN"),
+            ("gain = inf\n", "line 1: bad gain inf"),
+            ("limit = nope\n", "line 1: bad limit nope"),
+        ] {
+            let e = parse_preset(text).unwrap_err();
+            assert!(e.starts_with(want), "{text:?}: {e}");
+        }
+    }
+
+    #[test]
+    fn command_line_wins_over_the_preset() {
+        let preset =
+            parse_preset("rate = 256\nfilter = minimum\ngain = -2\nlimit = 0.5\n").unwrap();
+        let a = split(&os(&["in.dsf", "out.dsf"]), false).unwrap();
+        let o = options_with(&a, Some(&preset)).unwrap();
+        assert!(matches!(o.output, Output::Dsd { mult: 256 }));
+        assert_eq!(o.filter, FilterPreset::Minimum);
+        assert_eq!(o.gain_db, -2.0);
+        assert_eq!(o.input_limit, Some(0.5));
+
+        let a = split(
+            &os(&[
+                "in.dsf", "--rate", "128", "--filter", "long", "--gain", "-3", "--limit", "0.8",
+            ]),
+            false,
+        )
+        .unwrap();
+        let o = options_with(&a, Some(&preset)).unwrap();
+        assert!(matches!(o.output, Output::Dsd { mult: 128 }));
+        assert_eq!(o.filter, FilterPreset::Long);
+        assert_eq!(o.gain_db, -3.0);
+        assert_eq!(o.input_limit, Some(0.8));
+    }
+
+    #[test]
+    fn rate_is_required_without_a_preset_that_sets_it() {
+        let a = split(&os(&["in.dsf"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("--rate is required"));
+        let empty = Preset::default();
+        assert!(msg(options_with(&a, Some(&empty)).unwrap_err()).contains("--rate is required"));
+    }
+
+    #[test]
+    fn room_is_refused_for_pcm_output_and_collected_in_order() {
+        let a = split(
+            &os(&["in.dsf", "--rate", "pcm88", "--room", "a.wav"]),
+            false,
+        )
+        .unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("DSD output only"));
+
+        let a = split(
+            &os(&[
+                "in.dsf", "--rate", "128", "--room", "l.wav", "--room", "r.wav",
+            ]),
+            false,
+        )
+        .unwrap();
+        assert_eq!(a.rooms(), [Path::new("l.wav"), Path::new("r.wav")]);
+        assert!(options_with(&a, None).is_ok());
+        let none = split(&os(&["in.dsf", "--rate", "128"]), false).unwrap();
+        assert!(none.rooms().is_empty());
+    }
+
+    #[test]
+    fn salvage_note_needs_salvage_and_bad_values_are_usage_errors() {
+        let a = split(&os(&["x", "--rate", "128", "--salvage-note"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("--salvage-note needs --salvage"));
+        let a = split(&os(&["x", "--rate", "128", "--limit", "abc"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("bad --limit abc"));
+        let a = split(&os(&["x", "--rate", "128", "--filter", "steep"]), false).unwrap();
+        assert!(options_with(&a, None).is_err());
+    }
 }

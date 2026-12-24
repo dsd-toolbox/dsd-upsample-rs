@@ -16,7 +16,7 @@
 use libfuzzer_sys::fuzz_target;
 mod common;
 use common::Bytes;
-use dsd_upsample::dsd2pcm::dsf::DsfWriter;
+use dsd_upsample::dsd2pcm::{self, dsf::DsfWriter};
 use dsd_upsample::io::{DsdInfo, DsdRead, PcmInfo, PcmRead};
 use dsd_upsample::Input;
 use dsd_upsample::{convert, InputFormat};
@@ -50,10 +50,10 @@ impl DsdRead for Src {
     fn info(&self) -> DsdInfo {
         DsdInfo::new(self.ch, self.rate, self.declared)
     }
-    fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
+    fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd2pcm::Result<usize> {
         let Some(op) = self.next() else { return Ok(0) };
         if op == 0xEE {
-            return Err(dsd_upsample::dsd2pcm::Error::format(dsd_upsample::dsd2pcm::FormatErrorKind::Malformed, "fuzz"));
+            return Err(dsd2pcm::Error::format(dsd2pcm::FormatErrorKind::Malformed, "fuzz"));
         }
         let n = (usize::from(op) * 37).min(max).min(self.budget);
         self.budget -= n;
@@ -69,10 +69,10 @@ impl PcmRead for Src {
     fn info(&self) -> PcmInfo {
         PcmInfo::new(self.ch, self.rate, self.declared)
     }
-    fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd_upsample::Result<usize> {
+    fn read_frames(&mut self, max: usize, out: &mut [Vec<f64>]) -> dsd2pcm::Result<usize> {
         let Some(op) = self.next() else { return Ok(0) };
         if op == 0xEE {
-            return Err(dsd_upsample::dsd2pcm::Error::format(dsd_upsample::dsd2pcm::FormatErrorKind::Malformed, "fuzz"));
+            return Err(dsd2pcm::Error::format(dsd2pcm::FormatErrorKind::Malformed, "fuzz"));
         }
         let n = (usize::from(op) * 11).min(max).min(self.budget);
         self.budget -= n;
@@ -101,6 +101,7 @@ fuzz_target!(|data: &[u8]| {
             let budget = PCM_BUDGET;
             Input::Pcm(Box::new(Src { ch, rate, declared, script, pos: 0, budget }))
         }
+        _ => return,
     };
     let Ok(mut w) = DsfWriter::new(Cursor::new(Vec::new()), ch.max(1), 44_100 * 128, None) else {
         return;

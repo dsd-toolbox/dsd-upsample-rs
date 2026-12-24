@@ -1,23 +1,28 @@
 [workspace]
 resolver = "2"
-members = ["crates/dsd-upsample", "crates/dsd-upsample-cli", "crates/dsd-upsample-capi"]
+members = ["crates/dsd-dsp", "crates/dsd-upsample", "crates/dsd-upsample-cli", "crates/dsd-upsample-capi"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 rust-version = "1.83"
 repository = "https://github.com/dsd-toolbox/dsd-upsample-rs"
 
-# Every dependency version in one place; the crates say `x.workspace = true`.
+# One place for every dependency version (cargo-deny bans a second version of any crate).
 [workspace.dependencies]
-dsd2pcm = "0.3.0"
+dsd2pcm = "0.3.1"
 same-file = "1.0.6"
-tempfile = "3"
-sha2 = "0.10"
+clap = { version = "4.6", default-features = false, features = ["std", "error-context"] }
+# SIGINT, SIGTERM (and SIGHUP on Unix) set the cancel flag.
 signal-hook = { version = "0.4.6", default-features = false }
 serde = { version = "1", default-features = false }
 serde_json = "1"
+thiserror = "2"
+sha2 = "0.10"
+tempfile = "3.27"
+dsd-dsp = { path = "crates/dsd-dsp", version = "=0.3.0" }
+dsd-upsample = { path = "crates/dsd-upsample", version = "=0.3.0" }
 
 [profile.release]
 codegen-units = 1

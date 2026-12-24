@@ -5,14 +5,14 @@
 
 /// One polyphase branch: `taps[j]` multiplies `x[n - offset - j]`.
 #[derive(Debug)]
-pub(crate) struct PhaseTable {
+pub struct PhaseTable {
     pub offset: usize,
     pub taps: &'static [u64],
 }
 
 /// A x2 interpolator: output `2n + p` is phase `p` applied at input `n`.
 #[derive(Debug)]
-pub(crate) struct InterpTable {
+pub struct InterpTable {
     pub out_rate: u32,
     /// Group delay in output samples.
     pub delay: usize,
@@ -21,7 +21,7 @@ pub(crate) struct InterpTable {
 
 /// A byte-LUT FIR decimator from a DSD rate to 352.8 kHz.
 #[derive(Debug)]
-pub(crate) struct DecimTable {
+pub struct DecimTable {
     #[allow(dead_code)]
     pub in_rate: u32,
     pub ratio: usize,
@@ -33,7 +33,7 @@ pub(crate) struct DecimTable {
 
 /// CRFB modulator coefficients (Schreier's naming).
 #[derive(Debug)]
-pub(crate) struct ModTable {
+pub struct ModTable {
     pub order: usize,
     /// Largest stable DC input found when the table was designed.
     #[allow(dead_code)]
@@ -44,18 +44,18 @@ pub(crate) struct ModTable {
     pub c: &'static [u64],
 }
 
-pub(crate) fn f64s(bits: &[u64]) -> Vec<f64> {
+pub fn f64s(bits: &[u64]) -> Vec<f64> {
     bits.iter().map(|&b| f64::from_bits(b)).collect()
 }
 
 /// DSD silence pattern used before the input and after its end.
-pub(crate) const IDLE: u8 = 0x69;
+pub const IDLE: u8 = 0x69;
 
 /// Byte-LUT FIR decimator (distributed arithmetic): `y[m] = sum_j lut[j][byte[m*step + j]]`.
 /// The history starts with `center / 8` idle bytes, so output `m` is centred on input
 /// sample `m * ratio`: no delay.
 #[derive(Debug)]
-pub(crate) struct Decimator {
+pub struct Decimator {
     lut: Vec<[f64; 256]>,
     step: usize,
     hist: Vec<u8>,
@@ -63,7 +63,7 @@ pub(crate) struct Decimator {
 }
 
 impl Decimator {
-    pub(crate) fn new(t: &DecimTable) -> Decimator {
+    pub fn new(t: &DecimTable) -> Decimator {
         let taps = f64s(t.taps);
         let k = taps.len() / 8;
         let mut lut = vec![[0.0f64; 256]; k];
@@ -89,7 +89,7 @@ impl Decimator {
         }
     }
 
-    pub(crate) fn push(&mut self, input: &[u8], out: &mut Vec<f64>) {
+    pub fn push(&mut self, input: &[u8], out: &mut Vec<f64>) {
         self.hist.extend_from_slice(input);
         let k = self.lut.len();
         while self.pos + k <= self.hist.len() {
@@ -109,14 +109,14 @@ impl Decimator {
 
 /// x2 polyphase interpolator; starts with zero history, so it delays by `delay` samples.
 #[derive(Debug)]
-pub(crate) struct Interpolator {
+pub struct Interpolator {
     phases: [(usize, Vec<f64>); 2],
     span: usize,
     hist: Vec<f64>,
 }
 
 impl Interpolator {
-    pub(crate) fn new(t: &InterpTable) -> Interpolator {
+    pub fn new(t: &InterpTable) -> Interpolator {
         let phases = [
             (t.phases[0].offset, f64s(t.phases[0].taps)),
             (t.phases[1].offset, f64s(t.phases[1].taps)),
@@ -129,7 +129,7 @@ impl Interpolator {
         }
     }
 
-    pub(crate) fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
+    pub fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
         let h = self.span - 1;
         self.hist.extend_from_slice(input);
         let m = input.len();
@@ -141,6 +141,12 @@ impl Interpolator {
         }
         let keep_from = self.hist.len() - h;
         self.hist.drain(..keep_from);
+    }
+}
+
+impl crate::registry::RateFilter for Interpolator {
+    fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
+        Interpolator::process(self, input, out);
     }
 }
 
@@ -177,7 +183,7 @@ fn phase(taps: &[f64], base: usize, x: &[f64], m: usize, p: usize, dst: &mut [f6
 /// The prototype lowpass of a rational resampler, at `up` x the input rate: odd length
 /// `2 * center + 1`, symmetric, stored as its first `center + 1` taps.
 #[derive(Debug)]
-pub(crate) struct ResampleTable {
+pub struct ResampleTable {
     pub up: usize,
     pub center: usize,
     pub half: &'static [u64],
@@ -191,7 +197,7 @@ pub(crate) struct ResampleTable {
 /// `p = (m * down) mod up`, each sum in ascending `j` (`tools/gen_resampler.py` computes
 /// its reference vector in the same order).
 #[derive(Debug)]
-pub(crate) struct Resampler {
+pub struct Resampler {
     /// `phases[p * k + j]` is prototype tap `p + j * up` (zero past the end).
     phases: Vec<f64>,
     k: usize,
@@ -206,7 +212,7 @@ pub(crate) struct Resampler {
 }
 
 impl Resampler {
-    pub(crate) fn new(t: &ResampleTable, down: usize) -> Resampler {
+    pub fn new(t: &ResampleTable, down: usize) -> Resampler {
         let n = 2 * t.center + 1;
         let tap = |i: usize| -> f64 {
             if i < n {
@@ -235,12 +241,12 @@ impl Resampler {
 
     /// Group delay in output samples (whole, because the table's centre is a multiple of
     /// `down`).
-    pub(crate) fn delay(t: &ResampleTable, down: usize) -> usize {
+    pub fn delay(t: &ResampleTable, down: usize) -> usize {
         debug_assert_eq!(t.center % down, 0);
         t.center / down
     }
 
-    pub(crate) fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
+    pub fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
         const B: usize = 4;
         self.hist.extend_from_slice(input);
         let k = self.k;
@@ -297,8 +303,13 @@ mod resampler_tests {
         include!("../tests/data/resample_ref.rs");
     }
 
+    /// The reference's input; its first 320 samples under Miri, which needs minutes for all of it.
     fn input() -> Vec<f64> {
-        (0..reference::RESAMPLE_REF_IN)
+        (0..if cfg!(miri) {
+            320
+        } else {
+            reference::RESAMPLE_REF_IN
+        })
             .map(|i| (((i * 37) % 101) as f64 - 50.0) / 64.0)
             .collect()
     }
@@ -310,7 +321,7 @@ mod resampler_tests {
         let mut r = Resampler::new(&RESAMPLE_147, 160);
         let mut out = Vec::new();
         r.process(&input(), &mut out);
-        assert!(out.len() >= reference::RESAMPLE_REF_OUT.len());
+        assert!(cfg!(miri) || out.len() >= reference::RESAMPLE_REF_OUT.len());
         for (m, (&got, &want)) in out.iter().zip(&reference::RESAMPLE_REF_OUT).enumerate() {
             assert_eq!(
                 got.to_bits(),
@@ -349,7 +360,7 @@ mod resampler_tests {
     /// floor(m * 160 / 147)); DC passes at unity after the delay; the delay is whole.
     #[test]
     fn length_dc_and_delay() {
-        let n = 48_000usize;
+        let n = if cfg!(miri) { 480 } else { 48_000usize };
         let mut out = Vec::new();
         let mut r = Resampler::new(&RESAMPLE_147, 160);
         r.process(&vec![0.25; n], &mut out);
@@ -377,8 +388,9 @@ mod resampler_tests {
         }
         let d = Resampler::delay(&RESAMPLE_147, 80);
         assert_eq!(d, 364);
+        let n = if cfg!(miri) { 480 } else { 48_000 };
         let mut dc = Vec::new();
-        Resampler::new(&RESAMPLE_147, 80).process(&vec![0.25; 48_000], &mut dc);
+        Resampler::new(&RESAMPLE_147, 80).process(&vec![0.25; n], &mut dc);
         for &v in &dc[2 * d + 10..dc.len() - 10] {
             assert!((v - 0.25).abs() < 1e-12, "{v}");
         }

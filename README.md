@@ -10,8 +10,18 @@
 
 dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or DSD1024 (and
 PCM to DSD64), for listeners who like upsampled DSD as files rather than real-time processing.
-DSD512 and DSD1024 are new and not yet quality-checked (the dsd-measure validation follows in
-0.2.1): their measured figures are not published yet, and few devices play them ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
+The library also converts block by block for players (`Stream` in Rust, `dsdup_stream_*` in C),
+with the same bytes as a file conversion; whether that keeps up with playback depends on the
+output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
+At DSD512 and DSD1024 every order of the default modulator meets the fixed limits of dsd-measure's check for these rates;
+the default reads −192 dBFS of noise in the audio band at both, and 1 kHz THD+N of −177 dB at DSD512 and
+−173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
+At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
+input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
+([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
+It also supports filter presets (`--filter`), saved settings presets (`--preset`), room
+correction (`--room`), selectable modulators (`--modulator`: `crfb` and `second-order`), and
+salvage mode for damaged input (`--salvage`).
 The output is
 designed to be byte-identical across platforms and thread counts within a release, and its
 noise, distortion and overload behaviour are measured and published with the commands to
@@ -24,11 +34,12 @@ reproduce them.
 | Linux, x86_64 and aarch64 | Release archives (`.tar.gz`, glibc 2.34 or later; the aarch64 archive is added to the release by a separate workflow) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/linux.md) |
 | macOS, Apple Silicon and Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/macos.md) |
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/windows.md) |
-| Any of these, as a library | Rust crate `dsd-upsample`; C library `libdsd_upsample` (pkg-config file on Linux) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
+| Any of these, as a library | Rust crates `dsd-upsample` and `dsd-dsp` (its DSP core); C library `libdsd_upsample` (pkg-config file on Linux x86_64 and aarch64) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
 
 CI checks the output against golden hashes on Linux x86_64, macOS 15 (arm64) and Windows x64
 (Windows Server 2025), and every release build runs the full test suite on its runner before
-it is packaged; each release is also tested on Windows 11 and macOS in virtual machines. The
+it is packaged; each release is also tested on Windows 11 and macOS in virtual machines.
+Which of those checks run before a merge, and which run after, is [written up here](docs/ci.md). The
 Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
 tested. Windows on ARM once tested on
 ARM64 Windows. The crates are source and may build elsewhere, but this release makes no claims
@@ -36,7 +47,7 @@ for other systems.
 
 ## Quick start
 
-With Rust 1.83 or later. With Rust from rustup, `cargo install` puts the command on your `PATH`.
+With Rust 1.85 or later. With Rust from rustup, `cargo install` puts the command on your `PATH`.
 With a distribution's Rust (for example Fedora's `cargo` package), first run this line once and
 open a new terminal. Paste it as it is: `$HOME` and `$PATH` are read by the shell, not
 placeholders to fill in. It is for bash; for zsh, write `~/.zshrc` in place of `~/.bashrc`.
@@ -64,7 +75,7 @@ converter resamples by 147/160 first, below the measurable noise of its output
 
 - [Documentation index](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/README.md)
 - [Install](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/README.md): Linux, macOS, Windows, packages
-- [User guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md): converting files, batch mode, JSON progress, troubleshooting
+- [User guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md): converting files, batch mode, JSON progress, filter presets, modulators, room correction, salvage mode, troubleshooting
 - [Options](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/options.md): every command-line option
 - [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md)
 - [Design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/design.md): the processing chain and determinism
