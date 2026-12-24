@@ -10,6 +10,7 @@ All notable changes to this project are listed here. The format follows
 - `--help`, `--version` and the lists ended with a panic (exit status 101) when the reader of a pipe had closed it.
   That is a success now; a full disk is an I/O error (exit status 1).
 - An I/O error in single-file mode names the file, as in batch mode.
+- A mistake on the command line prints the error and one line that points to `--help`, not the whole help text.
 
 ### Documentation
 - C interface: a build from source needs a link for the library's soname; the page gives the command.

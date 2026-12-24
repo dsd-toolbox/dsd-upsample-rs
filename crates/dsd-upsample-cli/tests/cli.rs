@@ -250,10 +250,10 @@ fn exit_statuses() {
     for extra in usage {
         let o = bin().arg(&inp).arg(&out).args(*extra).output().unwrap();
         assert_eq!(o.status.code(), Some(2), "{extra:?}");
-        assert!(
-            String::from_utf8_lossy(&o.stderr).contains("usage:"),
-            "{extra:?}"
-        );
+        // the error and where the options are, not the whole help text
+        let e = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(e.lines().count(), 2, "{extra:?}: {e}");
+        assert!(e.contains("dsd-upsample --help"), "{extra:?}: {e}");
         assert!(!out.exists(), "{extra:?}");
     }
     // IN without OUT
@@ -277,7 +277,7 @@ fn exit_statuses() {
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(1));
-    assert!(!String::from_utf8_lossy(&o.stderr).contains("usage:"));
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("--help"));
     std::fs::write(d.join("junk.dsf"), b"not a DSF file").unwrap();
     let o = bin()
         .arg(d.join("junk.dsf"))

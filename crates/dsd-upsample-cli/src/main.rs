@@ -786,7 +786,9 @@ fn finish(res: Result<(), Fail>) -> ExitCode {
     match &f {
         // already reported with the gaps
         Fail::Damaged => {}
-        Fail::Usage(e) => eprintln!("dsd-upsample: {e}\n\n{USAGE}"),
+        Fail::Usage(e) => {
+            eprintln!("dsd-upsample: {e}\nTry 'dsd-upsample --help' for the options.")
+        }
         Fail::Run(e) => eprintln!("dsd-upsample: {e}"),
         Fail::Interrupted => {
             eprintln!("dsd-upsample: interrupted; unfinished outputs were removed")
