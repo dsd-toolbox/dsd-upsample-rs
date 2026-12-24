@@ -31,6 +31,9 @@ import time
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dut  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "suites" / "upconverter.toml"
 TESTS = "levels,noise"  # the dsd-measure tests that give METRICS and the gain error; the others are not compared
@@ -274,6 +277,10 @@ class Runner:
         for role, cli in (("a", a_cli), ("b", b_cli)):
             dsd[role] = out / f"{role}.dsf"
             run([cli, source(path), dsd[role], "--rate", rate, *extra], f"{role} build of null test {tag}")
+            try:
+                dut.check(source(path), dsd[role], int(rate))
+            except ValueError as e:
+                raise Fail(f"{role} build of null test {tag}: {e}")
         tier = "identical" if sha256(dsd["a"]) == sha256(dsd["b"]) else "different"
         for f in out.glob("?.*"):
             f.unlink()

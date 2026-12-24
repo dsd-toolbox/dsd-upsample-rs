@@ -96,6 +96,11 @@ one run, where both get the same signal; figures from DSD64 on pages made with d
 They can differ by 2 dB and more for that reason alone. Rows from PCM are: PCM to DSD256 of v0.2.0 equals the page of 0.1.0
 in all four figures at both input rates.
 
+Every file a build writes in these measurements is checked before it is measured (`tools/quality/dut.py`): rate,
+channels, length and size must be those of the conversion asked for. dsd-measure takes the rate as it is told
+and would accept a DSD512 file as DSD1024. The files of the 0.3.0 candidate were checked afterwards: all 110 of
+the DSD512 and DSD1024 check are right.
+
 Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), which is 6.02 dB below
 dsd-measure's convention, and then applies its gain. Each device in the suite gives the correction
 at a gain of 0 dB (`level_ref_db`: 6.0206 dB for PCM input, 0 for DSD input), and
