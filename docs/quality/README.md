@@ -14,7 +14,7 @@ modulators. [DSD512 and DSD1024](dsd512-1024.md): both high rates against audiop
 
 ## What is measured
 
-The suite is [`suites/upconverter.toml`](../../suites/upconverter.toml): a audioproof suite with
+The suite is [`suites/upconverter.toml`](../../suites/upconverter.toml): an audioproof suite with
 the commit of audioproof pinned in it. The converter is run as a black box through its command line.
 Every conversion is measured twice per build:
 

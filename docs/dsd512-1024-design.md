@@ -208,7 +208,8 @@ the owner-visible decision recorded in the item; it is never dropped.
 
 The validation is done and published: [DSD512 and DSD1024: measured quality](quality/dsd512-1024.md). It uses
 audioproof's `modcheck` on the converter's own output, in the full form, for every order from PCM and for the
-default order from DSD64. All rows are inside their limits. `tools/quality/modcheck.py` repeats it, and the
+default order from DSD64. All rows are inside their limits but one: order 5 at DSD512 misses the dynamic range up to
+100 kHz at the default gain (found on 24 December, when the check began to read at the level of the input). `tools/quality/modcheck.py` repeats it, and the
 short form belongs to every release candidate ([release test plan](release-test-plan.md), item 7).
 
 Against the plan above:
