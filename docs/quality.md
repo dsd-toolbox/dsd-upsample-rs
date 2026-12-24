@@ -12,7 +12,8 @@ applies its default gain of −6 dB.
 
 Two checks run on each release candidate, on our own test machines, with
 [audioproof](https://github.com/dsd-toolbox/audioproof) at the commit that
-[`suites/upconverter.toml`](../suites/upconverter.toml) pins. A failure blocks the release.
+[`suites/upconverter.toml`](../suites/upconverter.toml) pins. audioproof is a measuring tool of the same
+organisation as this converter, so these checks are not an outside test. A failure blocks the release.
 
 - **Against the previous release** (`tools/quality-compare.sh`). The previous release and the candidate convert
   the same signals: PCM at 44.1 and 48 kHz to DSD64, DSD128 and DSD256, and DSD64 to DSD128 and DSD256. For each
@@ -173,15 +174,18 @@ At DSD512, use order 6 or higher.
 
 Measured on 23 December 2026 on Linux x86_64 with dsd-measure 0.1.4 (the earlier name of audioproof), command
 `modcheck` in its full form, at the default settings from PCM. The converter was commit `dcb01ec`, whose output
-at these settings equals 0.2.0. Every figure is read at the level of the input. The converter lowers the level
-on purpose, by 12.02 dB from PCM at the defaults (full scale to 0 dB SACD, then the default gain) and by 6 dB
-from DSD. Noise, quiet tones and dynamic range are given as if that were added back; in the output itself the
+at these settings equals 0.2.0. Every figure is read at the level of the input. At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
+Counted in dBFS, from 100 % modulation, full scale of a PCM file is therefore at −12.02 dBFS: 6.02 dB because
+0 dB SACD is 50 % modulation, and 6 dB of default gain. DSD input is lowered by the 6 dB of gain only. Noise, quiet tones and dynamic range are given as if that were added back; in the output itself the
 noise is lower by that amount, and so is the music.
 
 Until 24 December 2026 the pages of this project gave noise, quiet tones and dynamic range at the level of the
 output, 12.02 dB better, and said that every order meets every limit. The correction was measured on that day
 with audioproof (commit `9a7e011`) for orders 5 to 8. Distortion and intermodulation figures are ratios and did
 not change, nor did a converted file.
+
+The limits in the next table apply at DSD512 and DSD1024 only. The DSD256 column is there to compare, and
+two of its rows are outside the limits.
 
 | Figure, order 6 | Limit | DSD256 | DSD512 | DSD1024 |
 |---|--:|--:|--:|--:|
@@ -195,7 +199,7 @@ not change, nor did a converted file.
 | Largest tone, input at −100 dB SACD with DC | at most −140 dBFS | −173.9 | −177.7 | −168.7 |
 | Dynamic range lost 0.5 s after a full-scale burst | at most 3 dB | −0.4 | −1.2 | 2.6 |
 
-The limits apply at DSD512 and DSD1024; DSD256 is there to compare. The dynamic range up to 100 kHz, by order:
+The dynamic range up to 100 kHz, by order:
 
 | Dynamic range 20 Hz to 100 kHz, dB (limit: at least 114) | Order 5 | Order 6 | Order 7 | Order 8 |
 |---|--:|--:|--:|--:|

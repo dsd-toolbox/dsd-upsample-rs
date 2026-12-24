@@ -3,6 +3,64 @@
 How to convert files with the `dsd-upsample` command, one at a time or in batches, and what its report means.
 To install it, see [Install](install.md). Every option is in [Options](options.md).
 
+## Convert your music
+
+This section is for a first conversion of your own files. The rest of the page has the details.
+
+1. **Install the command.** Take the archive for your system from the latest release, as [Install](install.md)
+   shows. You need Rust only for `cargo install`.
+2. **Open a terminal and go to the folder with your music.** Put a path with spaces in quotes.
+   - Linux: open a terminal, then `cd "/home/alice/Music/My Album"`, with your own folder.
+   - macOS: open Terminal (in Applications, Utilities), then `cd "/Users/alice/Music/My Album"`, with your own
+     folder. Not run by us.
+   - Windows: open PowerShell from the Start menu, then `cd "C:\Music\My Album"`, with your own folder. Not run
+     by us.
+3. **Convert one file** to DSD256. Type your file's name in place of `01 - First song.flac`:
+
+   ```sh
+   dsd-upsample "01 - First song.flac" "01 - First song 256.dsf" --rate 256
+   ```
+
+4. **Or convert the whole folder** into a new folder `dsd256`. On Linux and macOS:
+
+   ```sh
+   mkdir dsd256
+   dsd-upsample *.dsf *.flac --out-dir dsd256 --rate 256
+   ```
+
+   Name only the kinds of file that the folder holds (`*.dsf`, `*.flac`, `*.wav`, `*.dff`): a pattern that
+   matches no file is reported as a failed file, and the others still convert. On Windows the command does not
+   expand `*` itself, and PowerShell does not do it for a program, so let PowerShell list the files (not run by
+   us):
+
+   ```powershell
+   mkdir dsd256
+   dsd-upsample (Get-ChildItem *.dsf, *.flac).FullName --out-dir dsd256 --rate 256
+   ```
+
+   *You should see* one report per file, then a line such as `2 of 2 files converted`. Each output has the name
+   of its input, with `.dsf`. Files in subfolders are not converted, and a folder given as an input is
+   refused: run the command once in each folder.
+
+What to know before you convert a library:
+
+- **The result is quieter, by design.** At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
+  The headroom keeps loud music from being limited. Turn the volume up by 6 dB on your player or amplifier.
+  Nothing is wrong with the file.
+- **Check that your DAC and player accept the rate** as DSD. If they do not, choose a lower `--rate`.
+- **Size.** DSD256 in stereo takes 169 MB for each minute: about 680 MB for a track of 4 minutes and about
+  10 GB for an album of 60 minutes. That is many times the size of the FLAC files.
+- **Time.** Measured on 24 November 2026 on an Intel Core i9-13900H, one stereo file converted to DSD256 at 8.6
+  times playing speed: about 30 seconds for a track of 4 minutes and about 7 minutes for an album of 60 minutes,
+  one file after the other. With `--out-dir` several files convert at a time (the number of CPU threads divided
+  by 4), so a folder is faster than that.
+- **Tags.** The tag of a DSF input is copied to DSF output. The tags and the cover picture of a FLAC or WAV
+  input are not copied; tag the new files with your tag editor.
+- **Options to leave alone.** `--order`, `--filter`, `--modulator`, `--limit`, `--cutoff`, `--dither` and
+  `--single-thread` all have defaults that fit. You need only `--rate`, and `--out-dir` for a folder.
+- **Louder files.** `--gain -3` or `--gain 0` gives a louder file. The report then counts the samples that
+  were too loud and had to be limited; if the counts are not 0, go back to the default.
+
 ## Inputs and outputs
 
 - **Inputs:** DSF and DFF (DSDIFF) at DSD64, DSD128 and DSD256. WAV and FLAC at 44.1, 88.2, 176.4 or 352.8 kHz,
@@ -34,22 +92,24 @@ The second command prints a report:
 
 The speed depends on your machine. [The report](#the-report) explains the counts.
 
-**The output is 6 dB quieter than the source.** With the default gain of −6 dB, full scale of a PCM file lands
-at −6 dB SACD (25 % modulation), and DSD input comes out 6 dB lower than it went in. This headroom keeps loud
-material from being limited: PCM with true peaks up to +6 dBTP, and DSD up to 100 % modulation. Turn the volume
-up by 6 dB to compare with the source. `--gain -3` or `--gain 0` gives a louder file, and the report then counts
-the samples that were limited.
+**The output is quieter than the source.** At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
+(0 dB SACD is the reference level of Super Audio CD, 50 % of the highest level DSD can hold; −6 dB SACD is
+25 %.) This headroom keeps loud material from being limited: PCM whose true peak, the highest level between
+two samples, is up to +6 dB above full scale, and DSD up to 100 % modulation. Turn the volume up by 6 dB on
+your player or amplifier to compare with the source. `--gain -3` or `--gain 0` gives a louder file, and the
+report then counts the samples that were limited.
 
 While it runs, the converter writes to a hidden temporary file next to the output, named
-`.dsd-upsample-XXXXXX.part`, and renames it when the conversion has finished. If the conversion fails or you
-press Ctrl-C, the temporary file is removed. So no half-written file appears under the output's name, and an
+`.dsd-upsample-XXXXXX.part` with other characters in place of the Xs. It renames the file when the conversion
+has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed. So no half-written file appears under the output's name, and an
 existing output is replaced only by a complete one. A second Ctrl-C quits at once with status 130 and may leave
 the temporary file.
 
 <!-- TODO-RELEASE: 0.4.0. The temporary file is named .dsd-upsample-XXXXXX.part from 0.4.0 on; up to 0.3.1 it
 is NAME.partN.EXT. Remove this comment when 0.4.0 is the latest release. -->
 
-`--tag KEY=VALUE` writes ID3v2 tags into DSF output. Without it, the tag of a DSF input is copied.
+`--tag KEY=VALUE` writes ID3v2 tags into DSF output. Without it, the tag of a DSF input is copied. Tags and
+pictures of FLAC and WAV input are not copied.
 
 ## Convert many files
 
@@ -91,10 +151,11 @@ converted one adds:
 
 Each conversion prints its speed as a multiple of real time and, per channel, three counts:
 
-- **limited:** input samples above the input limit, which were limited before the modulator. At the default
-  gain this takes a PCM true peak above +6.17 dBTP, a DC offset in the source, or a raised `--gain`. A lower
-  `--gain` avoids it.
-- **clipped** and **resets:** the modulator overloaded. No accepted setting did this on the test signals
+- **limited:** samples that were too loud for the converter and were cut down to its input limit. At the
+  default gain this takes a PCM true peak more than 6.17 dB above full scale, a DC offset in the source, or a
+  raised `--gain`. A lower `--gain` avoids it.
+- **clipped** and **resets:** the modulator, the part that turns the audio into the one-bit DSD stream,
+  overloaded. No accepted setting did this on the test signals
   ([Measured quality](quality.md#dsd512-and-dsd1024)).
 
 When any sample was limited, a line gives the count and the share for the file, and batch mode ends with the
@@ -136,9 +197,10 @@ are in [Measured quality](quality.md#filter-presets). `--list-filters` prints th
 
 ## Modulators
 
-`--modulator NAME` chooses the sigma-delta modulator for DSD output:
+The modulator is the part that turns the audio into the one-bit DSD stream. `--modulator NAME` chooses it:
 
-- `crfb` (the default): order 5 to 8 with `--order` (5 to 7 at DSD128).
+- `crfb` (the default): order 5 to 8 with `--order` (5 to 7 at DSD128). The order is the number of
+  noise-shaping stages. Keep the default, 6.
 - `second-order`: two integrators. It has far more noise in the audio band (THD+N of a 1 kHz tone at DSD512:
   −107.6 dB against −177.1 dB for `crfb`) and ignores `--order`.
 
@@ -209,7 +271,8 @@ converter accepts. As input the converter reads DSD64, DSD128 and DSD256 only. T
 lower rates:
 
 - **Few devices play them.** Check that your player and your DAC accept the rate as native DSD before you
-  convert a library. DSD over PCM (DoP) at these rates needs PCM rates that typical hardware does not have.
+  convert a library. DSD over PCM (DoP), a way to send DSD to a DAC inside a PCM stream, needs PCM rates at these DSD rates that
+  typical hardware does not have.
 - **Files are large:**
 
   | Output | Stereo, per minute | 6 channels, per minute | Stereo audio reaches 4 GiB after |
@@ -262,15 +325,21 @@ from a file that ends early, for example after an interrupted copy:
   of gaps, the samples missing per channel and the first gap. A tag copied from a DSF input is kept as it is,
   without the note.
 
-What it covers: DSF, DFF, WAV and FLAC files that end before the length they declare, and FLAC files with
+Salvage handles DSF, DFF, WAV and FLAC files that end before the length they declare, and FLAC files with
 damaged frames in the middle. A DSF file is cut at its last whole block (about 93 ms of DSD64); the others lose
-less than 256 DSD bytes or 64 PCM frames at the end. A FLAC frame that fails its checksum is skipped and
-replaced by silence of the same length, so everything after the damage is kept and the timing stays right. A
-good frame next to the damage may be lost with it. DSF, DFF and WAV carry no checksums, so damage inside their
-audio cannot be detected, and the file converts as it is.
+less than 256 DSD bytes or 64 PCM frames at the end. A FLAC frame that fails its checksum becomes silence of
+the same length, so everything after the damage is kept and the timing stays right. A good frame next to the
+damage may be lost with it. DSF, DFF and WAV have no checksums, so damage inside their audio is not found, and
+the file converts as it is.
 
 ## Troubleshooting
 
+- **`dsd-upsample` is not found:** the folder that holds the command is not on your `PATH`, the list of
+  folders where the system looks for commands. [Install](install.md) shows how to add it for each system.
+- **`I/O error: No such file or directory (os error 2)`:** the input file does not exist under that name, or
+  the folder of the output does not exist. Check the spelling, put names with spaces in quotes, and create the
+  output's folder first.
+- **`I/O error: Is a directory (os error 21)`:** an input is a folder. Name the files, for example `*.dsf`.
 - **`--rate 64` is refused:** DSD64 output needs PCM input (WAV or FLAC).
 - **`unsupported: PCM input at 32000 Hz`** (or another rate): PCM input must be at 44.1, 88.2, 176.4, 352.8, 48,
   96, 192 or 384 kHz. Convert other rates to one of these first.
@@ -290,3 +359,9 @@ audio cannot be detected, and the file converts as it is.
   before it could clean up. Delete the file. It is hidden: `ls -a` shows it.
 - **Exit status 130:** Ctrl-C stopped the conversion, and unfinished outputs were removed.
 - **Limited samples in the report:** see [The report](#the-report).
+
+The exit status is 0 for success, 1 for a failed conversion, 2 for a mistake on the command line, 3 for a
+salvaged file with gaps and 130 after Ctrl-C ([Options](options.md)).
+
+If you find a fault, open an issue on [GitHub](https://github.com/dsd-toolbox/dsd-upsample-rs/issues) with the
+line that `dsd-upsample --version` prints, the full command and the full message.

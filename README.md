@@ -12,13 +12,12 @@ dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or 
 DSD64. It is for listeners who want upsampled DSD as files, made once, and not computed while the music plays.
 It is a command for Linux, macOS and Windows, a Rust library and a C library.
 
-Within one release, the same input and settings give the same output bytes on every system. The noise,
-distortion and overload behaviour of the output are measured and published with the commands that repeat the
-measurement ([Measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md)).
+Within one release, the same input and settings give the same output file on every system. The measured noise,
+distortion and overload figures are published, with the commands that repeat them ([Measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md)).
 
 ## Quick start
 
-With Rust 1.85 or later:
+With Rust 1.85 or later (the command needs 1.85; the library alone builds with 1.83):
 
 ```sh
 cargo install dsd-upsample-cli
@@ -38,10 +37,14 @@ The second line writes a DSD64 test tone, and the third converts it to DSD256 an
   channel 1: limited 0 clipped 0 resets 0
 ```
 
-To convert your own music, give your file in place of `tone.dsf`. The output is 6 dB quieter than the source:
-this headroom keeps loud material from being limited. Turn the volume up by 6 dB to compare.
+To convert your own music, a file or a whole folder, follow
+[Convert your music](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#convert-your-music).
 
-Without Rust, take an archive from the
+At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
+This is by design: the headroom keeps loud music from being limited. Turn the volume up by 6 dB on your player
+or amplifier.
+
+You do not need Rust: take an archive from the
 [latest release](https://github.com/dsd-toolbox/dsd-upsample-rs/releases/latest). [Install](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install.md)
 has the steps for each system, and what to do when `dsd-upsample` is not found after `cargo install`.
 

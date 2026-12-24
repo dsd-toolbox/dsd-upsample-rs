@@ -116,15 +116,17 @@ pkg-config file on macOS.
 ### Windows zip
 
 Download the file whose name ends in `-x86_64-pc-windows-msvc.zip` and its `.sha256` file from the latest
-release. The Windows files are not code-signed yet. Their names say `-unsigned`, and the SHA-256 sum is how you
-check what you downloaded. In PowerShell, in the folder with the two files:
+release. The Windows files are not code-signed yet. Their names say `-unsigned` after the version
+(`dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip` in release 0.3.0), and the SHA-256 sum is how you
+check what you downloaded. The `*` in the commands below stands for that part of the name; PowerShell fills it
+in. In PowerShell, in the folder with the two files:
 
 ```powershell
 (Get-FileHash dsd-upsample-v*-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower() -eq (Get-Content dsd-upsample-v*-x86_64-pc-windows-msvc.zip.sha256).Split(' ')[0]
 ```
 
-It must print `True`. Only then unblock the zip (Windows marks a file from the internet), unpack it and run the
-command:
+It must print `True`. If it does, unblock the zip (Windows marks every file that comes from the internet),
+unpack it and run the command:
 
 ```powershell
 Unblock-File dsd-upsample-v*-x86_64-pc-windows-msvc.zip
