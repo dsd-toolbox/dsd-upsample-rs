@@ -54,7 +54,9 @@ has the steps for each system, and what to do when `dsd-upsample` is not found a
   ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
 - **Many files at a time** with `--out-dir`, with progress as JSON lines for other programs.
 - **A choice of filter** (`--filter`: linear phase, minimum phase, apodizing, long) and of modulator order
-  (`--order` 5 to 8).
+  (`--order` 5 to 8; the default is 6). At DSD512, order 5 misses one of the quality limits, the dynamic range
+  up to 100 kHz: 109 dB at the default gain, limit 114 dB
+  ([measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md#dsd512-and-dsd1024)).
 - **Room correction** (`--room`): a correction filter from REW, Acourate or rePhase is applied before the
   conversion.
 - **Damaged files** (`--salvage`): converts what can be read from a file that ends early.

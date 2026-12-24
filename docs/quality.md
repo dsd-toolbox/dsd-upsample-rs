@@ -21,14 +21,14 @@ Two checks run on each release candidate, on our own test machines, with
   (`--gain -3 --order 6`) and once at their own defaults. A figure that moves by more than 0.1 dB, in either
   direction, fails the check unless the suite records the decision that explains it. The check also converts a
   32-tone signal with both builds and says whether the output bytes are equal.
-- **DSD512 and DSD1024 against fixed limits** (`tools/quality/modcheck.py`). Every accepted order (5 to 8) from
-  PCM, and order 6 from DSD64, is judged by audioproof's `modcheck` at both rates. The limits are audioproof's
-  own ([where they come from](https://github.com/dsd-toolbox/audioproof/blob/main/docs/high-rates.md#where-the-limits-come-from)).
-  The `second-order` modulator is the control: it must fail, which shows that the check can fail.
-
-<!-- TODO-RELEASE: 0.4.0. Check the sentence "Every accepted order (5 to 8)" against the final modcheck.py of
-0.4.0: the release notes of this morning are said to state that order 5 at DSD512 misses one limit. That text is
-not in commit 3dc2709, from which this page was written. -->
+- **DSD512 and DSD1024 against fixed limits** (`tools/quality/modcheck.py`). Orders 5 to 8 from PCM, and order 6
+  from DSD64, are judged by audioproof's `modcheck` at both rates, in its gate form. Every figure is judged at
+  the level of the input. The limits are audioproof's own
+  ([where they come from](https://github.com/dsd-toolbox/audioproof/blob/main/docs/high-rates.md#where-the-limits-come-from)).
+  Every row of every order must pass, with one exception that the script names: order 5 at DSD512 misses the
+  limit for the dynamic range up to 100 kHz ([below](#dsd512-and-dsd1024)), and the check fails if that figure
+  falls below 108.9 dB. The `second-order` modulator is the control: it must fail, which shows that the check
+  can fail.
 
 A patch release that changes no arithmetic is compared byte for byte instead
 (`tools/quality/identity.sh`: 111 conversions with both builds).
@@ -165,33 +165,65 @@ or `40` and −121.1 with `--cutoff wide`.
 
 ## DSD512 and DSD1024
 
+Order 6, the default, and orders 7 and 8 meet every limit of audioproof's check at DSD512 and DSD1024. **Order 5
+misses one limit at DSD512: at the default gain its dynamic range from 20 Hz to 100 kHz is 109.0 dB, and the
+limit is 114 dB.** With `--gain 0` it is 114.7 dB and meets the limit. The noise that costs the margin lies
+between 50 and 100 kHz; in the audio band order 5 is far inside the limits, and at DSD1024 it meets all of them.
+At DSD512, use order 6 or higher.
+
 Measured on 23 December 2026 on Linux x86_64 with dsd-measure 0.1.4 (the earlier name of audioproof), command
 `modcheck` in its full form, at the default settings from PCM. The converter was commit `dcb01ec`, whose output
-at these settings equals 0.2.0. The levels in the first column are levels of the input: the converter lowers a
-PCM tone by 12 dB (full scale to 0 dB SACD, then the default gain). Noise figures are absolute.
+at these settings equals 0.2.0. Every figure is read at the level of the input. The converter lowers the level
+on purpose, by 12.02 dB from PCM at the defaults (full scale to 0 dB SACD, then the default gain) and by 6 dB
+from DSD. Noise, quiet tones and dynamic range are given as if that were added back; in the output itself the
+noise is lower by that amount, and so is the music.
+
+Until 24 December 2026 the pages of this project gave noise, quiet tones and dynamic range at the level of the
+output, 12.02 dB better, and said that every order meets every limit. The correction was measured on that day
+with audioproof (commit `9a7e011`) for orders 5 to 8. Distortion and intermodulation figures are ratios and did
+not change, nor did a converted file.
 
 | Figure, order 6 | Limit | DSD256 | DSD512 | DSD1024 |
 |---|--:|--:|--:|--:|
-| Noise 20 Hz to 20 kHz, silence | at most −140 dBFS | −182.8 | −191.8 | −192.5 |
-| Noise 20 Hz to 100 kHz, silence | at most −120 dBFS | −101.8 | −140.8 | −179.2 |
-| Dynamic range 20 Hz to 20 kHz | at least 134 dB | 177.2 | 185.6 | 177.2 |
+| Noise 20 Hz to 20 kHz, silence | at most −140 dBFS | −170.8 | −179.8 | −180.5 |
+| Noise 20 Hz to 100 kHz, silence | at most −120 dBFS | −89.8 | −128.8 | −167.2 |
+| Dynamic range 20 Hz to 20 kHz | at least 134 dB | 165.2 | 173.6 | 165.2 |
+| Dynamic range 20 Hz to 100 kHz | at least 114 dB | 76.7 | 115.9 | 153.2 |
 | THD+N, 1 kHz at 0 dB SACD input | at most −130 dB | −167.2 | −177.1 | −173.1 |
 | THD+N, 1 kHz at +3.1 dB SACD input | at most −125 dB | −170.7 | −180.4 | −176.6 |
 | IMD, 19 + 20 kHz | at most −125 dB | −176.6 | −190.9 | −189.6 |
-| Largest tone, input at −100 dB SACD with DC | at most −140 dBFS | −185.9 | −189.7 | −180.7 |
+| Largest tone, input at −100 dB SACD with DC | at most −140 dBFS | −173.9 | −177.7 | −168.7 |
 | Dynamic range lost 0.5 s after a full-scale burst | at most 3 dB | −0.4 | −1.2 | 2.6 |
 
-The limits apply at DSD512 and DSD1024; DSD256 is there to compare. What the table shows:
+The limits apply at DSD512 and DSD1024; DSD256 is there to compare. The dynamic range up to 100 kHz, by order:
+
+| Dynamic range 20 Hz to 100 kHz, dB (limit: at least 114) | Order 5 | Order 6 | Order 7 | Order 8 |
+|---|--:|--:|--:|--:|
+| DSD512, audioproof | 109.0 | 115.9 | 122.7 | 125.6 |
+| DSD512, by hand | 109.0 | 115.8 | 122.5 | 125.7 |
+| DSD1024, audioproof | 141.5 | 153.2 | 161.6 | 164.2 |
+| DSD1024, by hand | 141.5 | 153.4 | 166.1 | 175.6 |
+
+The rows "by hand" were calculated without audioproof on 24 December 2026, because the level of the input is a
+matter of definition: a 1 kHz tone at −60 dB SACD in a 64-bit file, converted at the defaults, one windowed FFT
+of 2^25 raw output bits (2^26 at DSD1024), and a sum over the band without the tone. Up to about 155 dB the two
+ways agree within 0.3 dB. Above that, audioproof reads less than the bits hold with these test files: it stops
+at about 175 dB at DSD512 and at 165 to 169 dB at DSD1024.
+
+What the figures show:
 
 - The gain of DSD512 and DSD1024 over DSD256 is mostly above the audio band. Inside the band all three are far
   below the noise of any source.
 - Two rows are worse at DSD1024 than at DSD256, both inside the limits: the largest tone with a very quiet input,
-  and the dynamic range after a full-scale burst.
+  and the dynamic range after a full-scale burst (order 7 has the least room there: 2.9 dB, limit 3 dB).
+- From DSD64 input, order 6 adds nothing that the check can see to the noise of the source at any rate.
 - The `second-order` modulator does not meet the limits (for example THD+N −107.6 dB at DSD512).
 
-<!-- TODO-RELEASE: 0.4.0. Replace this section's figures with those of the audioproof 0.2.0 run of the 0.4.0
-candidate gate (it also judges the level and measures order 6 from DSD64), and state its result for orders 5, 7
-and 8. Until then the section says nothing about the other orders. -->
+Not covered: music (the signals are generated), and ARM (the figures are from x86_64; the stored hashes of both
+rates are also checked on Linux and macOS arm64).
+
+<!-- TODO-RELEASE: 0.4.0. The table of order 6 is from the full run of 23 December 2026, recalculated to the level of the
+input on 24 December. If the candidate gate run of 0.4.0 is published with its own figures, name that run here. -->
 
 **Stability.** On 23 December 2026 the 60 s signal set ran on every order at both rates, at the default gain and
 3 dB louder: 976 conversions, no clipped modulator state and no reset. The 1.5 s version of the set runs with the
