@@ -1,23 +1,23 @@
-[dsd-upsample-rs](../../README.md) › [Modulator design](../../docs/modulator-design.md) › Stability study
+[dsd-upsample-rs](../../README.md) › Stability study
 
 # Stability study harness
 
 Two scripts measure the modulator's stability through the command-line tool, 60 s per
-signal; the [modulator design](../../docs/modulator-design.md) says which tables come from
+signal; the [modulator design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/modulator-design.md) says which tables come from
 which:
 
 - `stab.py` is the **stability study** behind the default
-  ([modulator design, stability study](../../docs/modulator-design.md#stability-study)): 29
+  ([modulator design, stability study](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/modulator-design.md#stability-study)): 29
   legal and 10 hot PCM signals from 88.2 and 352.8 kHz, with the clipped states and resets
   and the error left in the audio band beyond an ideal hard limiter. It needs a build with
   `dump.patch`.
 - `gate.py` is the **acceptance gate** that decides which orders the library accepts
-  ([modulator design, acceptance gate](../../docs/modulator-design.md#acceptance-gate)): the
+  ([modulator design, acceptance gate](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/modulator-design.md#acceptance-gate)): the
   same 29 PCM signals plus 23 through the 48 kHz-family resampler (48, 96 and 384 kHz),
   0 dB SACD holds and DSD tones up to +3.1 dB SACD from DSD64, DSD128 and DSD256, counters
   only, with the released CLI, at the default gain and with `--gain -3`. At the default
   gain nothing may be limited on the legal signals
-  ([headroom](../../docs/modulator-design.md#headroom)); `gate.py headroom` finds each
+  ([headroom](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/modulator-design.md#headroom)); `gate.py headroom` finds each
   signal's peak at the modulator input from the gain at which limiting starts.
   `gate_metrics.py` adds SINAD, ultrasonic noise and the SINAD cost of the default gain.
   Its commands are in the modulator design.
@@ -79,7 +79,7 @@ in `STAB_WORK`; every conversion at DSD256 also decodes 60 s of DSD256 in Python
 run is hours of CPU time. As a check of the setup, `STAB_SECONDS=2` with
 `STAB_ONLY=csine4_1k,sq_fs2_352` and `STAB_CANDS=64:6:0.51,256:6:0.51` took 71 s of wall
 clock on four threads of an AMD Ryzen AI Max+ 395 (2026-11-24, not a controlled timing),
-and its tone and IMD rows matched the [modulator design](../../docs/modulator-design.md)
+and its tone and IMD rows matched the [modulator design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/modulator-design.md)
 tables (for example SINAD 195.8 / 198.6 dB at −3 / 0 dB SACD, DSD256).
 
 ## Signals

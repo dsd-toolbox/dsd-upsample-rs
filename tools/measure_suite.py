@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Measurement suite for docs/measurements.md: builds the test signals, converts them with
+"""Measurement suite for docs/quality.md: builds the test signals, converts them with
 the CLI and measures the output with measure.py. Prints the Markdown tables, each followed
 by the command that produced it.
 
     python tools/measure_suite.py [--bin target/release/dsd-upsample] [--work DIR] [--only SECTION,...]
-    python tools/measure_suite.py --doc docs/measurements.md    (rewrites its tables)
+    python tools/measure_suite.py --doc docs/quality.md    (rewrites its tables)
 
 Every table is at the CLI's defaults (order and input limit, read from its --help), with,
 where it matters, the other orders as labelled extra rows. Sections (signals are f64 WAV at 352.8 kHz unless stated; levels in dB SACD, WAV full

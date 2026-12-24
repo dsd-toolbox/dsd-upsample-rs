@@ -5,7 +5,7 @@
     modcheck.py CLI --out DIR                 the gate: every shipped order from PCM, order 6 from DSD64, gate form
     modcheck.py CLI --out DIR --full          the release validation: full form, five rates, meter floor
     modcheck.py CLI --out DIR --case NAME     one case (repeatable; --list prints the names)
-    modcheck.py --out DIR --tables            the tables of docs/quality/dsd512-1024.md, from a --full run
+    modcheck.py --out DIR --tables            the tables from PCM of a --full run (docs/quality.md has a part)
 
 The limits are audioproof's own (its docs/high-rates.md); nothing is judged here with limits of our
 own, except one thing modcheck cannot know: a control. The `second-order` modulator is far

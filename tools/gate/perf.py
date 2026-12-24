@@ -6,7 +6,7 @@ seconds per wall second), best and median of REPS (default 5).
 
     perf.py OLD-CLI NEW-CLI OUT.json [--max-slower PERCENT] [--fastest NAME=CLI]
 
-Cases are the single-conversion cases of docs/measurements.md (all threads and one thread, 60 s of stereo
+Cases are the single-conversion cases of docs/quality.md (all threads and one thread, 60 s of stereo
 audio). Fails when a case's median is more than --max-slower percent (default 3) below the previous
 release's. Valid only on a quiet host: the CPU time other processes used during the whole run, read from
 /proc/stat minus our own children's, must stay under FOREIGN_MAX_CPUS (default 1.0) averaged over the run

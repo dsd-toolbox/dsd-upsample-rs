@@ -22,7 +22,7 @@
 //!   combination that cannot meet this is not accepted (`accepted_orders`).
 //! - At the default order the same holds 6 dB louder still (`gain_db = +3`).
 //!
-//! See docs/modulator-design.md for the 60 s study and the error each signal leaves in the
+//! See docs/modulator-design.md at tag v0.3.0 for the 60 s study and the error each signal leaves in the
 //! audio band.
 
 use dsd_upsample::io::DsdWrite;

@@ -626,8 +626,8 @@ def compare(args, runner, cfg):
         lines += ["| " + " | ".join(row) + " |" for row in tables[part]]
         lines += [""]
     lines += ["Alias and image rejection are not measured here: audioproof does it for DSD-to-PCM devices only. They "
-              "rest on the filters: [resampler](../resampler-design.md) (stop band -244.6 dB, aliases measured in "
-              "[measurements](../measurements.md)) and [presets](filter-presets.md) (stop bands of the interpolators). DSD64 input is made by audioproof's reference modulator, so those rows include its DSD64 stage. "
+              "rest on the filters: the resampler (stop band -244.6 dB, aliases measured in "
+              "[48 kHz-family input](../quality.md#48-khz-family-input)) and the [filter presets](../quality.md#filter-presets) (stop bands of the interpolators). DSD64 input is made by audioproof's reference modulator, so those rows include its DSD64 stage. "
               "Output bytes: a 32-tone multitone converted by both builds, compared by SHA-256.", "", "## Conclusion", "", concl]
     page = "\n".join(lines) + "\n"
     if args.dry_run:

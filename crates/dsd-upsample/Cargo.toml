@@ -23,7 +23,7 @@ thiserror.workspace = true
 [dev-dependencies]
 sha2.workspace = true
 
-# Golden hashes for consumers (docs/design.md, "Determinism"); its tests run with `cargo test`.
+# Golden hashes for consumers (docs/library.md, "Golden hashes"); its tests run with `cargo test`.
 [[example]]
 name = "golden"
 test = true

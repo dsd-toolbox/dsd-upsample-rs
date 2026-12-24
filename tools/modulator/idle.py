@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Idle-tone survey of the modulator alone (F4, docs/research/dsd512-dsd1024-spike.md 3.5, 4.2).
+"""Idle-tone survey of the modulator alone (F4, docs/research/dsd512-dsd1024-spike.md at tag v0.3.0 3.5, 4.2).
 
 Silence, DC offsets and a +-1 LSB signal go into the audio-band design of every order
 (5 to 8) at every rate; the output is decoded and the 20 Hz-20 kHz spectrum searched for

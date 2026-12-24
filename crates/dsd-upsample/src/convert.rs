@@ -62,7 +62,7 @@ pub enum Output {
 }
 
 /// Where the modulator puts its noise-shaping zeros. This release has one band; the type
-/// is non-exhaustive so that a later release can add one (docs/design.md, Decisions).
+/// is non-exhaustive so that a later release can add one (docs/quality.md, Decisions).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Band {
@@ -89,7 +89,7 @@ pub struct Options {
     /// DSD64 decimator. `None` (the default for DSD output): this crate's 140 dB Kaiser
     /// filter (flat to 30 kHz, stop from 70 kHz). `Some(cutoff)`: dsd2pcm's filter, the one
     /// used for PCM output (105 dB stopband; it raises the in-band floor to about -125 dB
-    /// SACD, see docs/measurements.md). PCM output always uses dsd2pcm's filter
+    /// SACD, see docs/quality.md). PCM output always uses dsd2pcm's filter
     /// (`Standard` when `None`).
     pub cutoff: Option<Cutoff>,
     /// The filter of the audio band ([`FilterPreset`]); the default is linear phase and
@@ -166,7 +166,7 @@ impl Options {
 
 /// Default modulator order for an output: 6 at every rate (the order is unused for PCM
 /// output). With the default band ([`Band::Audio`]) this is the highest order whose loop
-/// stayed stable in every hold test of docs/modulator-design.md, including bounded
+/// stayed stable in every hold test of docs/modulator-design.md at tag v0.3.0, including bounded
 /// ultrasonic square waves and random steps at the input limit; orders 7 and 8 have lower
 /// in-band noise and less of that margin.
 pub fn default_order(_output: Output) -> usize {
@@ -176,11 +176,11 @@ pub fn default_order(_output: Output) -> usize {
 /// The modulator orders accepted for a noise-shaping band and a DSD output rate (`mult`:
 /// 64, 128, 256, 512 or 1024); empty for any other rate. A combination is accepted only if, at the
 /// default input limit, it clipped no modulator state and never reset on any legal signal
-/// of the 60 s stability study (docs/modulator-design.md); `tests/stability.rs` runs the
+/// of the 60 s stability study (docs/modulator-design.md at tag v0.3.0); `tests/stability.rs` runs the
 /// same signals on every accepted combination. Anything else is refused with
 /// [`Error::InvalidArgument`]. Order 8 at DSD128 is not accepted: it clips its states on a
 /// full-scale square at a quarter of the sample rate from 384 kHz PCM. The 60 s runs at
-/// DSD512 and DSD1024 are in docs/quality/dsd512-1024.md.
+/// DSD512 and DSD1024 are in docs/quality.md.
 pub fn accepted_orders(band: Band, mult: u32) -> &'static [usize] {
     match (band, mult) {
         (Band::Audio, 64 | 256 | 512 | 1024) => &[5, 6, 7, 8],
@@ -192,10 +192,10 @@ pub fn accepted_orders(band: Band, mult: u32) -> &'static [usize] {
 /// Default modulator input limit (fraction of 100 % modulation): 0.51, that is 0.17 dB
 /// above 0 dB SACD. A 1 kHz tone at exactly 0 dB SACD still has 53, 106 and 212 samples
 /// limited in 60 s at DSD64, DSD128 and DSD256 (interpolator ripple; below about 0.507 it is
-/// itself limited), a 20 kHz tone none (docs/measurements-dsd.md, Hot input). Louder input is
+/// itself limited), a 20 kHz tone none (docs/modulator-design.md at tag v0.3.0). Louder input is
 /// hard-limited before the modulator; [`crate::modulator::Counters`] reports it, and
 /// `clipped` and `resets` report a modulator overload (none was measured at the defaults,
-/// see docs/modulator-design.md).
+/// see docs/modulator-design.md at tag v0.3.0).
 pub const DEFAULT_INPUT_LIMIT: f64 = 0.51;
 
 /// Default gain for DSD output, in dB: -6, for every input. With [`DEFAULT_INPUT_LIMIT`]
@@ -203,7 +203,7 @@ pub const DEFAULT_INPUT_LIMIT: f64 = 0.51;
 /// limited: PCM within full scale whose true peak (the peak of the interpolated waveform)
 /// is at most +6 dBTP, and DSD whose waveform after the input filter stays within 100 %
 /// modulation, which a tone held at the Super Audio CD peak level of +3.1 dB SACD does
-/// with its ultrasonic noise (docs/design.md, Decisions; `tests/stability.rs` asserts it).
+/// with its ultrasonic noise (docs/quality.md, Decisions; `tests/stability.rs` asserts it).
 /// PCM full scale then sits at -6 dB SACD (25 % modulation). A higher gain is the louder
 /// setting: it raises the signal against the modulator's noise by as much, and input
 /// above the limit is limited and counted.
