@@ -11,7 +11,7 @@ build provenance attestations.
 | System | How | Guide |
 |---|---|---|
 | Linux, x86_64 and aarch64 (aarch64 archive follows the release) | Release archive (`.tar.gz`, glibc 2.17 or later from 0.3.1 on, 2.34 for 0.3.0) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](linux.md) |
-| macOS, Apple Silicon and Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](macos.md) |
+| macOS 11 or later on Apple Silicon, 10.12 or later on Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](macos.md) |
 | Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](windows.md) |
 | Any of these, as a library | Rust crate `dsd-upsample`, C library `libdsd_upsample` | [Packages](packages.md) |
 

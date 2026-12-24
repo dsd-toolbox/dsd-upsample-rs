@@ -40,7 +40,7 @@ interface do not, and the converted bytes do not change: the 84 baseline convers
   figure at the level of the input. The converted files are the same.
 
 ### Tests and tools
-- Quality is measured with audioproof 0.2.0, the new name of dsd-measure. Its check for DSD512 and DSD1024 also judges
+- Quality is measured with audioproof, the new name of dsd-measure, at a pinned commit. Its check for DSD512 and DSD1024 also judges
   the level, and measures order 6 from a DSD64 source again.
 - The command line's batch mode, preset files and room files have tests of their own (#590).
 - The release workflow publishes the crates itself. For 0.3.0 and 0.3.1 GitHub skipped that job, and they were

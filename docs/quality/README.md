@@ -88,7 +88,7 @@ figures, change with the version of that program. v0.2.0, DSD64 to DSD128 at 44.
 | Test signal | SINAD (dB) | THD (dB) | Noise floor, A-wtd (dBFS) | Dynamic range, A-wtd (dB) |
 |---|---:|---:|---:|---:|
 | page of 0.1.0 (Python dsd-measure 0.1.2) | 146.2 | −158.5 | −161.8 | 151.0 |
-| audioproof from 0.2.0 on, 24 signals that differ by 10⁻¹² of the level | 145.7 to 146.1 | −158.8 to −158.0 | −161.9 to −161.8 | 150.9 to 151.3 |
+| audioproof at the pinned commit, 24 signals that differ by 10⁻¹² of the level | 145.7 to 146.1 | −158.8 to −158.0 | −161.9 to −161.8 | 150.9 to 151.3 |
 | the version between them (gates of 0.3.0 and 0.3.1), 5 signals | 145.4 to 145.7 | −157.3 to −156.8 | −161.8 | 149.9 to 151.4 |
 
 So two builds are compared only within one run, where both get the same signal, and figures from DSD64 on pages made with
