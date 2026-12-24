@@ -31,6 +31,9 @@ import time
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dut  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "suites" / "upconverter.toml"
 TESTS = "levels,noise"  # the dsd-measure tests that give METRICS and the gain error; the others are not compared
@@ -274,6 +277,10 @@ class Runner:
         for role, cli in (("a", a_cli), ("b", b_cli)):
             dsd[role] = out / f"{role}.dsf"
             run([cli, source(path), dsd[role], "--rate", rate, *extra], f"{role} build of null test {tag}")
+            try:
+                dut.check(source(path), dsd[role], int(rate))
+            except ValueError as e:
+                raise Fail(f"{role} build of null test {tag}: {e}")
         tier = "identical" if sha256(dsd["a"]) == sha256(dsd["b"]) else "different"
         for f in out.glob("?.*"):
             f.unlink()
@@ -613,8 +620,9 @@ def compare(args, runner, cfg):
         lines += [f"## {title}", "", intro[part], "", "| " + " | ".join(hdr) + " |", "|" + "---|" * len(hdr)]
         lines += ["| " + " | ".join(row) + " |" for row in tables[part]]
         lines += [""]
-    lines += ["Alias rejection is not measured: dsd-measure measures image rejection for DSD-to-PCM devices "
-              "only. DSD64 input is made by dsd-measure's reference modulator, so those rows include its DSD64 stage. "
+    lines += ["Alias and image rejection are not measured here: dsd-measure does it for DSD-to-PCM devices only. They "
+              "rest on the filters: [resampler](../resampler-design.md) (stop band -244.6 dB, aliases measured in "
+              "[measurements](../measurements.md)) and [presets](filter-presets.md) (stop bands of the interpolators). DSD64 input is made by dsd-measure's reference modulator, so those rows include its DSD64 stage. "
               "Output bytes: a 32-tone multitone converted by both builds, compared by SHA-256.", "", "## Conclusion", "", concl]
     page = "\n".join(lines) + "\n"
     if args.dry_run:

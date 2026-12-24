@@ -24,6 +24,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dut  # noqa: E402
+
 TOOL = shutil.which(os.environ.get("DSD_MEASURE", "dsd-measure"))
 RATES = {2822400: "64", 5644800: "128", 11289600: "256", 22579200: "512", 45158400: "1024"}
 HIGH = ["512", "1024"]
@@ -44,7 +47,7 @@ def device(argv):
     cli, src, out, hz, extra = argv[0], argv[1], argv[2], int(argv[3]), argv[4:]
     if hz not in RATES:
         sys.exit(f"modcheck.py: no --rate for {hz} Hz")
-    return subprocess.run([cli, src, out, "--rate", RATES[hz], *extra], stdin=subprocess.DEVNULL).returncode
+    return dut.convert(cli, src, out, RATES[hz], extra)
 
 
 def verdict(result, high):
