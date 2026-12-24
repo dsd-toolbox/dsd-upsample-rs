@@ -34,7 +34,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `gate-dry-run` (not a workflow check yet) | `.forgejo/pipeline/gate_dry_run.py` | no workflow runs it; a pull request that changes the candidate gate is dry-run by hand (see `docs/lab-ci.md`) |
 | `check` (fmt, clippy, build, debug tests) | `.github/workflows/ci.yml` | push to `main` (never cancelled by a newer push), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
 | `lint` (licence files, `cargo doc`, Python tests, release notes, `zizmor`) | `.github/workflows/ci.yml` | push to `main` (never cancelled by a newer push), `v*` tags, nightly (`17 4 * * *`), `workflow_dispatch` |
-| `test` (Linux x86_64, Linux aarch64, macOS, Windows: debug + release tests, `heap-flat` 10 rounds, C smoke, C leak 100) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch` |
+| `test` (Linux x86_64, Linux aarch64, Windows: debug + release tests, `heap-flat` 10 rounds, C smoke, C leak 100) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch` |
 | `musl` (full musl test suite + C smoke) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `msrv` (full release tests on Rust 1.83; the CLI crate on 1.85) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `features` (`--all-features`, `--no-default-features`) | `.github/workflows/ci.yml` | nightly (`17 4 * * *`), `workflow_dispatch`, `v*` tags |
@@ -44,7 +44,8 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | `fuzz` (1800s nightly, 300s tag/dispatch) | `.github/workflows/fuzz.yml` | nightly (`41 4 * * *`), `workflow_dispatch`, `v*` tags |
 | `tsan` (ThreadSanitizer on CLI batch workers) | `.github/workflows/sanitizers.yml` | nightly (`17 5 * * *`), `workflow_dispatch`, `v*` tags |
 | `codeql` (CodeQL code scanning) | `.github/workflows/codeql.yml` | nightly (`29 5 * * *`), `workflow_dispatch`, `v*` tags, pull requests on GitHub |
-| `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `tested`, `publish`, `crates` | `.github/workflows/release.yml` | `v*` tags except `v*-rc*`, `workflow_dispatch` (dry run) |
+| `linux`, `macos`, `macos-sign`, `windows`, `windows-sign`, `tested`, `publish`, `publish-macos`, `macos-issue`, `crates` | `.github/workflows/release.yml` | `v*` tags except `v*-rc*`, `workflow_dispatch` (dry run, macOS only with the input `macos`) |
+| `test (macos-15)` (debug + release tests, C smoke) | `.github/workflows/macos.yml` | nightly (`43 5 * * *`), `workflow_dispatch`, `v*` tags except `v*-rc*`; nothing waits for it |
 | `linux-aarch64`, `publish-arm`, `arm-issue` | `.github/workflows/release-arm.yml` | `v*` tags except `v*-rc*`, `workflow_dispatch` (dry run) |
 | `publish-crates` | `.github/workflows/publish-crates.yml` | `workflow_dispatch` |
 | `fuzz-a`, `fuzz-b` (4h/target), `heap-flat` (100 rounds), `soak` (`SOAK_N=1200`), `c-leak` (1000), `bytes-at-exit`, `valgrind`, `hour-run`, `stability`, `quality` (with audioproof), `perf`, `miri` (full), `tsan`, `verdict`, `arm64` (advisory, RC tags only) | `.forgejo/workflows/candidate-gate.yml` | `v*-rcN` tags, `workflow_dispatch` (`arm64`: RC tag refs only, skipped on nightly dispatches of `main`) |
@@ -59,7 +60,7 @@ timing and the candidate gate stay on the lab CI. No `.packit.yaml` is used in t
 | Moved off PRs (or off `push: main`) | Covered before a release by |
 |---|---|
 | Release test suite on Linux x86_64 | `candidate-gate.yml` (`stability`, `heap-flat`, `soak`, etc.) on `v*-rcN`, `release.yml` (`linux`) on `v*`, and `.github/workflows/ci.yml` (`test`) nightly |
-| macOS and Windows release tests | `release.yml` (`macos`, `windows`) on `v*` tags, and `.github/workflows/ci.yml` (`test`) nightly |
+| macOS and Windows release tests | `release.yml` (`macos`, `windows`) on `v*` tags, and nightly `.github/workflows/macos.yml` and `ci.yml` (`test`, Windows) |
 | Linux aarch64 release tests | `candidate-gate.yml` (`arm64`, advisory) on `v*-rcN`, `release-arm.yml` (`linux-aarch64`) on `v*`, and `.github/workflows/ci.yml` (`test`) nightly |
 | `heap-flat` (10 rounds nightly, 100 rounds pre-tag) | `candidate-gate.yml` (`heap-flat`) on `v*-rcN`, and `.github/workflows/ci.yml` (`test`) nightly |
 | Full soak (`SOAK_N=1200`) | `candidate-gate.yml` (`soak`) on `v*-rcN`; default 64-conversion soak inside `.github/workflows/ci.yml` (`test`) nightly |
