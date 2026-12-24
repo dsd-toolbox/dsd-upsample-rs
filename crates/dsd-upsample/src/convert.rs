@@ -288,6 +288,11 @@ fn pcm_options(opts: &Options, rate: PcmRate) -> PcmOptions {
 }
 
 /// Converts `input` to `output` (format by extension).
+///
+/// An existing `output` is replaced (by a complete file), as in every release of this library; only an
+/// output that is the input file (same path, hard link or symlink) is refused. A program that takes
+/// its output names from a user or a wildcard should use [`convert_file_to`] with
+/// [`FileOutput::no_overwrite`] set. The command line does that unless `--overwrite` is given.
 pub fn convert_file(input: &Path, output: &Path, opts: &Options) -> Result<Report> {
     convert_file_with(
         input,
@@ -307,7 +312,8 @@ pub struct FileOutput {
     /// Tags for DSF output (ID3v2.4, see [`dsd2pcm::id3::write_v24_utf8`]), replacing any tag
     /// carried over from a DSF input. Not supported for DFF or WAV output.
     pub tags: Vec<(String, String)>,
-    /// Refuse to replace an existing output file: the conversion fails with an
+    /// Refuse to replace an existing output file (default `false`: the library replaces it, and
+    /// the command line, since 0.4.2, sets this unless `--overwrite` is given): the conversion fails with an
     /// [`std::io::ErrorKind::AlreadyExists`] error if the output exists when it starts, and
     /// the finished file is moved to the output's name only if that name is still free
     /// (see [`convert_file_to`]).

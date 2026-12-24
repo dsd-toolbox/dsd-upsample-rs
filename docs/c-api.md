@@ -25,7 +25,9 @@ ln -s libdsd_upsample.so target/release/libdsd_upsample.so.1
 - Whole-file conversion (`dsdup_convert_file`) with a progress callback that can cancel and
   an optional report. The output is written to a hidden temporary `.dsd-upsample-XXXXXX.part` file next to it and
   renamed on success: an error or a cancel leaves no partial file, and an existing output
-  is replaced only by a complete one.
+  is replaced only by a complete one. The library replaces an existing output unless `no_overwrite`
+  is set (the command line, since 0.4.2, sets it unless `--overwrite` is given): a program that
+  takes its output names from a user or from a wildcard should set it.
 - Salvage mode (`dsdup_convert_file_salvage`): like `dsdup_convert_file`, but an input that
   ends before its declared length is converted up to its last good data. It fills an array of
   `dsdup_gap` (position and length per channel, reason `DSDUP_GAP_TRUNCATED` or `DSDUP_GAP_CORRUPT`) and returns

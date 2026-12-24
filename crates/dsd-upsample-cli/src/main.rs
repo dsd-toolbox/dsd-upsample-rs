@@ -24,7 +24,7 @@ const USAGE: &str = "usage:
                       [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
                       [--modulator crfb|second-order]
                       [--dither] [--limit FRACTION] [--single-thread]
-                      [--format dsf|dff] [--tag KEY=VALUE]... [--no-overwrite] [--salvage]
+                      [--format dsf|dff] [--tag KEY=VALUE]... [--overwrite] [--salvage]
                       [--salvage-note] [--room FILE]...
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
   dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [options]
@@ -53,8 +53,13 @@ there, any other is refused. Its delay (the position of the largest value; of se
 the smallest) is removed. --format sets the
 container regardless of OUT's name. --tag (repeatable) writes an ID3v2 tag into DSF output,
 replacing the source's: title, artist, album, albumartist, track, disc, date, genre,
-composer, comment, or any other key (stored as a user text frame). --no-overwrite fails
-instead of replacing an existing OUT. -- ends the options: every later argument is a file
+composer, comment, or any other key (stored as a user text frame). An OUT that exists
+is never replaced unless --overwrite is given: the command is refused with exit status 2 before
+anything is written (--no-overwrite says the same and is accepted). The input is never
+replaced, with or without --overwrite (same file, hard link or symlink); that holds for --room
+and --preset files too. With --out-dir the same holds for every DIR/<name>.<format>.
+`dsd-upsample --rate 256 *.dsf` with two files names the second as OUT: use --out-dir DIR. gen
+follows the same rule. -- ends the options: every later argument is a file
 name, even one starting with -. --salvage converts as much audio as can be read from a damaged
 input instead of refusing it: an input that ends before the length its header declares is
 converted up to its last good data (FLAC: up to the first frame that fails its checks; DSF in
@@ -78,7 +83,13 @@ fn run_error(inp: &Path, e: dsd_upsample::Error) -> Fail {
     if dsd_upsample::is_cancelled(&e) {
         Fail::Interrupted
     } else {
-        Fail::Run(format!("{}: {e}", shown(inp)))
+        let hint = if inp.to_string_lossy().contains(['*', '?']) && inp.symlink_metadata().is_err()
+        {
+            " (this shell did not expand the wildcard: name the files, or on Windows use PowerShell's Get-ChildItem)"
+        } else {
+            ""
+        };
+        Fail::Run(format!("{}: {e}{hint}", shown(inp)))
     }
 }
 
@@ -390,10 +401,15 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     if same_file(inp, out) {
         return Err(usage(format!("output {} is the input file", shown(out))));
     }
+    refuse_support_file(a, out)?;
+    let overwrite = overwrite_asked(a)?;
+    if !overwrite {
+        refuse_existing(out, Where::Single)?;
+    }
     let mut file = FileOutput::default();
     file.container = format;
     file.tags = a.tags.clone();
-    file.no_overwrite = a.flag("--no-overwrite");
+    file.no_overwrite = !overwrite;
     file.salvage_note = a.flag("--salvage-note");
     let t = Instant::now();
     let rep = convert_file_to(
@@ -490,6 +506,65 @@ fn emit_json(fields: &[(&str, J<'_>)]) {
     let _ = std::io::stdout().lock().write_all(line.as_bytes());
 }
 
+/// Whether the command line asks for existing outputs to be replaced. `--no-overwrite` is
+/// the default and stays accepted; both together contradict each other.
+fn overwrite_asked(a: &Args) -> Result<bool, Fail> {
+    if a.flag("--overwrite") && a.flag("--no-overwrite") {
+        return Err(usage(
+            "--overwrite and --no-overwrite contradict each other",
+        ));
+    }
+    Ok(a.flag("--overwrite"))
+}
+
+/// Where an output that exists was named, for the message.
+#[derive(Clone, Copy)]
+enum Where {
+    Single,
+    Dir,
+    Gen,
+}
+
+/// Refuses an output that exists (a file, a directory, a symlink even if dangling), before
+/// anything is opened for writing; a usage error (exit status 2).
+fn refuse_existing(out: &Path, w: Where) -> Result<(), Fail> {
+    if out.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    let o = shown(out);
+    Err(usage(match w {
+        Where::Single => format!(
+            "{o} exists and would be replaced; nothing was changed. If a wildcard such as *.dsf \
+             matched several files, the last one was taken as OUT: to convert several files use \
+             'dsd-upsample IN... --out-dir DIR --rate ...'. To replace {o} on purpose, add --overwrite"
+        ),
+        Where::Dir => format!(
+            "{o} exists and would be replaced; nothing was converted. Use another --out-dir or \
+             --suffix, or add --overwrite to replace the files that exist"
+        ),
+        Where::Gen => format!(
+            "{o} exists and would be replaced; nothing was changed. To replace it on purpose, add \
+             --overwrite"
+        ),
+    }))
+}
+
+/// Refuses an output that is a `--room` or `--preset` file, with or without `--overwrite`.
+fn refuse_support_file(a: &Args, out: &Path) -> Result<(), Fail> {
+    let mut files: Vec<&Path> = a.rooms();
+    if let Some(p) = a.get_os("preset") {
+        files.push(Path::new(p));
+    }
+    match files.iter().find(|f| same_file(f, out)) {
+        Some(f) => Err(usage(format!(
+            "output {} is the file {}; it is never replaced",
+            shown(out),
+            shown(f)
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// Whether `a` and `b` name the same existing file: the same path, a symlink or a hard
 /// link (device and inode on Unix, volume serial number and file index on Windows).
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -553,6 +628,15 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
             )));
         }
     }
+    let overwrite = overwrite_asked(a)?;
+    for (_, out) in &jobs {
+        refuse_support_file(a, out)?;
+    }
+    if !overwrite {
+        for (_, out) in &jobs {
+            refuse_existing(out, Where::Dir)?;
+        }
+    }
     let json = a.flag("--json");
     let opts_salvage = o.salvage;
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -577,7 +661,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                 let Some((inp, out)) = jobs.get(i) else { break };
                 let t = Instant::now();
                 let mut file = FileOutput::default();
-                file.no_overwrite = a.flag("--no-overwrite");
+                file.no_overwrite = !overwrite;
                 file.salvage_note = a.flag("--salvage-note");
                 let last = std::sync::atomic::AtomicU64::new(0);
                 let mut tick = FnProgress::new(&CANCEL, |done: u64, total: u64| {
@@ -704,6 +788,9 @@ fn run_gen(a: &Args) -> Result<(), Fail> {
     let [out] = &a.pos[..] else {
         return Err(usage("gen needs OUT"));
     };
+    if !overwrite_asked(a)? {
+        refuse_existing(out, Where::Gen)?;
+    }
     let s = Sine {
         freq: a.num("freq", 1000u32)?,
         level_db: a.num("level", -6.0f64)?,
@@ -827,8 +914,15 @@ mod tests {
         let o = o.to_str().unwrap();
         let outdir = d.join("batch");
         std::fs::create_dir(&outdir).unwrap();
-        let single = os(&[i, o, "--rate", "128"]);
-        let batch = os(&[i, "--out-dir", outdir.to_str().unwrap(), "--rate", "128"]);
+        let single = os(&[i, o, "--rate", "128", "--overwrite"]);
+        let batch = os(&[
+            i,
+            "--out-dir",
+            outdir.to_str().unwrap(),
+            "--rate",
+            "128",
+            "--overwrite",
+        ]);
         for args in [&single, &batch] {
             // every conversion ended before the Ctrl-C: success
             CANCEL.store(false, Ordering::SeqCst);

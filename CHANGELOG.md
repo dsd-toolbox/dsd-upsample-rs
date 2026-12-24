@@ -4,6 +4,35 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.4.2 - LAUNCH-DATE
+
+**The command line no longer replaces an existing output file unless you ask with `--overwrite`.** This changes the
+default for a script that writes over its own results on purpose: add `--overwrite` there. Everything else, the
+converted bytes, the Rust interface and the C interface, is as in 0.4.1.
+
+### Fixed
+- **A file could be lost.** `dsd-upsample --rate 256 *.dsf` in a folder with exactly two files takes the second file
+  as OUT and replaced it with the converted first one, exit status 0. This is so in every release from 0.1.0 to
+  0.4.1. An OUT that exists is now refused with exit status 2 before anything is opened for writing; the message names
+  the likely cause (a wildcard matched several files) and the right command (`--out-dir`).
+- The same for `--out-dir`: every output of the command line is checked first, and one that exists refuses the whole
+  command; before, such a file counted as failed (with `--no-overwrite`) or was replaced. And for `gen`.
+- The input file, a `--room` file and a `--preset` file are never replaced, not even with `--overwrite` (the same
+  file by path, hard link or symlink). A dangling symlink as OUT counts as existing.
+- A wildcard that the shell did not expand (Windows `cmd`) is named in the error for the missing input.
+
+### Added
+- `--overwrite`. `--no-overwrite` stays accepted and means the default; both together are a usage error.
+
+### Documentation
+- The library and the C interface keep replacing an existing output unless `no_overwrite` is set; this is now said in
+  their documentation, with the advice to set it for output names that come from a user or a wildcard. No change of
+  the interface.
+
+### Tests
+- `crates/dsd-upsample-cli/tests/overwrite.rs`: real small files, every original byte for byte intact after each
+  refusal; the wildcard case, `--`, three files, hard link, symlink, dangling symlink, preset file, `--out-dir`, `gen`.
+
 ## 0.4.1 - 2026-12-24
 
 Better error messages, and releases that no longer wait for a macOS machine. The Rust and C interfaces are those of

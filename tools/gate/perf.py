@@ -86,6 +86,8 @@ def main():
         for i in range(reps):
             for which, exe in builds:
                 o = os.path.join(w, "o.dsf")
+                if os.path.exists(o):
+                    os.remove(o)  # an existing output is refused since 0.4.2; older builds know no --overwrite
                 a = time.time()
                 subprocess.run([exe, os.path.join(w, src[s]), o] + extra, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 times[which].append(SECONDS / (time.time() - a))

@@ -15,7 +15,7 @@ abstract: "Converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or DS
 # The DOI comes after the v0.1.1 tag, once Zenodo shows the record: the concept DOI (one for
 # all versions) as `doi:` after `version`, also named in the GitHub release notes.
 license: Apache-2.0
-version: "0.4.1"
+version: "0.4.2"
 doi: "10.5281/zenodo.24581803"
 # The release commit sets the date; it must be the tag's UTC day.
 date-released: "2026-12-24"

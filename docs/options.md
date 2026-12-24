@@ -15,7 +15,7 @@ dsd-upsample gen OUT.wav [--fs HZ] [--freq HZ] [--level DB] [--seconds S] [--cha
 ```
 
 `dsd-upsample --help` (or `-h`) prints the same summary on stdout; `dsd-upsample --version`
-(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.4.1`. `--list-filters` and `--list-modulators` print the registered filters and
+(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.4.2`. `--list-filters` and `--list-modulators` print the registered filters and
 modulators, one per line as name, a tab and a one-line description. All of them succeed
 whatever else is on the command line. File names need not be valid UTF-8. `--` ends the
 options: every argument after it is a file name, even one starting with `-`
@@ -58,7 +58,8 @@ at once and can leave its temporary file.
 | `--limit FRACTION` | Modulator input limit, default 0.51 (0.17 dB above 0 dB SACD; [modulator design](modulator-design.md#input-limit)). The stability results hold at the default; a higher limit lets more through to the modulator and can make it clip its states |
 | `--tag KEY=VALUE` | ID3v2 tag in DSF output, repeatable, replacing the source's: title, artist, album, albumartist, track, disc, date, genre, composer, comment, or any other key (stored as a user text frame); single files only |
 | `--format dsf\|dff\|wav` | Container, regardless of OUT's name |
-| `--no-overwrite` | Fail instead of replacing an existing OUT, including one that appears during the conversion |
+| `--overwrite` | Replace an existing OUT. Without it, an OUT that exists is refused with exit status 2 before anything is written, naming the likely cause (a wildcard such as `*.dsf` that matched several files makes the last one the OUT) and the right command (`--out-dir`). The input is never replaced, with or without this option (same file, hard link or symlink), nor is a `--room` or `--preset` file. With `--out-dir` every output is checked first; with `gen` the same holds |
+| `--no-overwrite` | The default, accepted for scripts written for 0.4.1 and earlier: an existing OUT is refused, including one that appears during the conversion. With `--overwrite` it is a usage error |
 | `--salvage` | Salvage mode: convert as much audio as can be read from a damaged input instead of refusing it ([user guide](user-guide.md#damaged-input-salvage-mode)). Exit status 3 means converted, with gaps |
 | `--salvage-note` | With `--salvage` and DSF output: a damaged file's tag also gets a `salvage` note (a user text frame) with the number of gaps, the samples missing per channel and the first gap, added to the `--tag` values or written alone ([user guide](user-guide.md#damaged-input-salvage-mode)). Without `--salvage` it is a usage error (exit status 2) |
 | `--single-thread` | Run each conversion on one thread, instead of two threads per channel (front end and modulator). The output is identical; it takes longer. In batch mode `--jobs` still runs several files at a time |
