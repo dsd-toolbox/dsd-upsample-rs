@@ -15,16 +15,17 @@ This section is for a first conversion of your own files. The rest of the page h
      folder. Not run by us.
    - Windows: open PowerShell from the Start menu, then `cd "C:\Music\My Album"`, with your own folder. Not run
      by us.
-3. **Convert one file** to DSD256. Type your file's name in place of `01 - First song.flac`:
-
-   ```sh
-   dsd-upsample "01 - First song.flac" "01 - First song 256.dsf" --rate 256
-   ```
-
-4. **Or convert the whole folder** into a new folder `dsd256`. On Linux and macOS:
+3. **Convert one file** to DSD256, into a new folder `dsd256`. Type your file's name in place of
+   `01 - First song.flac`:
 
    ```sh
    mkdir dsd256
+   dsd-upsample "01 - First song.flac" "dsd256/01 - First song.dsf" --rate 256
+   ```
+
+4. **Convert the whole folder** into the same folder `dsd256`. On Linux and macOS:
+
+   ```sh
    dsd-upsample *.dsf *.flac --out-dir dsd256 --rate 256
    ```
 
@@ -34,26 +35,26 @@ This section is for a first conversion of your own files. The rest of the page h
    us):
 
    ```powershell
-   mkdir dsd256
    dsd-upsample (Get-ChildItem *.dsf, *.flac).FullName --out-dir dsd256 --rate 256
    ```
 
    *You should see* one report per file, then a line such as `2 of 2 files converted`. Each output has the name
    of its input, with `.dsf`. Files in subfolders are not converted, and a folder given as an input is
-   refused: run the command once in each folder.
+   refused: run the command once in each folder. Keep the outputs in a folder of their own, as here: a
+   converted file that lies beside the inputs is converted again by the next `*.dsf`.
 
 What to know before you convert a library:
 
-- **The result is quieter, by design.** At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
-  The headroom keeps loud music from being limited. Turn the volume up by 6 dB on your player or amplifier.
+- **The result is quieter, by design.** At the default settings the output is 6 dB quieter than the source.
+  The room this leaves keeps loud music from being cut off. Turn the volume up by 6 dB on your player or amplifier.
   Nothing is wrong with the file.
 - **Check that your DAC and player accept the rate** as DSD. If they do not, choose a lower `--rate`.
 - **Size.** DSD256 in stereo takes 169 MB for each minute: about 680 MB for a track of 4 minutes and about
   10 GB for an album of 60 minutes. That is many times the size of the FLAC files.
 - **Time.** Measured on 24 November 2026 on an Intel Core i9-13900H, one stereo file converted to DSD256 at 8.6
   times playing speed: about 30 seconds for a track of 4 minutes and about 7 minutes for an album of 60 minutes,
-  one file after the other. With `--out-dir` several files convert at a time (the number of CPU threads divided
-  by 4), so a folder is faster than that.
+  one file after the other. A slower or busy computer takes longer; the report of your first file shows your
+  own speed ("x real time"). With `--out-dir` several files convert at a time, so a folder is faster.
 - **Tags.** The tag of a DSF input is copied to DSF output. The tags and the cover picture of a FLAC or WAV
   input are not copied; tag the new files with your tag editor.
 - **Options to leave alone.** `--order`, `--filter`, `--modulator`, `--limit`, `--cutoff`, `--dither` and
