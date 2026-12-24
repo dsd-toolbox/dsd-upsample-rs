@@ -65,12 +65,14 @@ jobs:
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           [ "${TAG#v}" = "$want" ] || { echo "::error::tag $TAG is not v$want"; exit 1; }
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      # Linked with zig against glibc 2.17's symbols, so that the files run on RHEL 7 era systems.
+      - name: zig and cargo-zigbuild
+        run: sh .github/scripts/build-linux.sh setup
       # The same tests as the other platforms, natively on aarch64.
       - name: Tests (release, golden hashes)
-        run: cargo test --locked --workspace --release
-      - run: cargo build --locked --release -p dsd-upsample-cli -p dsd-upsample-capi
-      - name: glibc floor (2.34)
-        run: sh tools/glibc-floor.sh 2.34 target/release/dsd-upsample target/release/libdsd_upsample.so
+        run: sh .github/scripts/build-linux.sh test
+      - name: Build, and check that glibc 2.17 is enough
+        run: sh .github/scripts/build-linux.sh build
       - name: Package
         run: |
           t=${TAG:-${GITHUB_REF_NAME//\//-}}

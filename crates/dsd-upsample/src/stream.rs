@@ -5,7 +5,8 @@
 //! input is split into pushes. Runs on the calling thread.
 
 use crate::convert::{
-    build_range, output_len, Built, Chunk, ChunkRef, FrontStage, InputFormat, ModStage,
+    build_range, max_flushes, output_len, Built, Chunk, ChunkRef, FrontStage, InputFormat,
+    ModStage, IDLE_BYTES,
 };
 use crate::filters::IDLE;
 use crate::modulator::Counters;
@@ -41,9 +42,6 @@ pub struct Stream {
     /// An `emit` call failed: its output was dropped, so the stream cannot go on.
     failed: bool,
 }
-
-/// Idle chunks fed at the end before giving up (2 are needed at most).
-const MAX_FLUSHES: usize = 64;
 
 impl Stream {
     /// A converter for `channels` channels of `fmt` (`opts.threads` is ignored).
@@ -327,17 +325,17 @@ impl Stream {
         for m in &mut self.mods {
             m.packer.left = n_out.saturating_sub(m.packer.taken);
         }
-        let idle = |fmt: InputFormat, pcm: usize| match fmt {
-            InputFormat::Dsd { .. } => Chunk::Dsd(vec![IDLE; 8192]),
-            InputFormat::Pcm { .. } => Chunk::Pcm(vec![0.0; pcm]),
+        let (idle, idle_len) = match self.fmt {
+            InputFormat::Dsd { .. } => (Chunk::Dsd(vec![IDLE; IDLE_BYTES]), 8 * IDLE_BYTES),
+            InputFormat::Pcm { .. } => (Chunk::Pcm(vec![0.0; self.pcm_chunk]), self.pcm_chunk),
         };
-        for _ in 0..=MAX_FLUSHES {
+        for _ in 0..=max_flushes(self.delay, idle_len, self.fmt.rate(), self.fout) {
             // The first pass emits what the packers hold back from earlier pushes.
             let mut out = Vec::with_capacity(self.channels());
             let mut done = false;
             for (f, m) in self.fronts.iter_mut().zip(&mut self.mods) {
                 if !m.packer.done() {
-                    f.process(&idle(self.fmt, self.pcm_chunk), &mut |u| m.process(u));
+                    f.process(&idle, &mut |u| m.process(u));
                 }
                 let (bytes, d) = m.end_chunk();
                 out.push(bytes);

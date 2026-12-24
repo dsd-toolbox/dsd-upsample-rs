@@ -31,6 +31,8 @@ at `include/` and the linker at `lib/` yourself.
   131072 taps).
 - A streaming converter: `dsdup_stream_new`, push DSD (`dsdup_stream_push_dsd`) or PCM
   (`dsdup_stream_push_pcm`), receive DSD through an output callback, `dsdup_stream_finish`.
+  PCM sample pointers and the `channels` arrays must be aligned for their type; a misaligned one is
+  refused with `DSDUP_ERR_INVALID_ARGUMENT`.
   If the output callback returns non-zero, the call returns `DSDUP_ERR_CANCELLED`; that output
   is lost and the stream is poisoned (every later push or finish returns an error, so free it).
   PCM streams take 44.1, 88.2, 176.4 or 352.8 kHz, or 48, 96, 192 or 384 kHz (resampled

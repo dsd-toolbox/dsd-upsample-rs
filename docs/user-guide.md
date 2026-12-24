@@ -344,7 +344,7 @@ C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
   pass `--no-overwrite`, which also refuses to replace a file that appears while the
   conversion runs.
 - **A `NAME.part1.dsf` file is left over:** the converter was killed (or Ctrl-C was pressed
-  twice) before it could clean up; delete the file.
+  twice, or once during `gen`) before it could clean up; delete the file.
 - **Interrupted, exit status 130:** Ctrl-C stopped the conversion; unfinished outputs were
   removed.
 - **Limited samples in the report:** at the default gain this takes a PCM true peak above

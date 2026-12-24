@@ -22,7 +22,7 @@ cut_step() { # step name, output file: the run block of that step, up to the nex
 cut_step "Wait until the perf host is drained" "$tmp/wait.sh"
 cut_step "Give the perf host its other runners back" "$tmp/done.sh"
 host() { # fresh fake host: "script" (exit code, state line), "state-only" or "none"
-  rm -rf "$tmp/drain" "$tmp/request"
+  rm -rf "$tmp/drain" "$tmp/request"; rm -f "$tmp"/perf-asked-*
   case "$1" in
     script)
       mkdir "$tmp/drain"; echo "$3" > "$tmp/drain/state"
@@ -31,11 +31,12 @@ host() { # fresh fake host: "script" (exit code, state line), "state-only" or "n
   esac
 }
 check() { # name, step, expected exit, expected log text ("" = no output at all)
-  env -u PERF_DRAIN_STATE -u PERF_REQUEST_DIR PERF_REQUEST_ID=7-perf timeout 5 bash -e "$tmp/$2.sh" > "$tmp/out" 2>&1; rc=$?
+  env -u PERF_DRAIN_STATE -u PERF_REQUEST_DIR RUNNER_TEMP="$tmp" PERF_REQUEST_ID=7-perf timeout 5 bash -e "$tmp/$2.sh" > "$tmp/out" 2>&1; rc=$?
   if [ "$rc" = "$3" ] && { if [ -n "$4" ]; then grep -qxF -- "$4" "$tmp/out"; else [ ! -s "$tmp/out" ]; fi; }; then echo "ok   $1"
   else echo "FAIL $1 (exit $rc, wanted $3 and '$4')"; sed 's/^/     /' "$tmp/out"; fail=1; fi
 }
 host script 0 state=drained
+check "done gives nothing back when the job never asked" "done" 0 ""
 check "wait asks through the shared script" wait 0 "called: wait"
 check "wait hands over the state file" wait 0 "state=drained"
 check "done goes to the shared script" "done" 0 "called: done"
