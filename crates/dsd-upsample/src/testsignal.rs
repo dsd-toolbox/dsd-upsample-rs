@@ -5,7 +5,8 @@
 //! (exact integer phase reduction, then Taylor series), so test files are identical on
 //! every platform and the golden hashes hold everywhere.
 
-use crate::convert::DEFAULT_INPUT_LIMIT;
+use crate::convert::{TempOutput, DEFAULT_INPUT_LIMIT};
+use crate::filters::ModTable;
 use crate::io::DsdWrite;
 use crate::modulator::{Counters, Modulator};
 use crate::tables;
@@ -88,25 +89,50 @@ const SECOND_ORDER_BOUNDS: [f64; 2] = [4.0, 12.0];
 
 /// Writes a DSD sine (DSD64, DSD128 or DSD256 by `mult`) as DSF or DFF by extension. See
 /// [`write_dsd_counted`] for the modulators and the level range.
+///
+/// The signal is written to a temporary file next to `path` (`NAME.partN.EXT`) and renamed
+/// when it is complete: after an error an existing file is as it was.
 pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
-    check_level(s)?; // before the file is created
+    check_level(s)?;
+    tone_table(mult)?;
     let rate = 44_100 * mult;
-    let out = BufWriter::new(File::create(path)?);
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let mut sink: Box<dyn DsdWrite> = match ext.as_str() {
-        "dsf" => Box::new(DsfWriter::new(out, s.channels, rate, None)?),
-        "dff" => Box::new(DffWriter::new(out, s.channels, rate)?),
-        _ => {
-            return Err(Error::InvalidArgument(
-                "DSD test signal needs .dsf or .dff".into(),
-            ))
-        }
-    };
-    write_dsd_to(sink.as_mut(), mult, s)
+    if ext != "dsf" && ext != "dff" {
+        return Err(Error::InvalidArgument(
+            "DSD test signal needs .dsf or .dff".into(),
+        ));
+    }
+    write_file(path, |out| {
+        // The writers refuse a channel count they cannot store.
+        let mut sink: Box<dyn DsdWrite> = if ext == "dsf" {
+            Box::new(DsfWriter::new(out, s.channels, rate, None)?)
+        } else {
+            Box::new(DffWriter::new(out, s.channels, rate)?)
+        };
+        write_dsd_to(sink.as_mut(), mult, s)
+    })
+}
+
+/// Lets `write` fill a temporary file next to `path` and renames it to `path` when `write`
+/// succeeds; after an error the temporary file is removed and `path` is untouched.
+fn write_file(path: &Path, write: impl FnOnce(BufWriter<File>) -> Result<()>) -> Result<()> {
+    let (temp, file) = TempOutput::create(path)?;
+    let sync = file.try_clone()?;
+    write(BufWriter::new(file))?;
+    sync.sync_all()?;
+    drop(sync);
+    temp.commit(path, false)
+}
+
+/// The modulator table of a DSD test tone; an error for a rate without one.
+fn tone_table(mult: u32) -> Result<&'static ModTable> {
+    tables::modulator(mult, TONE_ORDER, false).ok_or_else(|| {
+        Error::InvalidArgument(format!("test signal rate DSD{mult}: 64, 128 or 256"))
+    })
 }
 
 /// [`write_dsd`] into any DSD sink (which is finished).
@@ -168,9 +194,7 @@ enum Gen {
 /// in-band noise is much higher (72 dB below the tone at DSD64). Higher levels are
 /// refused.
 pub fn write_dsd_counted(sink: &mut dyn DsdWrite, mult: u32, s: &Sine) -> Result<Counters> {
-    let table = tables::modulator(mult, TONE_ORDER, false).ok_or_else(|| {
-        Error::InvalidArgument(format!("test signal rate DSD{mult}: 64, 128 or 256"))
-    })?;
+    let table = tone_table(mult)?;
     check_level(s)?;
     let rate = 44_100 * mult;
     let amp = 0.5 * db_to_linear(s.level_db);
@@ -225,10 +249,12 @@ pub fn write_dsd_counted(sink: &mut dyn DsdWrite, mult: u32, s: &Sine) -> Result
     })
 }
 
-/// Writes a PCM sine as WAV (`format`) at `fs` Hz.
+/// Writes a PCM sine as WAV (`format`) at `fs` Hz, through a temporary file as [`write_dsd`].
 pub fn write_wav(path: &Path, fs: u32, format: WavFormat, s: &Sine) -> Result<()> {
-    let out = BufWriter::new(File::create(path)?);
-    write_wav_to(out, fs, format, s).map(|_| ())
+    write_file(path, |out| {
+        write_wav_to(out, fs, format, s)?.flush()?;
+        Ok(())
+    })
 }
 
 /// [`write_wav`] into any writer; returns it.
@@ -284,16 +310,25 @@ mod tests {
     /// above the Super Audio CD peak level are refused.
     #[test]
     fn dsd_generator_is_clean_at_every_accepted_level() {
+        // Under Miri both ends of the level range of each of the two modulators, at two frequencies.
+        let (freqs, levels): (&[u32], &[f64]) = if cfg!(miri) {
+            (&[1000, 19_000], &[-60.0, 0.0, 0.1, 3.1])
+        } else {
+            (
+                &[50, 1000, 10_000, 19_000],
+                &[-60.0, -20.0, -6.0, -3.0, -0.1, 0.0, 0.1, 1.0, 2.0, 3.0, 3.1],
+            )
+        };
         let seconds = if cfg!(miri) {
-            0.002
+            0.0005
         } else if cfg!(debug_assertions) {
             0.1
         } else {
             1.0
         };
         for mult in [64, 128, 256] {
-            for freq in [50, 1000, 10_000, 19_000] {
-                for level_db in [-60.0, -20.0, -6.0, -3.0, -0.1, 0.0, 0.1, 1.0, 2.0, 3.0, 3.1] {
+            for &freq in freqs {
+                for &level_db in levels {
                     let s = Sine {
                         freq,
                         level_db,

@@ -76,12 +76,14 @@ jobs:
           sh .github/scripts/release-notes.sh "$@" "$want" > "$RUNNER_TEMP/release-notes.md"
           echo "release notes for $want: $(wc -l < "$RUNNER_TEMP/release-notes.md") lines"
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      # Linked with zig against glibc 2.17's symbols, so that the files run on RHEL 7 era systems.
+      - name: zig and cargo-zigbuild
+        run: sh .github/scripts/build-linux.sh setup
       # The full test suite natively on this runner, golden hashes included, before packaging.
       - name: Tests (release, golden hashes)
-        run: cargo test --locked --workspace --release
-      - run: cargo build --locked --release -p dsd-upsample-cli -p dsd-upsample-capi
-      - name: glibc floor (2.34)
-        run: sh tools/glibc-floor.sh 2.34 target/release/dsd-upsample target/release/libdsd_upsample.so
+        run: sh .github/scripts/build-linux.sh test
+      - name: Build, and check that glibc 2.17 is enough
+        run: sh .github/scripts/build-linux.sh build
       - name: Package
         run: sh .github/scripts/package-linux.sh "${{ matrix.target }}" "${GITHUB_REF_NAME//\//-}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
