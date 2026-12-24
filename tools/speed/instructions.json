@@ -1,0 +1,7 @@
+{
+ "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+ "instructions": {
+  "DSD64 to DSD256": 574168424,
+  "44.1 kHz PCM to DSD128": 338900693
+ }
+}

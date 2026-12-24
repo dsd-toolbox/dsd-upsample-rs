@@ -76,12 +76,14 @@ jobs:
           sh .github/scripts/release-notes.sh "$@" "$want" > "$RUNNER_TEMP/release-notes.md"
           echo "release notes for $want: $(wc -l < "$RUNNER_TEMP/release-notes.md") lines"
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      # Linked with zig against glibc 2.17's symbols, so that the files run on RHEL 7 era systems.
+      - name: zig and cargo-zigbuild
+        run: sh .github/scripts/build-linux.sh setup
       # The full test suite natively on this runner, golden hashes included, before packaging.
       - name: Tests (release, golden hashes)
-        run: cargo test --locked --workspace --release
-      - run: cargo build --locked --release -p dsd-upsample-cli -p dsd-upsample-capi
-      - name: glibc floor (2.34)
-        run: sh tools/glibc-floor.sh 2.34 target/release/dsd-upsample target/release/libdsd_upsample.so
+        run: sh .github/scripts/build-linux.sh test
+      - name: Build, and check that glibc 2.17 is enough
+        run: sh .github/scripts/build-linux.sh build
       - name: Package
         run: sh .github/scripts/package-linux.sh "${{ matrix.target }}" "${GITHUB_REF_NAME//\//-}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -94,7 +96,7 @@ jobs:
   # with a SHA-256 manifest; "macos-sign" checks them against the manifest, signs and
   # notarises them on a tag, and packs the zip. It has no checkout and runs no cargo.
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -105,15 +107,16 @@ jobs:
         run: cargo test --locked --workspace --release
       - name: Build universal
         run: |
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --locked --release --target "$t" -p dsd-upsample-cli -p dsd-upsample-capi
-          done
+          # the oldest macOS each half runs on, whatever the machine's Xcode would choose; checked below
+          MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --locked --release --target aarch64-apple-darwin -p dsd-upsample-cli -p dsd-upsample-capi
+          MACOSX_DEPLOYMENT_TARGET=10.12 cargo build --locked --release --target x86_64-apple-darwin -p dsd-upsample-cli -p dsd-upsample-capi
           mkdir -p out
           lipo -create -output out/dsd-upsample \
             target/aarch64-apple-darwin/release/dsd-upsample target/x86_64-apple-darwin/release/dsd-upsample
           lipo -create -output out/libdsd_upsample.dylib \
             target/aarch64-apple-darwin/release/libdsd_upsample.dylib target/x86_64-apple-darwin/release/libdsd_upsample.dylib
           install_name_tool -id @rpath/libdsd_upsample.dylib out/libdsd_upsample.dylib
+          sh .github/scripts/check-macos-min.sh out/dsd-upsample out/libdsd_upsample.dylib
       # Everything the archive holds, unsigned, and its SHA-256 manifest (paths relative to
       # stage/), for the signing job.
       - name: The unsigned files, for the signing job
@@ -134,7 +137,7 @@ jobs:
           retention-days: 1
   macos-sign:
     needs: macos
-    runs-on: macos-15
+    runs-on: macos-26
     # The signing secrets are environment secrets: only a tag run enters "release" and sees
     # them; any other run has no environment, reads no secret and packs unsigned files.
     environment: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}

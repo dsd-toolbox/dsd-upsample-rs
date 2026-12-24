@@ -130,12 +130,12 @@ The pinned measurement suite (`suites/upconverter.toml` in this repository, whic
 [dsd-measure](https://github.com/dsd-toolbox/dsd-measure) version it runs with)
 runs on the candidate and on the previous release (before the first release: the previous
 candidate), on the same machine and inputs: PCM to DSD at every output rate, with dsd-measure's
-full profile (under 5 GB of memory per parallel job).
+full profile, tests `levels` and `noise`.
 
 - Run: `tools/quality-compare.sh PREVIOUS-CLI CANDIDATE-CLI VERSION`
   ([how it measures](quality/README.md)).
 - Record: `docs/quality/<version>.md`, one table by version (SINAD, noise floor, THD+N, alias
-  rejection, null-test depth) with both binaries' SHA-256, and one sentence of conclusion, linked
+  rejection, equal bytes) with both binaries' SHA-256, and one sentence of conclusion, linked
   from the release notes. Alias rejection reads "not measured" until dsd-measure measures it for
   PCM-to-DSD devices.
 - Passes when: no change beyond the suite's stated repeatability, in either part (equal explicit
@@ -146,7 +146,7 @@ full profile (under 5 GB of memory per parallel job).
 rates. The two high rates are judged by dsd-measure's `modcheck` against its fixed limits:
 
 - Run: `tools/quality/modcheck.py CANDIDATE-CLI --out target/quality/modcheck` (gate form, all
-  shipped orders from PCM and order 6 from DSD64). When a modulator table, an interpolation filter or
+  shipped orders from PCM). When a modulator table, an interpolation filter or
   the default gain changes, run it with `--full` and write
   [the report](quality/dsd512-1024.md) again from `--tables`.
 - Passes when: every row of every shipped order is inside its limit at both rates, and the control

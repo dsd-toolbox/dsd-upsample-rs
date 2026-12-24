@@ -21,8 +21,22 @@
 //! own storage, no `Box`, no `String`. `tests/no_alloc.rs` counts allocations with a global
 //! allocator and fails when a process call allocates.
 //!
-//! The crate is being split out of dsd-upsample (issue 374). Items marked
-//! `#[doc(hidden)]` are used by dsd-upsample and are not yet a stable interface.
+//! # What is not stable yet
+//!
+//! The crate was split out of dsd-upsample (issue 374). A patch version never changes the
+//! public interface. The next 0.x version can change these parts:
+//!
+//! - [`registry::Entry`] and [`registry::Kind`]: neither is `#[non_exhaustive]`, so a new
+//!   field or kind breaks code that builds an `Entry` or matches every `Kind`. Read the
+//!   entries from [`registry::filters`] and [`registry::modulators`], and match with a
+//!   wildcard arm.
+//! - [`registry::Entry::gate_exception`]: serves this repository's measurement gate only.
+//! - The traits [`registry::RateFilter`] and [`registry::BitModulator`]: they can get further
+//!   methods. Call them; an implementation outside this crate can stop compiling.
+//! - [`modulator::SecondOrder`]: its constructor and its public counters field.
+//!
+//! Items marked `#[doc(hidden)]` are used by dsd-upsample and are not an interface at all:
+//! they can change in any version.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 

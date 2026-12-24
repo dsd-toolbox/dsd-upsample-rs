@@ -323,7 +323,7 @@ fn repair_dff<R: Read + Seek>(r: &mut R, len: u64) -> Option<Repair> {
 fn wav_declared<R: Read + Seek>(r: &mut R, len: u64) -> Option<u64> {
     let mut pos = 12u64;
     let mut frame = 0u64;
-    for _ in 0..64 {
+    for _ in 0..4096 {
         if pos.checked_add(8)? > len {
             return None;
         }
@@ -336,7 +336,10 @@ fn wav_declared<R: Read + Seek>(r: &mut R, len: u64) -> Option<u64> {
                 frame = u64::from(u16::from_le_bytes([f[12], f[13]]));
             }
             b"data" => {
-                if frame == 0 || size == 0 || size == 0xFFFF_FFFF {
+                // a writer that cannot seek leaves a placeholder: 0, the largest value, or, from SoX,
+                // the last whole frame below 0x7FFFF000
+                let sox = size <= 0x7FFF_F000 && size + frame > 0x7FFF_F000;
+                if frame == 0 || size == 0 || size == 0xFFFF_FFFF || sox {
                     return None;
                 }
                 return Some(size / frame);
@@ -346,6 +349,17 @@ fn wav_declared<R: Read + Seek>(r: &mut R, len: u64) -> Option<u64> {
         pos = body + size + (size & 1);
     }
     None
+}
+
+/// The frames a file's header declares when it is a WAV file that says so; `None` for any other
+/// file and for the placeholder sizes of a streamed WAV.
+pub(crate) fn declared_wav_frames<R: Read + Seek>(r: &mut R) -> Result<Option<u64>> {
+    let len = r.seek(SeekFrom::End(0))?;
+    Ok(if len >= 12 && read_magic(r)? == *b"RIFF" {
+        wav_declared(r, len)
+    } else {
+        None
+    })
 }
 
 fn read_magic<R: Read + Seek>(r: &mut R) -> Result<[u8; 4]> {
@@ -380,14 +394,7 @@ fn open_one<R: Read + Seek + Send + 'static>(
                 Input::Dsd(r) => r.info().samples,
                 Input::Pcm(r) => {
                     let frames = r.info().frames;
-                    let mut src = open()?;
-                    let len = src.seek(SeekFrom::End(0))?;
-                    let is_wav = read_magic(&mut src)? == *b"RIFF";
-                    let d = if is_wav {
-                        wav_declared(&mut src, len)
-                    } else {
-                        None
-                    };
+                    let d = declared_wav_frames(&mut open()?)?;
                     d.unwrap_or(frames).max(frames)
                 }
                 _ => return Err(crate::io::unknown_input()),

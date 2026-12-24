@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Judge this converter's DSD512 and DSD1024 output with `dsd-measure modcheck`.
+"""Judge this converter's DSD512 and DSD1024 output with `dsd-measure modcheck` (the Rust dsd-measure).
 
-    modcheck.py CLI --out DIR                 the gate: every shipped order, both sources, gate form
+    modcheck.py CLI --out DIR                 the gate: every shipped order from PCM, gate form
     modcheck.py CLI --out DIR --full          the release validation: full form, five rates, meter floor
     modcheck.py CLI --out DIR --case NAME     one case (repeatable; --list prints the names)
     modcheck.py --out DIR --tables            the tables of docs/quality/dsd512-1024.md, from a --full run
@@ -12,29 +12,33 @@ own, except one thing modcheck cannot know: a control. The `second-order` modula
 noisier than the limits allow, so it must FAIL. A run in which it passes proves nothing and is an
 error. Exit status: 0 every case is as expected, 1 at least one is not, 2 the check could not run.
 
-Runs with the Python of the dsd-measure installation, in the version suites/upconverter.toml pins.
+Needs the Rust dsd-measure at the commit suites/upconverter.toml pins, as `dsd-measure` on PATH or named by
+DSD_MEASURE. It has no DSD64 source for this check yet; the figures from DSD64 in docs/quality/dsd512-1024.md
+are of 23 December 2026.
 """
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-BURST = "overload_dr_loss_db"  # dynamic range lost 0.5 s after a full-scale burst
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dut  # noqa: E402
+
+TOOL = shutil.which(os.environ.get("DSD_MEASURE", "dsd-measure"))
 RATES = {2822400: "64", 5644800: "128", 11289600: "256", 22579200: "512", 45158400: "1024"}
 HIGH = ["512", "1024"]
 
-# name: (source, converter options, rates of the full form, expected verdict)
+# name: (converter options, rates of the full form, expected verdict)
 # Order 8 is not accepted at DSD128, so only order 6 (the default) is measured at the lower rates too.
 CASES = {
-    "order6-pcm": ("pcm", ["--order", "6"], ["64", "128", "256", *HIGH], True),
-    "order6-dsd64": ("dsd64", ["--order", "6"], ["128", "256", *HIGH], True),
-    "order5-pcm": ("pcm", ["--order", "5"], ["256", *HIGH], True),
-    "order7-pcm": ("pcm", ["--order", "7"], ["256", *HIGH], True),
-    "order8-pcm": ("pcm", ["--order", "8"], ["256", *HIGH], True),
-    "control-second-order": ("pcm", ["--modulator", "second-order"], HIGH, False),
+    "order6-pcm": (["--order", "6"], ["64", "128", "256", *HIGH], True),
+    "order5-pcm": (["--order", "5"], ["256", *HIGH], True),
+    "order7-pcm": (["--order", "7"], ["256", *HIGH], True),
+    "order8-pcm": (["--order", "8"], ["256", *HIGH], True),
+    "control-second-order": (["--modulator", "second-order"], HIGH, False),
 }
 
 
@@ -43,23 +47,7 @@ def device(argv):
     cli, src, out, hz, extra = argv[0], argv[1], argv[2], int(argv[3]), argv[4:]
     if hz not in RATES:
         sys.exit(f"modcheck.py: no --rate for {hz} Hz")
-    return subprocess.run([cli, src, out, "--rate", RATES[hz], *extra], stdin=subprocess.DEVNULL).returncode
-
-
-def not_judged(result):
-    """Rows that say nothing about this converter in this run.
-
-    With a DSD64 source, dsd-measure makes the source files with its reference modulator, which has no
-    overload protection: after the full-scale burst its own output stays saturated to the end of the
-    file (its docs/high-rates.md). The converter is then given a broken input, and the dynamic range
-    after the burst reads the source. The row is left out only when the source file itself is over
-    the limit; the PCM cases judge the converter's own recovery.
-    """
-    src = result.get("source_figures") or {}
-    limits = [v["limit"] for r in result.get("rates", []) for v in r.get("verdict", []) if v["key"] == BURST]
-    if src.get(BURST) is not None and limits and src[BURST] > max(limits):
-        return {BURST}
-    return set()
+    return dut.convert(cli, src, out, RATES[hz], extra)
 
 
 def verdict(result, high):
@@ -67,7 +55,7 @@ def verdict(result, high):
 
     modcheck's own `pass` is not enough on its own: a rate that is absent must not count as passed.
     """
-    reasons, skip = [], not_judged(result)
+    reasons = []
     rates = {r["name"]: r for r in result.get("rates", [])}
     for name in high:
         r = rates.get(f"DSD{name}")
@@ -78,25 +66,23 @@ def verdict(result, high):
             reasons.append(f"DSD{name}: no judged row")
         reasons += [f"DSD{name}: {e}" for e in r.get("errors", [])]
         reasons += [f"DSD{name}: {v['key']} = {v.get('value')} (limit {v.get('limit')})"
-                    for v in r.get("verdict", []) if v.get("pass") is not True and v["key"] not in skip]
+                    for v in r.get("verdict", []) if v.get("pass") is not True]
     return not reasons, reasons
 
 
 def as_expected(name, passed, measured):
     """A case is good when its verdict is the expected one; a control must fail on a measured row."""
-    expected = CASES[name][3]
+    expected = CASES[name][2]
     return passed if expected else (not passed and measured)
 
 
-def run_case(name, cli, out, full, floor):
-    source, options, full_rates, _ = CASES[name]
+def run_case(name, cli, out, full):
+    options, full_rates, _ = CASES[name]
     rates = full_rates if full else HIGH
     where = out / name
-    cmd = ["dsd-measure", "modcheck", "--command",
+    cmd = [TOOL, "modcheck", "--command",
            " ".join([sys.executable, str(Path(__file__).resolve()), "device", str(cli), "{input}", "{output}", "{rate}", *options]),
-           "--rates", *rates, "--form", "full" if full else "gate", "--source", source, "-o", str(where)]
-    if floor and source == "pcm":
-        cmd += ["--floor", str(floor)]
+           "--rates", *rates, "--form", "full" if full else "gate", "-o", str(where)]
     where.mkdir(parents=True, exist_ok=True)
     (where / "modcheck.json").unlink(missing_ok=True)  # never judge the result of an earlier run
     with open(where / "log.txt", "w") as log:
@@ -110,15 +96,13 @@ def run_case(name, cli, out, full, floor):
     good = as_expected(name, passed, measured)
     state = "pass" if passed else f"fail ({len(reasons)} rows)"
     print(f"{'ok ' if good else 'BAD'} {name}: {state}"
-          f"{'' if CASES[name][3] else ', and it must fail'}, {result['seconds']:.0f} s", flush=True)
-    for key in sorted(not_judged(result)):
-        print(f"    not judged: {key} (the source file itself reads {result['source_figures'][key]:.1f})")
-    for r in reasons if CASES[name][3] else []:
+          f"{'' if CASES[name][2] else ', and it must fail'}, {result['seconds']:.0f} s", flush=True)
+    for r in reasons if CASES[name][2] else []:
         print(f"    {r}")
     return good
 
 
-def cell(row, skip):
+def cell(row):
     v = row["value"]
     if v is None:
         text = "none" if row.get("note") == "none found" else "not measured"
@@ -127,8 +111,6 @@ def cell(row, skip):
     else:
         text = f"{v + 0.0:.3f}" if abs(v) < 1 else f"{v:.1f}"
         text = "0.000" if text == "-0.000" else text
-    if row["key"] in skip:
-        return text + " (not judged)"
     return text if row.get("pass") else text + " **over**"
 
 
@@ -142,16 +124,16 @@ def limit_text(row):
 
 
 def table(columns):
-    """columns: [(heading, rate result, keys not judged)]; one row per figure, in modcheck's order."""
+    """columns: [(heading, rate result)]; one row per figure, in modcheck's order."""
     order, first = [], {}
-    for _, r, _ in columns:
+    for _, r in columns:
         for v in r["verdict"]:
             if v["key"] not in first:
                 order.append(v["key"])
                 first[v["key"]] = v
-    lines = ["| Figure | Limit | " + " | ".join(h for h, _, _ in columns) + " |", "|---|---:|" + "---:|" * len(columns)]
+    lines = ["| Figure | Limit | " + " | ".join(h for h, _ in columns) + " |", "|---|---:|" + "---:|" * len(columns)]
     for k in order:
-        cells = [next((cell(v, skip) for v in r["verdict"] if v["key"] == k), "") for _, r, skip in columns]
+        cells = [next((cell(v) for v in r["verdict"] if v["key"] == k), "") for _, r in columns]
         lines.append(f"| {first[k]['label']} | {limit_text(first[k])} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -163,7 +145,7 @@ def tables(out):
         cols = []
         for r in res["rates"]:
             rows = r["verdict"] if r["judged"] else [dict(v, **{"pass": True}) for v in r["verdict"]]
-            cols.append((r["name"], dict(r, verdict=rows), not_judged(res) if r["judged"] else set()))
+            cols.append((r["name"], dict(r, verdict=rows)))
         return cols
     print("### Order 6 from PCM, five rates\n\n" + table(load("order6-pcm")) + "\n")
     for rate in ("DSD512", "DSD1024"):
@@ -171,12 +153,6 @@ def tables(out):
         cols += [("`second-order`", *next(c for c in load("control-second-order") if c[0] == rate)[1:]),
                  ("Meter", *next(c for c in load("floor") if c[0] == rate)[1:])]
         print(f"### Every modulator at {rate}, from PCM\n\n" + table(cols) + "\n")
-    print("### Order 6 from DSD64\n\n" + table(load("order6-dsd64")))
-
-
-def pinned():
-    with open(ROOT / "suites" / "upconverter.toml", "rb") as f:
-        return tomllib.load(f)["quality"]["dsd_measure_version"]
 
 
 def main():
@@ -198,16 +174,16 @@ def main():
         return
     if not a.cli or not a.cli.is_file():
         p.error("CLI: the dsd-upsample binary to judge")
-    have = subprocess.run(["dsd-measure", "--version"], capture_output=True, text=True).stdout.strip()
-    if have != pinned():
-        sys.exit(f"dsd-measure {have or 'not found'}; the suite pins {pinned()}")
-    floor = None
+    if not TOOL:
+        sys.exit("dsd-measure is not on PATH (tools/quality/build-dsd-measure.sh builds it)")
     if a.full:
         floor = a.out / "floor" / "modcheck.json"
         if not floor.exists():
-            subprocess.run(["dsd-measure", "modcheck", "--reference", "--rates", "64", "128", "256", *HIGH, "--form", "full",
-                            "-o", str(floor.parent)], check=True, stdout=subprocess.DEVNULL)
-    good = [run_case(c, a.cli.resolve(), a.out, a.full, floor) for c in a.case or CASES]
+            subprocess.run([TOOL, "modcheck", "--reference", "--rates", "64", "128", "256", *HIGH, "--form", "full",
+                            "-o", str(floor.parent)], stdout=subprocess.DEVNULL)  # exits 1: it leaves the two channel rows out
+            if not floor.exists():
+                sys.exit("dsd-measure modcheck --reference wrote no result")
+    good = [run_case(c, a.cli.resolve(), a.out, a.full) for c in a.case or CASES]
     sys.exit(0 if all(good) else 1)
 
 

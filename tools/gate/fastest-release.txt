@@ -1,0 +1,3 @@
+# The fastest release so far, for the warning in tools/gate/perf.py. Change it when a release is faster
+# in the perf job's cases. The tag must be pinned in previous-releases.txt.
+v0.2.0

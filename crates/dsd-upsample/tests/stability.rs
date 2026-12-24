@@ -29,8 +29,25 @@ use dsd_upsample::io::DsdWrite;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{accepted_orders, Band, InputFormat, Options, Output, Stream};
 
-/// Seconds per signal: long enough for many periods of every signal and several steps.
-const SECONDS: f64 = if cfg!(debug_assertions) { 0.2 } else { 1.5 };
+/// Seconds per signal: 1.5 in release builds, long enough for many periods of every signal and
+/// several steps, and 0.2 in debug builds. `STABILITY_SECONDS` (0.2 to 60) sets another length:
+/// the slow ARM board runs the release build with the length of the debug build.
+fn seconds() -> f64 {
+    static SECONDS: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *SECONDS.get_or_init(|| {
+        let default = if cfg!(debug_assertions) { 0.2 } else { 1.5 };
+        let s = std::env::var("STABILITY_SECONDS").map_or(default, |v| {
+            v.parse()
+                .unwrap_or_else(|_| panic!("STABILITY_SECONDS={v}: not a number"))
+        });
+        assert!(
+            (0.2..=60.0).contains(&s),
+            "STABILITY_SECONDS={s}: needs 0.2 to 60"
+        );
+        println!("{s} s per signal");
+        s
+    })
+}
 
 struct Rng(u64);
 
@@ -95,7 +112,7 @@ fn square(fs: f64, f: f64, n: usize) -> Vec<f64> {
 /// The legal test signals at a PCM rate: (name, samples).
 fn signals(fs: u32) -> Vec<(String, Vec<f64>)> {
     let fsf = f64::from(fs);
-    let n = (SECONDS * fsf) as usize;
+    let n = (seconds() * fsf) as usize;
     let mut rng = Rng(0x5EED ^ u64::from(fs));
     let t = |i: usize| i as f64 / fsf;
     let tau = 2.0 * std::f64::consts::PI;
@@ -189,7 +206,7 @@ fn accepted() -> Vec<(Band, usize, u32)> {
 /// Sines at 0 dB SACD: full scale at 88.2 kHz, converted with a gain of 0 dB.
 fn holds() -> Vec<(String, Vec<f64>)> {
     let fs = 88_200.0;
-    let n = (SECONDS * fs) as usize;
+    let n = (seconds() * fs) as usize;
     [1000.0, 10_000.0, 20_000.0]
         .into_iter()
         .map(|f| {
@@ -428,7 +445,7 @@ fn dsd_tones_at_the_sacd_peak_level_are_not_limited() {
                 let s = Sine {
                     freq,
                     level_db,
-                    seconds: SECONDS,
+                    seconds: seconds(),
                     channels: 1,
                 };
                 let mut w = Bytes(Vec::new());
@@ -470,7 +487,7 @@ fn dsd_tones_at_the_sacd_peak_level_are_not_limited() {
 /// cosine fades, so that its true peak is `amp`: `phase` in turns.
 fn faded_sine(fs: u32, freq: f64, phase: f64, amp: f64) -> Vec<f64> {
     let fsf = f64::from(fs);
-    let n = (SECONDS * fsf) as usize;
+    let n = (seconds() * fsf) as usize;
     let fade = (0.01 * fsf) as usize;
     let tau = 2.0 * std::f64::consts::PI;
     (0..n)

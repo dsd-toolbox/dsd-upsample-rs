@@ -202,7 +202,8 @@ dsd-upsample --rate 256 --room stereo-filter.wav music.flac music.dsf
   At most 6 channels and 131072 taps (3 s at 44.1 kHz).
 - **Rate.** The filter must be made for 44.1, 88.2, 176.4 or 352.8 kHz, at or above the rate of
   the input (48 kHz family: after its resampling to the 44.1 kHz family), and is applied at that
-  rate. A filter at any other rate is refused with a message; nothing is resampled silently.
+  rate. DSF and DFF input is 352.8 kHz PCM inside the converter, so it needs a filter made for
+  352.8 kHz. A filter at any other rate is refused with a message; nothing is resampled silently.
 - **Delay.** The filter's delay (the position of its largest value; with several channels the
   smallest, so the time alignment between channels stays as the filters set it) is removed, so
   the output stays in time with the input. This suits linear-phase and mixed-phase filters; it
@@ -343,7 +344,7 @@ C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
   pass `--no-overwrite`, which also refuses to replace a file that appears while the
   conversion runs.
 - **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed (or Ctrl-C was pressed
-  twice) before it could clean up; delete the file.
+  twice, or once during `gen`) before it could clean up; delete the file.
 - **Interrupted, exit status 130:** Ctrl-C stopped the conversion; unfinished outputs were
   removed.
 - **Limited samples in the report:** at the default gain this takes a PCM true peak above

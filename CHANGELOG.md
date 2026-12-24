@@ -4,15 +4,37 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.1 - 2026-12-24
+
+Fixes and older Linux systems. Files converted with the settings of 0.3.0 are byte-identical to those of 0.3.0.
+
+### Changed
+- The Linux release archives run on systems with glibc 2.17 or later (RHEL 7 and 8, older NAS
+  systems); those of 0.3.0 need glibc 2.34 (#573).
+- C interface: a misaligned pointer to PCM samples, filter taps or a `channels` array is refused with
+  `DSDUP_ERR_INVALID_ARGUMENT`; reading it was undefined behaviour. The header states the rule (#573).
+- `dsd-dsp`: the documentation names the public parts that are not stable yet (#573).
+
+### Fixed
+- A long room filter with a late peak on DSD256 input (131072 taps at 352.8 kHz, the peak at the end)
+  ended with "input ended before its declared length" although the input was complete. The same
+  limit is gone from `Stream::finish` and `Stream::finish_exact` (#573).
+- `gen` with a channel count or rate it refuses no longer empties an existing file: the tone goes to
+  a temporary file, which replaces the old one when it is complete (#573).
+
+### Tests and tools
+- The release comparison and the DSD512/DSD1024 check refuse a converted file whose rate, channels or length
+  are not the ones asked for. dsd-measure takes the rate as it is told and would have measured a DSD512 file as
+  DSD1024. All 110 files of that check, made with the 0.3.0 candidate, are right.
 
 The Rust interface changes in ways that break callers, so the next release is a new minor version. The
 converted bytes do not change: the 84 baseline conversions of 0.2.0 give the same hashes.
 
 ### Changed
 
-- **Breaking (Rust): dsd2pcm 0.3.** `io::{DsdRead, DsdWrite, PcmRead, Input, open_input}` are now those of
-  dsd2pcm, re-exported, and no longer this crate's own copies. A source or sink of your own returns
+- **Breaking (Rust): dsd2pcm 0.3.** `io::{DsdRead, DsdWrite, PcmRead, Input}` are now those of
+  dsd2pcm, re-exported, and no longer this crate's own copies. `open_input` stays this crate's, because it
+  refuses a truncated WAV file; it returns dsd2pcm's `Input`. A source or sink of your own returns
   `dsd2pcm::Result`; build its errors with `dsd2pcm::Error::format`, `unsupported` or `invalid`. A `match` on
   `Input` needs a wildcard arm. `dsd_upsample::Error` stays, and converts from dsd2pcm's error.
 - **Breaking (Rust): progress and cancellation.** `convert_with`, `convert_file_with` and `convert_file_to` take
@@ -31,8 +53,7 @@ converted bytes do not change: the 84 baseline conversions of 0.2.0 give the sam
 
 Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of
 its own. Files converted with the settings of 0.2.0 are byte-identical to those of 0.2.0; a test
-compares 84 conversions. The speed is that of 0.2.0 and 0.1.1: a conversion takes practically the same number of
-processor instructions. The Rust interface changes in ways that break callers (see "Changed").
+compares 84 conversions. The Rust interface changes in ways that break callers (see "Changed").
 
 ### Added
 - DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's
@@ -51,7 +72,7 @@ processor instructions. The Rust interface changes in ways that break callers (s
 - `Stream` for live playback: `push_pcm_into` and `push_dsd_into` borrow the input and append to
   vectors the caller owns, with no allocation once warmed up. `Stream::new_channel` builds channel `c` of
   `n`, so one mono stream per thread gives the bytes of one multi-channel stream, dither and room
-  correction included. `Stream::reset` flushes for a seek. `last_push_time` and `worst_push_time`
+  correction included. `Stream::reset` drops what it holds, for a seek. `last_push_time` and `worst_push_time`
   report how long a push took.
 - The crate `dsd-dsp`: filter tables, polyphase FIR, decimator, resampler, filter presets,
   sigma-delta modulators, dither and the FFT convolution, moved out of `dsd-upsample` for other
@@ -83,11 +104,17 @@ processor instructions. The Rust interface changes in ways that break callers (s
   instead of as `\u2028` and `\u2029`. Both are valid JSON.
 
 ### Fixed
+- A WAV file that ends before the length its header declares is refused, like DSF, DFF and FLAC files.
+  Before, it was converted without a word up to where it ended. `--salvage` converts what is there and says
+  what is missing. A streamed WAV without a length (size 0, 0xFFFFFFFF or the one SoX writes) is still accepted.
 - `Stream`: an error from the `emit` callback makes every later call fail. Before, the output of that
   call was lost and the stream went on, with a gap and a wrong length. In the C interface, a callback
   that returns non-zero makes the stream unusable after `DSDUP_ERR_CANCELLED` (free it).
 
 ### Tests and tools
+- The release comparison and the DSD512/DSD1024 check use the Rust version of dsd-measure, at the commit
+  `suites/upconverter.toml` names. The comparison says whether two builds write the same bytes; it gives no null
+  depth any more.
 - A registered filter or modulator is measured before it can ship: stability, flatness and in-band
   noise (`tests/registry_gate.rs`).
 - Peak memory does not grow with track length (`mem_length`): 44.1 to 192 kHz and DSD64 in, stereo and

@@ -191,11 +191,25 @@ fn wav_truncated_reports_the_missing_frames() {
         rep.gaps,
         vec![Gap::new(20_000, 44_100 - 20_000, GapReason::Truncated)]
     );
-    // the same audio as a plain conversion of the same file
+    // without salvage the short file is refused, and no output is left
     let plain = d.join("plain.dsf");
-    let r = convert_file(&inp, &plain, &opts(false)).unwrap();
-    assert!(r.gaps.is_empty());
-    assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&plain).unwrap());
+    let e = convert_file(&inp, &plain, &opts(false)).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("truncated: its header declares 44100 samples, it holds 20000"),
+        "{e}"
+    );
+    assert!(!plain.exists());
+    // a streamed WAV declares no length: it converts, to the same audio
+    // (0x7FFFEFFC: what SoX writes to a pipe, the last whole 6-byte frame below 0x7FFFF000)
+    for size in [0u32, u32::MAX, 0x7FFF_F000 / 6 * 6] {
+        let mut b = full[..68 + 20_000 * 6].to_vec();
+        b[64..68].copy_from_slice(&size.to_le_bytes());
+        std::fs::write(&inp, &b).unwrap();
+        let r = convert_file(&inp, &plain, &opts(false)).unwrap();
+        assert!(r.gaps.is_empty());
+        assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&plain).unwrap());
+    }
 }
 
 #[test]

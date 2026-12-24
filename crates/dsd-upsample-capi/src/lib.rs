@@ -808,8 +808,9 @@ pub unsafe extern "C" fn dsdup_room_from_taps(
                 dsd_upsample::room::MAX_TAPS
             )));
         }
+        aligned(taps, "taps")?;
         // SAFETY: `channels * frames` readable doubles (caller contract; the product is
-        // small: at most 6 x 131072).
+        // small: at most 6 x 131072), aligned (checked).
         let all = unsafe { std::slice::from_raw_parts(taps, channels as usize * frames) };
         let rows: Vec<Vec<f64>> = all.chunks(frames).map(<[f64]>::to_vec).collect();
         let r = Room::new(rate, rows)?;
@@ -1107,6 +1108,18 @@ unsafe fn with_stream<R>(
     r.map(Some)
 }
 
+/// Refuses a pointer that is not aligned for its type: a slice from it would be undefined
+/// behaviour.
+fn aligned<T>(p: *const T, what: &str) -> Result<(), Fail> {
+    if p.is_aligned() {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "{what} is not aligned to {} bytes",
+        std::mem::align_of::<T>()
+    )))
+}
+
 /// # Safety
 /// `chans` is NULL or holds `n` pointers, each NULL or readable for `len` elements.
 unsafe fn channel_slices<'a, T>(
@@ -1120,7 +1133,8 @@ unsafe fn channel_slices<'a, T>(
     if len > isize::MAX as usize / std::mem::size_of::<T>() {
         return Err(invalid("length too large"));
     }
-    // SAFETY: `n` pointers (caller contract).
+    aligned(chans, "channels")?;
+    // SAFETY: `n` pointers (caller contract), aligned (checked).
     let ptrs = unsafe { std::slice::from_raw_parts(chans, n) };
     ptrs.iter()
         .map(|&p| {
@@ -1129,7 +1143,9 @@ unsafe fn channel_slices<'a, T>(
             } else if len == 0 {
                 Ok(&[][..])
             } else {
-                // SAFETY: readable for `len` elements (caller contract), for this call.
+                aligned(p, "a channel pointer")?;
+                // SAFETY: readable for `len` elements (caller contract), for this call;
+                // aligned (checked).
                 Ok(unsafe { std::slice::from_raw_parts(p, len) })
             }
         })
@@ -1690,6 +1706,32 @@ mod tests {
         }
     }
 
+    /// Channel pointers that are not aligned for their type are refused, in the array of
+    /// pointers and in its entries. No stream; runs under Miri.
+    #[test]
+    fn misaligned_channel_pointers_are_refused() {
+        let x = [0.0f64; 4];
+        let off = x.as_ptr().cast::<u8>().wrapping_add(4).cast::<f64>();
+        let both = [x.as_ptr(), off];
+        let code = |r: Result<Vec<&[f64]>, Fail>| r.map(|v| v.len()).map_err(|e| e.0);
+        // SAFETY (all calls): valid for the sizes passed, or misaligned and not read.
+        unsafe {
+            assert_eq!(code(channel_slices(both.as_ptr(), 1, 3)), Ok(1));
+            assert_eq!(
+                code(channel_slices(both.as_ptr(), 2, 3)),
+                Err(DSDUP_ERR_INVALID_ARGUMENT)
+            );
+            let table = both.as_ptr().cast::<u8>().wrapping_add(1).cast();
+            assert_eq!(
+                code(channel_slices::<f64>(table, 1, 3)),
+                Err(DSDUP_ERR_INVALID_ARGUMENT)
+            );
+            // Bytes have no alignment to keep.
+            let b = x.as_ptr().cast::<u8>().wrapping_add(1);
+            assert!(channel_slices([b].as_ptr(), 1, 3).is_ok());
+        }
+    }
+
     /// The room-filter entry points with good and bad arguments and the peak gain.
     /// No files; runs under Miri.
     #[test]
@@ -1740,6 +1782,14 @@ mod tests {
             let zeros = [0.0f64; 8];
             assert_eq!(
                 dsdup_room_from_taps(44_100, 1, 8, zeros.as_ptr(), &mut room),
+                DSDUP_ERR_INVALID_ARGUMENT
+            );
+            assert!(room.is_null());
+
+            // Taps that are not aligned for a double.
+            let off = taps.as_ptr().cast::<u8>().add(4).cast::<f64>();
+            assert_eq!(
+                dsdup_room_from_taps(44_100, 1, 7, off, &mut room),
                 DSDUP_ERR_INVALID_ARGUMENT
             );
             assert!(room.is_null());
@@ -1902,7 +1952,8 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "reads source text only; nothing for Miri to check")]
     fn every_entry_point_is_called_from_a_test() {
-        let source = include_str!("lib.rs");
+        // a Windows checkout may have CRLF line ends
+        let source = include_str!("lib.rs").replace("\r\n", "\n");
         let (code, tests) = source.split_once("#[cfg(test)]\nmod tests").unwrap();
         let tests = [
             tests,

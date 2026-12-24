@@ -26,6 +26,9 @@
  *   macros pass sizeof for you) and never writes past it; struct fields it does not know
  *   are set to 0, which is the default of every field added later. dsdup_counters never
  *   grows. See docs/c-api.md.
+ * - Sample pointers must be aligned for their type: the `channels` arrays, and every
+ *   `const double *` (PCM channels, filter taps), as an array of that type always is. A
+ *   misaligned one is refused with DSDUP_ERR_INVALID_ARGUMENT. DSD bytes need no alignment.
  * - DSD data is one buffer per channel, MSB-first: the earliest sample is bit 7, 1 = +1.
  */
 #ifndef DSD_UPSAMPLE_H
