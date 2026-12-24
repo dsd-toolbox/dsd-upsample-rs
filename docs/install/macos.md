@@ -66,7 +66,7 @@ echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.zprofile
 ## Tested
 
 The macOS build runs the full test suite in release, golden hashes included, on GitHub's
-macOS 15 arm64 runners before it is packaged; CI runs the tests on every change. Each release
+macOS 26 arm64 runners before it is packaged; CI runs the tests on every change. Each release
 is also tested in a macOS virtual machine on Apple hardware (arm64): the test suite, the
 universal build, and output byte-identical to the Linux command. The Intel (x86_64) half of
 the universal archive is built but not run in our tests.

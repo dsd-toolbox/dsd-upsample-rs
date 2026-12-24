@@ -4,6 +4,7 @@
 # 11.0 on arm64 (the values in the 0.2.0 files). The build machine's Xcode must not raise them unseen.
 #   sh .github/scripts/check-macos-min.sh FILE...
 set -eu
+[ $# -gt 0 ] || { echo "usage: check-macos-min.sh FILE..." >&2; exit 2; }
 fail=0
 for f in "$@"; do
   for want in x86_64:10.12 arm64:11.0; do
