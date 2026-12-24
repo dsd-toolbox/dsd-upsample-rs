@@ -30,5 +30,5 @@ not registered.
   clipped state, no reset. In-band SINAD of a 1 kHz, -6 dBFS sine over 20 Hz to 20 kHz at DSD64
   (Hann window, 2^19 bits): `crfb` 55.8 dB, `second-order` 54.9 dB. The gate holds every entry
   to a floor of 45 dB and fails the `test` check below it. The gate's SINAD is a coarse
-  registration check with a short window; the full dsd-measure figures for `crfb` stay in
+  registration check with a short window; the full audioproof figures for `crfb` stay in
   [measurements-dsd.md](../measurements-dsd.md).

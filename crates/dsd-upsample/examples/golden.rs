@@ -197,6 +197,5 @@ mod tests {
         // and a generated tone has none.
         assert_eq!((h, n), (hex(&want), wn));
         assert!(file_case(&dir.join("missing.dsf"), 128, &dir).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

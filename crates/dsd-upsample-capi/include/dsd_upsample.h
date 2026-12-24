@@ -228,8 +228,8 @@ int32_t dsdup_settings_init_sized(dsdup_settings *settings, size_t size, uint32_
  *                                void *user, dsdup_report *report);
  * The output format follows the extension (.dsf, .dff, .wav). `progress` and `report` may
  * be NULL; `report` is filled on success only. An output that is the input is refused.
- * The output is written to a temporary file next to it (NAME.partN.EXT) and renamed to
- * the output's name on success, so after an error or a cancel no output and no temporary
+ * The output is written to a temporary file next to it (.dsd-upsample-XXXXXX.part) and
+ * renamed to the output's name on success, so after an error or a cancel no output and no temporary
  * file are left, and an existing output is replaced only by a complete one. With
  * no_overwrite, the rename never replaces a file that appeared during the conversion
  * (DSDUP_ERR_EXISTS).

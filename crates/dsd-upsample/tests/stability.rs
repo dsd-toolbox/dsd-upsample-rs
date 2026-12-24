@@ -420,11 +420,11 @@ fn hot_input_is_limited_without_overload() {
 struct Bytes(Vec<u8>);
 
 impl DsdWrite for Bytes {
-    fn write_bytes(&mut self, data: &[Vec<u8>]) -> dsd_upsample::Result<()> {
+    fn write_bytes(&mut self, data: &[Vec<u8>]) -> dsd_upsample::dsd2pcm::Result<()> {
         self.0.extend_from_slice(&data[0]);
         Ok(())
     }
-    fn finish(&mut self, _samples: u64) -> dsd_upsample::Result<()> {
+    fn finish(&mut self, _samples: u64) -> dsd_upsample::dsd2pcm::Result<()> {
         Ok(())
     }
 }

@@ -4,20 +4,28 @@
 # (one process each), -timeout=30, -rss_limit_mb=2048, leak detection on. Passes when every target
 # ends with exit 0 and leaves no crash-, timeout-, oom- or leak- artifact (slow-unit-* is a warning). Evidence in $GATE_OUT/fuzz/: one log per target
 # with libFuzzer's final stats (runs, coverage, corpus size, time), the corpus size, any artifacts.
-# Needs the nightly pinned in ci.yml (FUZZ_NIGHTLY) as the default toolchain and cargo-fuzz.
+# Needs the nightly pinned in ci.yml (FUZZ_NIGHTLY) as the default toolchain, cargo-fuzz and taskset (util-linux).
+# Every target runs on one CPU of its own: with threads on, the threads of a conversion all count coverage in the same memory, and on
+# several CPUs that costs ten times the CPU time (an input of 7 s took 41 s, over the limit). So this stage
+# hardly ever finds a race between threads: that is the part of the `tsan` job, whose conversions run with threads on several CPUs.
 set -eu
 cd "$(dirname "$0")/../../fuzz"
 out=${GATE_OUT:-../target/gate-out}/fuzz; mkdir -p "$out"
 secs=${FUZZ_SECONDS:-$(( ${FUZZ_HOURS:-4} * 3600 ))}  # FUZZ_SECONDS only to test this script; the workflow never sets it
 targets=$(cargo fuzz list)
 cargo fuzz build
+# the CPUs this job may use, one per line in random order, so that two jobs on one machine do not take the same ones
+cpus=$(taskset -cp $$ | sed 's/.*: //' | tr ',' '\n' | while IFS=- read -r a b; do seq "$a" "${b:-$a}"; done | shuf)
+[ -n "$cpus" ] || { echo "fuzz: no CPU list from taskset" >&2; exit 1; }
+n=0
 for t in $targets; do
+  cpu=$(echo "$cpus" | sed -n "$((n % $(echo "$cpus" | wc -l) + 1))p"); n=$((n + 1)); echo "$t: CPU $cpu"
   mkdir -p "corpus/$t" "artifacts/$t"
   # committed seed inputs (fuzz/seeds/<target>/), read in addition to the corpus; new inputs go to corpus/
   seeds=; [ -d "seeds/$t" ] && seeds="seeds/$t"
   # the binary cargo-fuzz built, run directly: the same libFuzzer and sanitizer as `cargo fuzz run`
   ( rc=0
-    "target/x86_64-unknown-linux-gnu/release/$t" "corpus/$t" ${seeds:+"$seeds"} -artifact_prefix="artifacts/$t/" \
+    taskset -c "$cpu" "target/x86_64-unknown-linux-gnu/release/$t" "corpus/$t" ${seeds:+"$seeds"} -artifact_prefix="artifacts/$t/" \
       -max_total_time="$secs" -timeout=30 -rss_limit_mb=2048 -print_final_stats=1 -detect_leaks=1 \
       > "$out/$t.log" 2>&1 || rc=$?
     echo "$rc" > "$out/$t.exit" ) &

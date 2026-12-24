@@ -6,6 +6,71 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Fixed
+- `--help`, `--version` and the lists ended with a panic (exit status 101) when the reader of a pipe had closed it.
+  That is a success now; a full disk is an I/O error (exit status 1).
+- An I/O error in single-file mode names the file, as in batch mode, and an output that cannot be created or put in
+  place is named too.
+- Control characters in a file name are escaped in every error message, not only where the name stands first.
+- A mistake on the command line prints the error and one line that points to `--help`, not the whole help text.
+
+### Documentation
+- C interface: a build from source needs a link for the library's soname; the page gives the command.
+- `gen`: the defaults of its options, and `--fs` is shown as optional. The help text says the same.
+- Release test plan: what no release job tests.
+
+### Tests and tools
+- The soak test counts the memory that is allocated and not freed, and reads resident memory after freed memory is
+  given back. It must find leaks put in on purpose, in every run. It was red once for 0.4.0 on a machine that gives
+  every program large memory pages, with nothing leaked; the release page of 0.4.0 has the figures.
+- A release candidate tag starts no release. The release page gets a block with the tests that ran.
+
+## 0.4.0 - 2026-12-24
+
+The move to dsd2pcm 0.3. The Rust interface changes in ways that break callers; the command line and the C
+interface do not, and the converted bytes do not change: the 84 baseline conversions of 0.2.0 give the same hashes.
+
+### Changed
+
+- **Breaking (Rust): dsd2pcm 0.3.** `io::{DsdRead, DsdWrite, PcmRead, Input}` are now those of dsd2pcm,
+  re-exported, and no longer this crate's own copies. `open_input` stays this crate's own: it refuses a
+  truncated WAV file, which dsd2pcm takes as a shorter one. A source or sink of your own returns
+  `dsd2pcm::Result`; build its errors with `dsd2pcm::Error::format`, `unsupported` or `invalid`. A `match` on
+  `Input` needs a wildcard arm. `dsd_upsample::Error` stays, and converts from dsd2pcm's error.
+- **Breaking (Rust): progress and cancellation.** `convert_with`, `convert_file_with` and `convert_file_to` take
+  `progress: &mut impl prodash::Progress` and `cancel: &AtomicBool` instead of an optional callback, and the
+  type `Progress` is gone. The progress gets the output samples per channel as its maximum and the samples
+  written after every chunk or block. When the flag is set, the conversion stops at the next one with
+  `Error::Cancelled`. `dsd2pcm::progress::FnProgress` wraps a function; for neither, pass
+  `&mut prodash::progress::Discard` and `&AtomicBool::new(false)`. `prodash` is re-exported as
+  `dsd2pcm::prodash`.
+- **Breaking (Rust): `id3` is removed.** Use `dsd2pcm::id3::write_v24_utf8`, which writes the same bytes.
+- The temporary output file is now hidden and named `.dsd-upsample-XXXXXX.part` (it was `NAME.partN.EXT`). As
+  before, it is next to the output and is removed after an error, a cancel or a panic; a killed process can
+  leave it behind.
+
+### Fixed
+- PCM output larger than 4 GiB is written as RF64. Before, the conversion failed when it reached 4 GiB, after all the
+  time had been spent. Smaller files keep their bytes.
+
+### Corrected
+- **Not every order meets every limit at DSD512, as the notes of 0.3.0 said.** Order 5 misses one: its dynamic range
+  up to 100 kHz is 109.0 dB at the default gain, and the limit is 114 dB (114.7 dB with `--gain 0`). Order 6 (the default), 7 and 8 meet all of them at both rates.
+  The earlier check read noise and dynamic range at the level of the output, which the converter lowers by 12 dB at its
+  defaults, and so 12 dB too kindly. The page, the README and the help say so now, and the release check judges every
+  figure at the level of the input. The converted files are the same.
+
+### Tests and tools
+- Quality is measured with audioproof, the new name of dsd-measure, at a pinned commit. Its check for DSD512 and DSD1024 also judges
+  the level, and measures order 6 from a DSD64 source again.
+- The command line's batch mode, preset files and room files have tests of their own (#590).
+- The release workflow publishes the crates itself. For 0.3.0 and 0.3.1 GitHub skipped that job, and they were
+  published by hand.
+
+## 0.3.1 - 2026-12-24
+
+Fixes and older Linux systems. Files converted with the settings of 0.3.0 are byte-identical to those of 0.3.0.
+
 ### Changed
 - The Linux release archives run on systems with glibc 2.17 or later (RHEL 7 and 8, older NAS
   systems); those of 0.3.0 need glibc 2.34 (#573).
@@ -19,6 +84,11 @@ All notable changes to this project are listed here. The format follows
   limit is gone from `Stream::finish` and `Stream::finish_exact` (#573).
 - `gen` with a channel count or rate it refuses no longer empties an existing file: the tone goes to
   a temporary file, which replaces the old one when it is complete (#573).
+
+### Tests and tools
+- The release comparison and the DSD512/DSD1024 check refuse a converted file whose rate, channels or length
+  are not the ones asked for. dsd-measure takes the rate as it is told and would have measured a DSD512 file as
+  DSD1024. All 110 files of that check, made with the 0.3.0 candidate, are right.
 
 ## 0.3.0 - 2026-12-24
 

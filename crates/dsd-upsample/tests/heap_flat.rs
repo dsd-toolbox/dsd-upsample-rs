@@ -50,8 +50,8 @@ mod linux {
     use dsd_upsample::dsd2pcm::PcmRate;
     use dsd_upsample::io::{DsdInfo, DsdRead, DsdWrite};
     use dsd_upsample::testsignal::{self, Sine};
+    use dsd_upsample::Input;
     use dsd_upsample::{convert, convert_file, convert_file_with, is_cancelled, Options, Output};
-    use dsd_upsample::{Error, Input};
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::io::Cursor;
     use std::path::{Path, PathBuf};
@@ -127,14 +127,16 @@ mod linux {
     }
 
     impl DsdWrite for FailingSink {
-        fn write_bytes(&mut self, _: &[Vec<u8>]) -> dsd_upsample::Result<()> {
+        fn write_bytes(&mut self, _: &[Vec<u8>]) -> dsd_upsample::dsd2pcm::Result<()> {
             if self.left == 0 {
-                return Err(Error::Io(std::io::Error::other("disk full (test)")));
+                return Err(dsd_upsample::dsd2pcm::Error::Io(std::io::Error::other(
+                    "disk full (test)",
+                )));
             }
             self.left -= 1;
             Ok(())
         }
-        fn finish(&mut self, _: u64) -> dsd_upsample::Result<()> {
+        fn finish(&mut self, _: u64) -> dsd_upsample::dsd2pcm::Result<()> {
             Ok(())
         }
     }
@@ -146,7 +148,11 @@ mod linux {
         fn info(&self) -> DsdInfo {
             DsdInfo::new(2, 11_289_600, 1 << 32)
         }
-        fn read_bytes(&mut self, max: usize, out: &mut [Vec<u8>]) -> dsd_upsample::Result<usize> {
+        fn read_bytes(
+            &mut self,
+            max: usize,
+            out: &mut [Vec<u8>],
+        ) -> dsd_upsample::dsd2pcm::Result<usize> {
             if self.0 == 0 {
                 return Ok(0);
             }
@@ -318,15 +324,19 @@ mod linux {
                 file(&ins.dsd64, &out_dsf, &o)
             }
             "cancelled" => {
-                let mut calls = 0;
+                // FnProgress allocates its shared counter once, when it is made.
+                let calls = std::sync::atomic::AtomicUsize::new(0);
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let mut progress =
+                    dsd_upsample::dsd2pcm::progress::FnProgress::new(&cancel, |_, _| {
+                        calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 < 3
+                    });
                 class(convert_file_with(
                     &ins.dsd256,
                     &out_dsf,
                     &d128,
-                    Some(&mut |_, _| {
-                        calls += 1;
-                        calls < 3
-                    }),
+                    &mut progress,
+                    &cancel,
                 ))
             }
             "sink-error" => {

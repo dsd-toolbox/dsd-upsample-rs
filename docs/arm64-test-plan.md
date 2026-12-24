@@ -2,7 +2,7 @@
 
 # ARM (aarch64 Linux) test plan
 
-Status (18 Dec 2026): ARM is back, on real ARM hardware only (devsys#1820; this lifts the suspension of 14 Dec). The release check is the job `arm64` of the candidate gate; `arm64.yml` stays by hand, with no nightly schedule. The ARM legs ran on the board since 11 Dec 2026 (`LAB_ARM64` is `true`; the `arm64.yml`
+Status (18 Dec 2026): ARM is back, on real ARM hardware only (this lifts the suspension of 14 Dec). The release check is the job `arm64` of the candidate gate; `arm64.yml` stays by hand, with no nightly schedule. The ARM legs ran on the board since 11 Dec 2026 (`LAB_ARM64` is `true`; the `arm64.yml`
 run on pull request #55 passed). The speed figures await a repeat with the method of
 [measurements](measurements.md) before they are published. This page says per leg what it needs.
 
@@ -20,7 +20,7 @@ their own kernels (5.14 to 7.3, one at a time, 2 GiB each) are run by the lab's 
 ## The legs
 
 Runner labels: `lab-arm64` (native, no mount) and `lab-arm64-fuse` (a mount is needed; no leg of
-this product needs it today). judy serves both since 10 Dec 2026. In the workflow `.forgejo/workflows/arm64.yml`
+this product needs it today). The ARM board serves both since 10 Dec 2026. In the workflow `.forgejo/workflows/arm64.yml`
 a `probe` job decides whether the legs run; if not, the legs are **skipped** and the `probe` job's log
 says why. They do not fail and do not wait in the queue.
 
@@ -44,11 +44,23 @@ token, which could never have said yes.
 | `musl-arm64` | the same tests on `aarch64-unknown-linux-musl` | by hand | no | runner label `lab-arm64` |
 | `userlands-arm64` | the suite built and run in Debian 12, Ubuntu 24.04, Fedora 44 and Alpine 3.22 (UBI 9 is the image of `test-arm64`) | by hand | no | runner label `lab-arm64` |
 | `product-arm64` | vector against scalar code (once it exists), heap-flat, memory and speed notes on 7 GiB | by hand | no | `lab-arm64` |
-| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | release candidates only (`v*-rc*` tags, or candidate-gate dispatch with an RC tag `ref`); not nightly dispatches of `main` | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (judy: 6 cores, 7 GiB, 150-minute limit) |
+| `arm64` (job of `candidate-gate.yml`) | the ARM release check, one job so its steps run in sequence: native release build, full tests with the golden hashes, glibc 2.34 floor, C smoke test, a short soak (100 conversions), timings of a real conversion (DSD64 to DSD256 and DSD512, 30 s stereo) | release candidates only (`v*-rc*` tags, or candidate-gate dispatch with an RC tag `ref`); not nightly dispatches of `main` | no: advisory (posts `candidate-gate / arm`; see decision above) | `lab-arm64` (the ARM board: 6 cores, 7 GiB, 150-minute limit) |
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
-Measured times of the `arm64` job (the job prints `TIME ...` lines and keeps them in the artifact `arm64`): not yet measured; the first complete candidate-gate run on the board fills this line, and the limit of the job is then set from it. The first run (24 Dec 2026, `v0.3.0-rc7`) was cut by the time limit in the stability tests, after every test before them had passed.
+Measured on the board (6 cores, 7 GiB) on 24 December 2026, the code of 0.3.0, run 3905 of `arm64.yml`, all jobs green:
+
+| Job | Time |
+|---|--:|
+| `test-arm64` (RHEL 9 userland) | 35 min, of which the tests 31 min |
+| `musl-arm64` | 34 min |
+| `userlands-arm64`: Alpine 3.22, Debian 12, Ubuntu 24.04, Fedora 44 | 32 to 37 min each |
+| `product-arm64` | 6 min |
+
+The slowest tests: `mem_length` about 13 min, `stability` 7 min with the short signals, the unit tests 1.6 min. In the gate's
+`arm64` job of `v0.3.0-rc7` a release build took 64 s; that job then hit a limit of one hour in the stability tests at their
+full length. Its limit is 150 minutes now. All of the code is scalar on aarch64, as on x86-64: there is no NEON path, and
+the golden hashes are the same on both.
 
 The stability tests run with `STABILITY_SECONDS=0.2` on the board, in the `arm64` job and in `arm64.yml`: the same signals and combinations, 0.2 s per signal instead of 1.5 s, as in the debug tests of a pull request. The output is byte-identical on every platform, so the 1.5 s run and the 60 s set of the candidate gate on x86-64 cover the full length.
 
@@ -62,7 +74,7 @@ slot). Wide matrix: everything else. Both run by hand only (`arm64.yml`); the re
 - FreeBSD and other non-Linux guests on ARM; Windows on ARM (not a release target, never run).
 - 32-bit ARM, and aarch64 CPUs other than the one in this board (other cores can differ in speed, not in output).
 - Kernels in virtual machines are by hand, not part of the pull request workflow.
-- Real music files (not on the runner), DSD512 and DSD1024 speed (see below).
+- Real music files (not on the runner), and DSD1024 speed (see below).
 
 ## What is published for ARM
 
@@ -88,9 +100,9 @@ files. The ARM check on the board is an advisory job of the candidate gate (post
   test is part of that change.
 - **Speed and memory on 7 GiB.** `product-arm64` records memory and runs the heap-flat test; the speed
   figure comes from `tools/speed` and is kept as a note, not a gate: the README promises no speed on ARM.
-  DSD512 and DSD1024 need a measurement first (the design note says below real time on slow cores is
-  expected).
-- **Quality with dsd-measure on ARM.** The comparison of `tools/quality` runs on x86-64 in the
+  In the `arm64` job of `v0.3.1-rc2`, 30 s of stereo DSD64 took 19.8 s to DSD256 (1.5 times real time) and 36.3 s to
+  DSD512 (0.8 times real time, so too slow for live conversion on this board). DSD1024 is not measured.
+- **Quality with audioproof on ARM.** The comparison of `tools/quality` runs on x86-64 in the
   candidate gate. Because output is byte-identical, an ARM run of it would be a repeat; the plan is one
   run per minor release by hand, comparing the hash of the output files with the x86-64 run, not the
   measurements.

@@ -95,7 +95,7 @@ impl DsdRead for CapDsd {
     fn info(&self) -> DsdInfo {
         self.info
     }
-    fn read_bytes(&mut self, max_bytes: usize, out: &mut [Vec<u8>]) -> Result<usize> {
+    fn read_bytes(&mut self, max_bytes: usize, out: &mut [Vec<u8>]) -> dsd2pcm::Result<usize> {
         if self.left == 0 {
             return Ok(0);
         }
@@ -124,7 +124,7 @@ impl PcmRead for CapPcm {
     fn info(&self) -> PcmInfo {
         self.info
     }
-    fn read_frames(&mut self, max_frames: usize, out: &mut [Vec<f64>]) -> Result<usize> {
+    fn read_frames(&mut self, max_frames: usize, out: &mut [Vec<f64>]) -> dsd2pcm::Result<usize> {
         if self.left == 0 {
             return Ok(0);
         }
@@ -162,6 +162,7 @@ fn scan(input: &mut Input) -> u64 {
                 bufs.iter_mut().for_each(Vec::clear);
             }
         }
+        _ => {}
     }
     total
 }
@@ -396,6 +397,7 @@ fn open_one<R: Read + Seek + Send + 'static>(
                     let d = declared_wav_frames(&mut open()?)?;
                     d.unwrap_or(frames).max(frames)
                 }
+                _ => return Err(crate::io::unknown_input()),
             };
             return Ok((inp, declared));
         }
@@ -511,6 +513,7 @@ pub fn salvage_with<R: Read + Seek + Send + 'static>(
                 gaps,
             ))
         }
+        _ => Err(crate::io::unknown_input()),
     }
 }
 

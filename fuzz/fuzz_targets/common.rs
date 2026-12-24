@@ -48,6 +48,15 @@ pub fn options(b: &mut Bytes<'_>) -> Options {
     o
 }
 
+/// The part of `n` samples or bytes that costs no more at the output rate of `o` than `n` does
+/// at DSD128: the work of a conversion grows with its output rate.
+pub fn budget(n: usize, o: &Options) -> usize {
+    match o.output {
+        Output::Dsd { mult } if mult > 128 => n * 128 / mult as usize,
+        _ => n,
+    }
+}
+
 /// A short room filter (sometimes none, sometimes one that `Room::new` refuses: a rate
 /// that is not supported, no channels, a value that is not finite).
 pub fn room(b: &mut Bytes<'_>) -> Option<Arc<Room>> {

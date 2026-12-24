@@ -2,8 +2,8 @@
 //! The bytes dsd-upsample 0.2.0 (crates.io) writes, pinned by SHA-256.
 //!
 //! The hashes below were produced by running this file's `all()` against the published
-//! crate (`dsd-upsample =0.2.0`); the current source must give the same bytes. Only API that
-//! the published crate and this tree share is used, so that one file serves both. A change to
+//! crate (`dsd-upsample =0.2.0`); the current source must give the same bytes. Only the call in
+//! `run` differs between the two (0.2.0 took `None` for progress and cancellation). A change to
 //! a hash is a change to the output and must be deliberate (and then 0.2.0's bytes are no
 //! longer the reference: say so in the CHANGELOG).
 //!
@@ -16,6 +16,9 @@ use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert_file, convert_file_to, FileOutput, FilterPreset, Options, Output};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+
+mod common;
+use common::{Discard, NO};
 
 fn hex(b: &[u8]) -> String {
     Sha256::digest(b)
@@ -42,7 +45,7 @@ fn sine(channels: u16, level_db: f64) -> Sine {
 fn run(d: &Path, input: &Path, ext: &str, opts: &Options, file: &FileOutput) -> String {
     let out = d.join(format!("out.{ext}"));
     let _ = std::fs::remove_file(&out);
-    convert_file_to(input, &out, opts, file, None).unwrap();
+    convert_file_to(input, &out, opts, file, &mut Discard, &NO).unwrap();
     let h = hex(&std::fs::read(&out).unwrap());
     std::fs::remove_file(&out).unwrap();
     h

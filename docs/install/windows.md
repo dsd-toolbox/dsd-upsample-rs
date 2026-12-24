@@ -14,33 +14,33 @@ sum is how you check what you downloaded. In PowerShell, download both files and
 sums:
 
 ```powershell
-curl.exe -fLO https://github.com/dsd-toolbox/dsd-upsample-rs/releases/download/v0.3.0/dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip
-curl.exe -fLO https://github.com/dsd-toolbox/dsd-upsample-rs/releases/download/v0.3.0/dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip.sha256
-(Get-FileHash dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower() -eq (Get-Content dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip.sha256).Split(' ')[0]
+curl.exe -fLO https://github.com/dsd-toolbox/dsd-upsample-rs/releases/download/v0.4.0/dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip
+curl.exe -fLO https://github.com/dsd-toolbox/dsd-upsample-rs/releases/download/v0.4.0/dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip.sha256
+(Get-FileHash dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower() -eq (Get-Content dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip.sha256).Split(' ')[0]
 ```
 
 The last line must print `True`. With the [GitHub CLI](https://cli.github.com/) installed and signed in with `gh auth login`, this
 also checks where the zip was built:
 
 ```powershell
-gh attestation verify dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip --repo dsd-toolbox/dsd-upsample-rs
+gh attestation verify dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip --repo dsd-toolbox/dsd-upsample-rs
 ```
 
 Only after both checks, unblock the zip (Windows marks a file from the internet, and may warn
 before it runs an unsigned program from it), extract it and run the command:
 
 ```powershell
-Unblock-File dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip
-Expand-Archive dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc.zip -DestinationPath .
-.\dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc\dsd-upsample.exe --version
+Unblock-File dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip
+Expand-Archive dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc.zip -DestinationPath .
+.\dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc\dsd-upsample.exe --version
 ```
 
-The last line prints `dsd-upsample 0.3.0`. The zip unpacks into one folder,
-`dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc\`, which holds:
+The last line prints `dsd-upsample 0.4.0`. The zip unpacks into one folder,
+`dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc\`, which holds:
 
 | Path | Contents |
 |---|---|
-| `dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc\` | The folder everything below is in |
+| `dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc\` | The folder everything below is in |
 | `dsd-upsample.exe` | The command |
 | `lib\dsd_upsample.dll`, `lib\dsd_upsample.dll.lib` | The C library and its import library |
 | `lib\dsd_upsample.lib` | The static C library |
@@ -53,7 +53,7 @@ a placeholder to fill in. Then open a new PowerShell window.
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs\dsd-upsample"
-Copy-Item .\dsd-upsample-v0.3.0-unsigned-x86_64-pc-windows-msvc\dsd-upsample.exe "$env:LOCALAPPDATA\Programs\dsd-upsample"
+Copy-Item .\dsd-upsample-v0.4.0-unsigned-x86_64-pc-windows-msvc\dsd-upsample.exe "$env:LOCALAPPDATA\Programs\dsd-upsample"
 [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\Programs\dsd-upsample", "User")
 ```
 
@@ -68,9 +68,9 @@ cargo install dsd-upsample-cli
 ## Tested
 
 The Windows build runs the full test suite in release, golden hashes included, on GitHub's
-Windows Server 2025 x64 runners before it is packaged; CI runs the tests on every change.
-Each release is also tested in a Windows 11 x64 virtual machine: the test suite, the release
-zip, and output byte-identical to the Linux command. Windows 10 is not tested.
+Windows Server 2025 x64 runners before it is packaged; CI runs the tests on Windows every night.
+The golden hashes are those of the Linux command, so the output is the same bytes. The release files
+are not tested on Windows 11 or Windows 10 for every release.
 
 ## See also
 

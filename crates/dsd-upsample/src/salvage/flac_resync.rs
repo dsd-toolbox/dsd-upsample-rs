@@ -587,7 +587,7 @@ impl PcmRead for Fill {
         self.info
     }
 
-    fn read_frames(&mut self, max_frames: usize, out: &mut [Vec<f64>]) -> Result<usize> {
+    fn read_frames(&mut self, max_frames: usize, out: &mut [Vec<f64>]) -> dsd2pcm::Result<usize> {
         if self.pos >= self.info.frames {
             return Ok(0);
         }
@@ -609,7 +609,10 @@ impl PcmRead for Fill {
                 let n = max.min(lim - self.pos) as usize;
                 let got = self.inner.read_frames(n, out)?;
                 if got == 0 {
-                    return Err(Error::Format("salvage: FLAC stream ended early".into()));
+                    return Err(dsd2pcm::Error::format(
+                        dsd2pcm::FormatErrorKind::Truncated,
+                        "salvage: FLAC stream ended early",
+                    ));
                 }
                 self.pos += got as u64;
                 Ok(got)

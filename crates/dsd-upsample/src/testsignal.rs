@@ -5,7 +5,7 @@
 //! (exact integer phase reduction, then Taylor series), so test files are identical on
 //! every platform and the golden hashes hold everywhere.
 
-use crate::convert::{TempOutput, DEFAULT_INPUT_LIMIT};
+use crate::convert::{commit, temp_in, DEFAULT_INPUT_LIMIT};
 use crate::filters::ModTable;
 use crate::io::DsdWrite;
 use crate::modulator::{Counters, Modulator};
@@ -90,8 +90,8 @@ const SECOND_ORDER_BOUNDS: [f64; 2] = [4.0, 12.0];
 /// Writes a DSD sine (DSD64, DSD128 or DSD256 by `mult`) as DSF or DFF by extension. See
 /// [`write_dsd_counted`] for the modulators and the level range.
 ///
-/// The signal is written to a temporary file next to `path` (`NAME.partN.EXT`) and renamed
-/// when it is complete: after an error an existing file is as it was.
+/// The signal is written to a temporary file next to `path` (`.dsd-upsample-XXXXXX.part`) and
+/// renamed when it is complete: after an error an existing file is as it was.
 pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
     check_level(s)?;
     tone_table(mult)?;
@@ -120,12 +120,12 @@ pub fn write_dsd(path: &Path, mult: u32, s: &Sine) -> Result<()> {
 /// Lets `write` fill a temporary file next to `path` and renames it to `path` when `write`
 /// succeeds; after an error the temporary file is removed and `path` is untouched.
 fn write_file(path: &Path, write: impl FnOnce(BufWriter<File>) -> Result<()>) -> Result<()> {
-    let (temp, file) = TempOutput::create(path)?;
+    let (file, temp) = temp_in(path)?.into_parts();
     let sync = file.try_clone()?;
     write(BufWriter::new(file))?;
     sync.sync_all()?;
     drop(sync);
-    temp.commit(path, false)
+    commit(temp, path, false)
 }
 
 /// The modulator table of a DSD test tone; an error for a rate without one.
@@ -298,10 +298,10 @@ mod tests {
     struct Null;
 
     impl DsdWrite for Null {
-        fn write_bytes(&mut self, _: &[Vec<u8>]) -> Result<()> {
+        fn write_bytes(&mut self, _: &[Vec<u8>]) -> dsd2pcm::Result<()> {
             Ok(())
         }
-        fn finish(&mut self, _: u64) -> Result<()> {
+        fn finish(&mut self, _: u64) -> dsd2pcm::Result<()> {
             Ok(())
         }
     }

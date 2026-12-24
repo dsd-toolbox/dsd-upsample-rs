@@ -14,6 +14,9 @@ use dsd_upsample::{open_input, Input};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+mod common;
+use common::{Discard, NO};
+
 fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
     let t = tempfile::Builder::new()
         .prefix(&format!("dsdup-{name}-"))
@@ -885,7 +888,7 @@ fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
     };
     let run = |name: &str, file: FileOutput, src: &Path| {
         let out = d.join(name);
-        let rep = convert_file_to(src, &out, &opts(true), &file, None).unwrap();
+        let rep = convert_file_to(src, &out, &opts(true), &file, &mut Discard, &NO).unwrap();
         (tag_of(&out), rep)
     };
     let mut on = FileOutput::default();
@@ -897,7 +900,7 @@ fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
     assert!(rep.damaged());
     assert_eq!(
         t,
-        Some(dsd_upsample::id3::tag(std::slice::from_ref(&n)).unwrap())
+        Some(dsd_upsample::dsd2pcm::id3::write_v24_utf8(std::slice::from_ref(&n)).unwrap())
     );
     // with --tag values: appended after them
     let mut tags = vec![("title".to_string(), "T".to_string())];
@@ -907,7 +910,7 @@ fn salvage_note_is_written_to_the_tag_of_a_damaged_output() {
     tags.push(n);
     assert_eq!(
         run("tags.dsf", with, &inp).0,
-        Some(dsd_upsample::id3::tag(&tags).unwrap())
+        Some(dsd_upsample::dsd2pcm::id3::write_v24_utf8(&tags).unwrap())
     );
     // a whole input: no note
     assert_eq!(run("whole_out.dsf", on, &whole).0, None);

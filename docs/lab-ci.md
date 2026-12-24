@@ -11,7 +11,7 @@ Which check runs where, and why, is [CI](ci.md). `.forgejo/workflows/` is what r
 | Workflow | Trigger | What it runs |
 |---|---|---|
 | `ci.yml` | every pull request; a push to main runs only `doc` | Short Linux x86-64 checks: format, lints, debug tests, a release build and the C smoke test, docs, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check (1.85 for the CLI crate), the musl library link, a 100-iteration AddressSanitizer loop, and `cargo deny`. See [CI](ci.md). |
-| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict`; the advisory ARM release check on judy (`arm64`) runs on release candidates only (never on nightly dispatches of `main`). With input `dry=true` (`forge dispatch REPO candidate-gate.yml BRANCH --input dry=true`) only the light job `dry` runs and no status is posted: this is the dry run expected of a pull request that changes the gate. No workflow runs the check `gate-dry-run` (`.forgejo/pipeline/gate_dry_run.py`) on pull requests yet, so the dry run is a convention the author and the Reviewer follow by hand, not a required check |
+| `candidate-gate.yml` | a tag `vX.Y.Z-rcN`, or by hand (workflow dispatch with a ref) | the candidate gate: one job per item below, then `candidate-gate / verdict`; the advisory ARM release check (`arm64`) runs on release candidates only (never on nightly dispatches of `main`). With input `dry=true` (`forge dispatch REPO candidate-gate.yml BRANCH --input dry=true`) only the light job `dry` runs and no status is posted: this is the dry run expected of a pull request that changes the gate. No workflow runs the check `gate-dry-run` (`.forgejo/pipeline/gate_dry_run.py`) on pull requests yet, so the dry run is a convention the author and the Reviewer follow by hand, not a required check |
 | `arm64.yml` | by hand only (no pull request trigger, no nightly schedule); the ARM release check is the job `arm64` of `candidate-gate.yml` | the aarch64 Linux legs on label `lab-arm64`; skipped with a notice while no runner has the label ([ARM test plan](arm64-test-plan.md)) |
 
 Candidate gate jobs, each at the plan's own size: `fuzz` (item 1: `stream` and `convert`,
@@ -21,7 +21,7 @@ and 130 conversions under a counting allocator, with a leaking control), `valgri
 the 130-conversion set, run as three shards, each its own valgrind process of 43 or 44
 conversions; the leaking control runs in shard 1), `hour-run` (item 2, batch rounds for an hour),
 `tsan` (ThreadSanitizer over the CLI batch workers and the SIGINT cancel path, with a racing control),
-`stability` (item 8), `quality` (item 7, the Rust dsd-measure at the commit the suite pins, previous release
+`stability` (item 8), `quality` (item 7, audioproof at the commit the suite pins, previous release
 against the candidate), `perf` (the candidate against the previous release on a quiet host; it also warns when a case is
 more than 3 % slower than the fastest earlier release, named in `tools/gate/fastest-release.txt`) and
 `verdict`. The scripts are in `tools/gate/`.
@@ -34,7 +34,8 @@ this step.
 (`perf-drain.sh wait`, at most 3 hours) and measures only when that succeeds; afterwards
 `perf-drain.sh done` gives the host its other runners back, but only if the job had asked. When the host works on request (it then has the
 directory `/perf-drain-request`), both calls get `PERF_REQUEST_DIR` and the same `PERF_REQUEST_ID` (run id and
-job name). `tools/gate/test-perf-drain-wait.sh` tests these steps.
+job name). `perf-baseline.yml` does the same around its timings, after all of its builds.
+`tools/gate/test-perf-drain-wait.sh` tests these steps.
 
 ## Documentation-only pull requests
 

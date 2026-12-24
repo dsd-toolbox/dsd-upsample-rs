@@ -52,5 +52,5 @@ ringing is all on one side. The delay of `minimum` grows from 65 us at 1 kHz to 
 ## Not measured here
 
 End-to-end figures of a whole conversion (THD+N, SINAD, noise floor, in-band flatness) with
-[dsd-measure](https://github.com/dsd-toolbox/dsd-measure) are not in this page yet: the figures
+[audioproof](https://github.com/dsd-toolbox/audioproof) are not in this page yet: the figures
 above are those of the filter tables, not of a conversion through the modulator.

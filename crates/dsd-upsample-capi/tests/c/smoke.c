@@ -2,6 +2,7 @@
 /* Smoke test of the C interface: tools/c-smoke.sh builds and runs it.
  * Usage: smoke IN.dsf OUTDIR */
 #include "dsd_upsample.h"
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,17 @@ static int32_t cancel_at_2(void *user, uint64_t done, uint64_t total) {
     (void)done;
     (void)total;
     return ++(*calls) < 2;
+}
+
+/* The temporary files of conversions (.dsd-upsample-XXXXXX.part) in `dir`; -1: unreadable. */
+static int temp_files(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return -1;
+    int n = 0;
+    for (struct dirent *e; (e = readdir(d));)
+        n += strncmp(e->d_name, ".dsd-upsample-", 14) == 0;
+    closedir(d);
+    return n;
 }
 
 struct sink {
@@ -291,17 +303,15 @@ int main(int argc, char **argv) {
     CHECK(dsdup_convert_file(argv[1], out, &s, cancel_at_2, &calls, NULL) ==
           DSDUP_ERR_CANCELLED);
     CHECK(file_size(out) == good);
-    char part[4096];
-    snprintf(part, sizeof part, "%s/c128.part1.dsf", argv[2]);
-    CHECK(file_size(part) == -1);
+    CHECK(temp_files(argv[2]) == 0);
     /* a cancelled new output leaves nothing */
+    char part[4096];
     snprintf(part, sizeof part, "%s/cancelled.dsf", argv[2]);
     calls = 0;
     CHECK(dsdup_convert_file(argv[1], part, &s, cancel_at_2, &calls, NULL) ==
           DSDUP_ERR_CANCELLED);
     CHECK(file_size(part) == -1);
-    snprintf(part, sizeof part, "%s/cancelled.part1.dsf", argv[2]);
-    CHECK(file_size(part) == -1);
+    CHECK(temp_files(argv[2]) == 0);
 
     /* same file, NULLs, bad settings */
     CHECK(dsdup_convert_file(argv[1], argv[1], &s, NULL, NULL, NULL) ==

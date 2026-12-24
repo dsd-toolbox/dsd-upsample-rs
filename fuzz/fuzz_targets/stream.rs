@@ -59,7 +59,7 @@ fn split_invariance(b: &mut Bytes<'_>) {
     let fmt = common::format(b);
     let ch = u16::from(b.u8() % 3) + 1;
     let sizes: Vec<usize> = (0..=b.u8() % 8).map(|_| usize::from(b.u16() % 1024) + 1).collect();
-    let raw = b.take(4096).to_vec();
+    let raw = b.take(common::budget(4096, &o)).to_vec();
     if raw.is_empty() {
         return;
     }

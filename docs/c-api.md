@@ -12,11 +12,18 @@ release archives hold the library and the header; the Linux archives (x86_64 and
 pkg-config file (`lib/pkgconfig/dsd_upsample.pc`). On macOS and Windows, point the compiler
 at `include/` and the linker at `lib/` yourself.
 
+A build from source on Linux writes `target/release/libdsd_upsample.so`, but a program linked with it looks for
+the soname, `libdsd_upsample.so.1`. Give it that name too, as the release archives do:
+
+```sh
+ln -s libdsd_upsample.so target/release/libdsd_upsample.so.1
+```
+
 ## Functions
 
 - One settings struct (`dsdup_settings`, initialised with `dsdup_settings_init`).
 - Whole-file conversion (`dsdup_convert_file`) with a progress callback that can cancel and
-  an optional report. The output is written to a temporary `NAME.partN.EXT` next to it and
+  an optional report. The output is written to a hidden temporary `.dsd-upsample-XXXXXX.part` file next to it and
   renamed on success: an error or a cancel leaves no partial file, and an existing output
   is replaced only by a complete one.
 - Salvage mode (`dsdup_convert_file_salvage`): like `dsdup_convert_file`, but an input that
