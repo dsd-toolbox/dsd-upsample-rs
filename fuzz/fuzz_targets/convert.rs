@@ -11,7 +11,8 @@
 // longer than -timeout=30 under the sanitizers and starves the fuzzer. The budget, about
 // 0.19 s of input per channel, is the same order as the idle chunks after the end, so every
 // path (short sources, skewed channels, errors, flushes, NaN, huge declared lengths) stays
-// reachable.
+// reachable. The work also grows with the output rate, so above DSD128 the budget shrinks in
+// proportion (common::budget): one input costs about the same at every rate.
 #![no_main]
 use libfuzzer_sys::fuzz_target;
 mod common;
@@ -32,10 +33,10 @@ struct Src {
     budget: usize,
 }
 
-/// Most DSD bytes per channel a source delivers: 0.19 s of DSD64, enough for any declared
-/// length up to `u16::MAX * 8` samples.
+/// Most DSD bytes per channel a source delivers for DSD64 and DSD128 output: 0.19 s of DSD64,
+/// enough for any declared length up to `u16::MAX * 8` samples.
 const DSD_BUDGET: usize = 65_536;
-/// Most PCM frames per channel a source delivers: 0.19 s at 44.1 kHz.
+/// The same for PCM, in frames: 0.19 s at 44.1 kHz.
 const PCM_BUDGET: usize = 8_192;
 
 impl Src {
@@ -94,11 +95,11 @@ fuzz_target!(|data: &[u8]| {
     let script = b.0.to_vec();
     let input = match fmt {
         InputFormat::Dsd { rate } => {
-            let budget = DSD_BUDGET;
+            let budget = common::budget(DSD_BUDGET, &o);
             Input::Dsd(Box::new(Src { ch, rate, declared, script, pos: 0, budget }))
         }
         InputFormat::Pcm { rate } => {
-            let budget = PCM_BUDGET;
+            let budget = common::budget(PCM_BUDGET, &o);
             Input::Pcm(Box::new(Src { ch, rate, declared, script, pos: 0, budget }))
         }
         _ => return,

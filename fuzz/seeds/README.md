@@ -15,3 +15,6 @@ By hand: `cargo fuzz run salvage corpus/salvage seeds/salvage`.
   test `dsd_fuzz_seeds_are_current_and_salvage_as_designed` in the same file checks them; after
   a change on purpose, `DSDUP_WRITE_SEEDS=1 cargo test -p dsd-upsample --test salvage
   dsd_fuzz_seeds` rewrites them.
+- `convert/dsd512-6ch-48k-slow`: the fuzzer's own find: DSD512 on six channels from 48 kHz PCM. It takes seconds
+  under the sanitizers and ran into the 30 s limit on a busy machine, before the work per input was bounded by the
+  output rate (`common::budget`).
