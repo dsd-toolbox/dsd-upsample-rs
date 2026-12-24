@@ -113,6 +113,6 @@ program needs these parts without the file conversion. `dsd-upsample` re-exports
 ## Versions
 
 The crates follow Semantic Versioning. Before 1.0, a minor version (0.x) may change the interface; a patch
-version does not. Types of [dsd2pcm](https://github.com/dsd-toolbox/dsd2pcm) appear in the interface
+version does not. Types of [dsd2pcm](https://github.com/dsd-toolbox/dsd2pcm-rs) appear in the interface
 (`Input`, `DsdRead`, `DsdWrite`, `PcmRead`, `Output::Pcm`, `Options::cutoff`), so a breaking dsd2pcm release is
 a new minor version of this crate. `dsd_upsample::dsd2pcm` is that crate, re-exported.

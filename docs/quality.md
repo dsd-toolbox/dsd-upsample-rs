@@ -333,7 +333,7 @@ multiply-add and without CPU-specific code. Nothing is computed with the system'
 Each channel is converted on its own, so threads do not change the result.
 
 File reading and writing, and the DSD64 filters behind `--cutoff` and PCM output, come from
-[dsd2pcm](https://github.com/dsd-toolbox/dsd2pcm).
+[dsd2pcm](https://github.com/dsd-toolbox/dsd2pcm-rs).
 
 ### Decisions
 
