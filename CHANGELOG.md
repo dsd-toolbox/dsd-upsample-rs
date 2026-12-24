@@ -16,7 +16,9 @@ converted bytes, the Rust interface and the C interface, is as in 0.4.1.
   0.4.1. An OUT that exists is now refused with exit status 2 before anything is opened for writing; the message names
   the likely cause (a wildcard matched several files) and the right command (`--out-dir`).
 - The same for `--out-dir`: every output of the command line is checked first, and one that exists refuses the whole
-  command; before, such a file counted as failed (with `--no-overwrite`) or was replaced. And for `gen`.
+  command; before, such a file counted as failed (with `--no-overwrite`) or was replaced. And for `gen`,
+  also for a file that appears while it writes.
+- The error for a file that appears during a conversion names the output.
 - The input file, a `--room` file and a `--preset` file are never replaced, not even with `--overwrite` (the same
   file by path, hard link or symlink). A dangling symlink as OUT counts as existing.
 - A wildcard that the shell did not expand (Windows `cmd`) is named in the error for the missing input.
@@ -31,7 +33,8 @@ converted bytes, the Rust interface and the C interface, is as in 0.4.1.
 
 ### Tests
 - `crates/dsd-upsample-cli/tests/overwrite.rs`: real small files, every original byte for byte intact after each
-  refusal; the wildcard case, `--`, three files, hard link, symlink, dangling symlink, preset file, `--out-dir`, `gen`.
+  refusal; the wildcard case, `--`, three files, hard link, symlink, dangling symlink, preset and room file,
+  `--out-dir`, `gen`, and a file that appears while `gen` runs.
 
 ## 0.4.1 - 2026-12-24
 

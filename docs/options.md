@@ -36,8 +36,8 @@ at once and can leave its temporary file.
 | Exit status | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | A conversion or I/O error (an unreadable or invalid input, a write error); in batch mode, any file failed |
-| 2 | A usage error: the command line is invalid (an unknown option, a value out of range, an output that is the input); nothing was converted |
+| 1 | A conversion or I/O error (an unreadable or invalid input, a write error, a file that appeared under OUT's name during the conversion); in batch mode, any file failed |
+| 2 | A usage error: the command line is invalid (an unknown option, a value out of range, an output that is the input, an output that exists without `--overwrite`); nothing was converted |
 | 3 | Converted with `--salvage`, but the input was damaged and has gaps (in batch mode: no file failed and at least one has gaps) |
 | 130 | Interrupted: Ctrl-C, SIGTERM, or (on Unix) SIGHUP stopped a conversion before it finished; no "stopping" line is printed, and a second signal quits at once with status 130 (which may leave a temporary file). A signal after every conversion has finished changes nothing |
 
@@ -86,6 +86,8 @@ at once and can leave its temporary file.
 | `--seconds S` | Length in seconds (default 5) |
 | `--channels N` | Channel count (default 2) |
 | `--bits 16\|24\|32\|f32\|f64` | WAV sample format (default 24) |
+| `--overwrite` | Replace an existing OUT. Without it, an OUT that exists is refused with exit status 2, and a file that appears under that name while the tone is written is kept (exit status 1) |
+| `--no-overwrite` | The default, accepted for scripts. With `--overwrite` it is a usage error |
 
 ## See also
 

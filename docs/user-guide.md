@@ -346,7 +346,9 @@ C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
   wildcard: `dsd-upsample --rate 256 *.dsf` in a folder with two files names the second file
   as OUT. Convert several files with `--out-dir`, for example
   `dsd-upsample --rate 256 *.dsf --out-dir DIR`. A script that replaces its own results on
-  purpose adds `--overwrite`. The input is never replaced, with or without `--overwrite`.
+  purpose adds `--overwrite`; with a wildcard use `--out-dir`, because `--overwrite` with `*.dsf`
+  that matches exactly two files still replaces the second. The input is never replaced, with
+  or without `--overwrite`.
   In 0.4.1 and earlier the file was replaced unless `--no-overwrite` was given.
 - **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed (or Ctrl-C was pressed
   twice, or once during `gen`) before it could clean up; delete the file.

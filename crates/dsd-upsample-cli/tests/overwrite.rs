@@ -186,7 +186,35 @@ fn a_preset_file_is_never_replaced() {
             .current_dir(&d)
             .args(["01.dsf", "p.dsf", "--preset", "p.dsf", "--overwrite"]));
     assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("it is never replaced"), "{err}");
     assert_eq!(std::fs::read(d.join("p.dsf")).unwrap(), b"rate = 128\n");
+    assert_eq!(std::fs::read(d.join("01.dsf")).unwrap(), a);
+}
+
+/// Nor is a `--room` file.
+#[test]
+fn a_room_file_is_never_replaced() {
+    let (_g, d, a, _b) = two("room");
+    let (code, err) =
+        run(bin()
+            .current_dir(&d)
+            .args(["gen", "r.wav", "--fs", "352800", "--seconds", "0.001"]));
+    assert_eq!(code, Some(0), "{err}");
+    let room = std::fs::read(d.join("r.wav")).unwrap();
+    let (code, err) = run(bin().current_dir(&d).args([
+        "01.dsf",
+        "r.wav",
+        "--rate",
+        "128",
+        "--room",
+        "r.wav",
+        "--format",
+        "dsf",
+        "--overwrite",
+    ]));
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("it is never replaced"), "{err}");
+    assert_eq!(std::fs::read(d.join("r.wav")).unwrap(), room);
     assert_eq!(std::fs::read(d.join("01.dsf")).unwrap(), a);
 }
 
@@ -239,6 +267,39 @@ fn gen_does_not_replace_an_existing_file() {
     let (code, err) = run(bin().current_dir(&d).args(["gen", "01.dsf", "--overwrite"]));
     assert_eq!(code, Some(0), "{err}");
     assert_ne!(std::fs::read(d.join("01.dsf")).unwrap(), a);
+}
+
+/// A file that appears under OUT's name while `gen` writes is kept (exit status 1), and no temporary file is
+/// left. The tone is long enough that `gen` is still writing when its temporary file is seen.
+#[test]
+fn gen_keeps_a_file_that_appears_while_it_runs() {
+    use std::io::Write;
+    for extra in [&[][..], &["--no-overwrite"]] {
+        let (_g, d) = scratch("appears");
+        let child = bin()
+            .current_dir(&d)
+            .args(["gen", "tone.dsf", "--seconds", "5"])
+            .args(extra)
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        while names(&d).is_empty() {
+            assert!(start.elapsed().as_secs() < 60, "no temporary file");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        // Fails if gen has already finished: then this test proves nothing.
+        std::fs::File::create_new(d.join("tone.dsf"))
+            .unwrap()
+            .write_all(b"mine")
+            .unwrap();
+        let o = child.wait_with_output().unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(1), "{extra:?}: {err}");
+        assert!(err.contains("tone.dsf"), "{err}");
+        assert_eq!(std::fs::read(d.join("tone.dsf")).unwrap(), b"mine");
+        assert_eq!(names(&d), ["tone.dsf"]);
+    }
 }
 
 /// A wildcard the shell did not expand (Windows `cmd`) says so.

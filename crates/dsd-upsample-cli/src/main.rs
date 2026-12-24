@@ -788,7 +788,8 @@ fn run_gen(a: &Args) -> Result<(), Fail> {
     let [out] = &a.pos[..] else {
         return Err(usage("gen needs OUT"));
     };
-    if !overwrite_asked(a)? {
+    let overwrite = overwrite_asked(a)?;
+    if !overwrite {
         refuse_existing(out, Where::Gen)?;
     }
     let s = Sine {
@@ -814,12 +815,12 @@ fn run_gen(a: &Args) -> Result<(), Fail> {
             "f64" => WavFormat::F64,
             v => return Err(usage(format!("bits {v}: 16, 24, 32, f32 or f64"))),
         };
-        testsignal::write_wav(out, a.num("fs", 44_100u32)?, fmt, &s)
+        testsignal::write_wav_file(out, a.num("fs", 44_100u32)?, fmt, &s, !overwrite)
     } else {
         if a.get("fs").is_some() || a.get("bits").is_some() {
             return Err(usage("--fs and --bits are for WAV test tones (OUT.wav)"));
         }
-        testsignal::write_dsd(out, a.num("rate", 64u32)?, &s)
+        testsignal::write_dsd_file(out, a.num("rate", 64u32)?, &s, !overwrite)
     };
     r.map_err(|e| Fail::Run(e.to_string()))
 }
