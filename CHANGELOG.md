@@ -4,6 +4,22 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+- The Linux release archives run on systems with glibc 2.17 or later (RHEL 7 and 8, older NAS
+  systems); those of 0.3.0 need glibc 2.34 (#573).
+- C interface: a misaligned pointer to PCM samples, filter taps or a `channels` array is refused with
+  `DSDUP_ERR_INVALID_ARGUMENT`; reading it was undefined behaviour. The header states the rule (#573).
+- `dsd-dsp`: the documentation names the public parts that are not stable yet (#573).
+
+### Fixed
+- A long room filter with a late peak on DSD256 input (131072 taps at 352.8 kHz, the peak at the end)
+  ended with "input ended before its declared length" although the input was complete. The same
+  limit is gone from `Stream::finish` and `Stream::finish_exact` (#573).
+- `gen` with a channel count or rate it refuses no longer empties an existing file: the tone goes to
+  a temporary file, which replaces the old one when it is complete (#573).
+
 ## 0.3.0 - 2026-12-24
 
 Room correction, a choice of modulators, a real-time interface for players, and the DSP core as a crate of

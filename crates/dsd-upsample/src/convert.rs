@@ -176,9 +176,8 @@ pub fn default_order(_output: Output) -> usize {
 /// of the 60 s stability study (docs/modulator-design.md); `tests/stability.rs` runs the
 /// same signals on every accepted combination. Anything else is refused with
 /// [`Error::InvalidArgument`]. Order 8 at DSD128 is not accepted: it clips its states on a
-/// full-scale square at a quarter of the sample rate from 384 kHz PCM. DSD512 and DSD1024
-/// are accepted on the `tests/stability.rs` run; their 60 s study is part of the validation
-/// that precedes a release (docs/dsd512-1024-design.md).
+/// full-scale square at a quarter of the sample rate from 384 kHz PCM. The 60 s runs at
+/// DSD512 and DSD1024 are in docs/quality/dsd512-1024.md.
 pub fn accepted_orders(band: Band, mult: u32) -> &'static [usize] {
     match (band, mult) {
         (Band::Audio, 64 | 256 | 512 | 1024) => &[5, 6, 7, 8],
@@ -773,7 +772,7 @@ fn write_output(
 const MAX_TEMP_NAMES: u32 = 10_000;
 
 /// The temporary file a conversion writes; removed on drop unless committed.
-struct TempOutput {
+pub(crate) struct TempOutput {
     path: PathBuf,
     keep: bool,
 }
@@ -795,7 +794,7 @@ fn temp_name(output: &Path, n: u32) -> PathBuf {
 impl TempOutput {
     /// Creates the first free `NAME.partN.EXT` next to `output` (exclusive create, so it
     /// never opens a file that exists).
-    fn create(output: &Path) -> Result<(TempOutput, File)> {
+    pub(crate) fn create(output: &Path) -> Result<(TempOutput, File)> {
         if output.file_name().is_none() {
             return Err(Error::InvalidArgument(format!(
                 "output {} is not a file name",
@@ -818,7 +817,7 @@ impl TempOutput {
 
     /// Moves the finished file to `output`: a rename that replaces any existing file, or,
     /// with `no_overwrite`, a link that fails if `output` exists.
-    fn commit(mut self, output: &Path, no_overwrite: bool) -> Result<()> {
+    pub(crate) fn commit(mut self, output: &Path, no_overwrite: bool) -> Result<()> {
         if no_overwrite {
             match std::fs::hard_link(&self.path, output) {
                 // The temporary name is removed on drop.
@@ -1491,12 +1490,18 @@ pub fn convert_with(
     for m in &mut mods {
         m.packer.left = n_out;
     }
+    let idle = match fmt {
+        InputFormat::Dsd { .. } => 8 * IDLE_BYTES,
+        InputFormat::Pcm { .. } => pcm_chunk,
+    };
+    let delay = mods.first().map_or(0, |m| m.packer.skip);
     let mut reader = ChunkReader {
         input,
         ch: usize::from(channels),
         eof: false,
         pcm_chunk,
         flushes: 0,
+        max_flushes: max_flushes(delay, idle, in_rate, fout),
         declared: n_in,
         mean: Mean::new(usize::from(channels)),
     };
@@ -1546,8 +1551,21 @@ impl Tick<'_> {
 /// Most channels per stream (Super Audio CD and DSF allow 6).
 const MAX_CHANNELS: u16 = 6;
 
-/// Idle chunks fed after the end of the input before giving up (2 are needed at most).
-const MAX_FLUSHES: u64 = 64;
+/// Idle chunks fed after the end of the input beyond those that cover the filters' delay
+/// before giving up ([`max_flushes`]).
+const FLUSH_MARGIN: u64 = 64;
+
+/// Most idle chunks to feed after the end of the input: enough for `delay` output samples (the
+/// filters' delay, which a room filter can stretch to 131071 samples at its own rate) plus
+/// [`FLUSH_MARGIN`]. `chunk` is the length of an idle chunk in input samples.
+pub(crate) fn max_flushes(delay: u64, chunk: usize, in_rate: u32, fout: u32) -> u64 {
+    let out = u128::from(delay) * u128::from(in_rate);
+    let per_chunk = chunk.max(1) as u128 * u128::from(fout);
+    out.div_ceil(per_chunk) as u64 + FLUSH_MARGIN
+}
+
+/// Bytes per channel of an idle DSD chunk after the end of the input.
+pub(crate) const IDLE_BYTES: usize = 8192;
 
 /// The mean of the input per channel ([`Report::input_mean`]), over the input only (not the
 /// idle chunks after its end).
@@ -1608,6 +1626,8 @@ struct ChunkReader {
     eof: bool,
     pcm_chunk: usize,
     flushes: u64,
+    /// Idle chunks allowed ([`max_flushes`]).
+    max_flushes: u64,
     /// Samples per channel the source declared (DSD: bits; PCM: frames).
     declared: u64,
     mean: Mean,
@@ -1617,7 +1637,7 @@ impl ChunkReader {
     /// Refuses a source that ends before the length it declared, at its end and before any
     /// idle chunk: the output is bounded by the samples the source delivered, never by the
     /// length it claims (a few bytes declaring hours of audio would otherwise be converted
-    /// as silence, up to [`MAX_FLUSHES`] idle chunks of it).
+    /// as silence, up to [`max_flushes`] idle chunks of it).
     fn check_end(&self) -> Result<()> {
         if self.mean.n < self.declared {
             return Err(Error::Format(format!(
@@ -1632,10 +1652,10 @@ impl ChunkReader {
     fn next(&mut self) -> Result<Vec<Chunk>> {
         if self.eof {
             self.flushes += 1;
-            // A few idle chunks cover every filter's delay. A source that delivered less
+            // `max_flushes` idle chunks cover every filter's delay. A source that delivered less
             // than it declared is refused before the first one (`check_end`); this limit is
             // a backstop, so the output can never grow with silence.
-            if self.flushes > MAX_FLUSHES {
+            if self.flushes > self.max_flushes {
                 return Err(Error::Format(
                     "input ended before its declared length".into(),
                 ));
@@ -1656,7 +1676,7 @@ impl ChunkReader {
                     }
                     self.eof = true;
                     for b in &mut bufs {
-                        b.resize(8192, IDLE);
+                        b.resize(IDLE_BYTES, IDLE);
                     }
                 } else {
                     self.mean.dsd(&bufs, got);

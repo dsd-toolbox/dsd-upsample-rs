@@ -65,10 +65,11 @@ RHEL 9 and Ubuntu (for a regular user, not root) add `~/.local/bin` to your `PAT
 the folder exists; elsewhere, add it yourself. Log out and in again (or open a new terminal), then
 check with `dsd-upsample --version`.
 
-The archives are built on Ubuntu 24.04 and need glibc 2.34 or later (RHEL 9, Debian 12,
-Ubuntu 22.04 and later distributions): the newest symbol version the command and the
-library use is `GLIBC_2.34` (measured with `objdump -T` on builds made
-as the release workflow makes them). On an older system, build from crates.io instead.
+From 0.3.1 the archives need glibc 2.17 or later (RHEL 7 and 8, Debian 8 and later
+distributions, and NAS systems of that age): they are linked against the symbols of glibc 2.17,
+and the release workflow refuses a file that needs a newer one. The archives up to 0.3.0 need
+glibc 2.34 or later (RHEL 9, Debian 12, Ubuntu 22.04); on an older system, build those
+versions from crates.io.
 
 ## Tested
 
