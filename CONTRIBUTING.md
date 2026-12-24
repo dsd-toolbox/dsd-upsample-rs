@@ -1,0 +1,96 @@
+# Contributing
+
+How to build and test dsd-upsample, which checks run when, and the rules a change must keep. Report bugs and
+propose changes on [GitHub](https://github.com/dsd-toolbox/dsd-upsample-rs/issues). Report a security problem
+as [SECURITY.md](SECURITY.md) says.
+
+## Build and test
+
+You need Rust (the libraries build with 1.83 or later, the command with 1.85 or later; the checks use 1.100.0)
+and Python 3.11 or later for the tests of the tools.
+
+```sh
+cargo build --release
+make check
+```
+
+`cargo build --release` writes the command to `target/release/dsd-upsample`. `make check` is the one command a
+change must pass before it is pushed: `cargo fmt --check`, clippy with warnings as errors, the tests in debug,
+and the unit tests of the scripts in `tools/`. It prints one line per step, and the full output of a step that
+fails.
+
+More, when your change touches that part:
+
+| Command | What it checks |
+|---|---|
+| `cargo test --workspace --release` | The tests in release, as the release builds run them |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --locked -p dsd-dsp -p dsd-upsample --no-deps` | The Rust documentation builds without warnings |
+| `tools/c-smoke.sh` | The C library: a C test and the C example, with AddressSanitizer when clang is installed |
+| `tools/c-leak.sh 100` | The C library in a leak loop under AddressSanitizer |
+| `tools/musl-check.sh` | The tests and the C library on musl |
+| `tools/local-ci.sh` | The full Linux set on one machine |
+
+## Which checks run when
+
+**Before a merge**, on our own test machines (Linux x86_64): `make check`; a release build with the C smoke
+test; the Rust documentation build and the tests of the release scripts; a short Miri run; 60 seconds of
+fuzzing; a compile check with Rust 1.83 (1.85 for the command); a link check of the C library on musl; the leak
+loop with 100 rounds; and `cargo deny` (licences and security advisories). A pull request that changes only
+Markdown files under `docs/`, other than `docs/options.md` and `docs/quality/`, skips the Rust jobs. These checks do not run on
+GitHub: on a pull request there you see only the CodeQL scan.
+
+**Every night**, on GitHub's machines:
+
+- the tests in debug and release on Linux x86_64, Linux arm64, macOS 15 (arm64) and Windows Server 2025;
+- the full test suite on musl, and with Rust 1.83 and 1.85;
+- the public Rust interface against the last version on crates.io (`cargo-semver-checks`);
+- the full Miri run, 30 minutes of fuzzing, ThreadSanitizer and CodeQL.
+
+So a change that breaks only macOS or Windows is found the next night, not before the merge.
+
+**For a release candidate**, on our own test machines: the quality checks of
+[Measured quality](docs/quality.md#what-is-measured-again-for-every-release), the long stability set, longer
+fuzzing, soak and leak runs, valgrind, Miri, ThreadSanitizer and a speed measurement. A run on an ARM board is part of it; its result is reported but does
+not block a release.
+
+**For a release**, on GitHub: each archive is built on its own system, all tests run there in release before
+the archive is packed, the macOS files are signed and notarised, every archive gets a build provenance
+attestation, and the crates are published.
+
+## Rules
+
+- **The same bytes everywhere.** Within a release, output must be byte-identical on every system and in every
+  build profile. No fused multiply-add, no filter coefficients computed at run time with the system's maths
+  library, no FFT library that picks an algorithm per CPU in the output path. The stored hashes in
+  `crates/dsd-upsample/tests` change only on purpose, in a change that says why and adds the change and its
+  measured effect to `CHANGELOG.md`.
+- **Provenance.** No GPL or LGPL code, tables or coefficients are copied into the crates. Designs come from
+  published literature and from tools with permissive licences. Record the source of every borrowed idea,
+  design method or table in [PROVENANCE.md](PROVENANCE.md).
+- **Unsafe code** in what ships lives only in `crates/dsd-upsample-capi`, and every `unsafe` block there has a
+  `SAFETY:` comment.
+- **Documentation.** A change updates the pages it makes untrue. A new option needs a row in
+  `docs/options.md`; a test fails without it.
+
+## Measure the quality
+
+[Measured quality](docs/quality.md#measure-it-yourself) has the commands. A change that moves a measured
+figure by more than 0.1 dB fails the comparison with the previous release, unless
+[`suites/upconverter.toml`](suites/upconverter.toml) records the decision that explains it (an entry
+`[[quality.explained]]` with the version, the figures, the expected range and a link to the decision).
+
+## Adding a filter or a modulator
+
+The filters and modulators are listed in `crates/dsd-dsp/src/registry.rs`. To add one:
+
+1. Add its `Entry` (name, description, source, the page with its figures).
+2. Add the selectable kind (`FilterPreset` or `ModulatorKind`), in the same order.
+3. Record the source of the design in `PROVENANCE.md`.
+4. Run `cargo test`.
+
+The test `crates/dsd-upsample/tests/registry_gate.rs` then checks the new entry without further change. A
+modulator must not clip a state or reset on full-scale squares, a step, a 20 kHz sine and full-scale sines at
+100 and 150 kHz, and must reach a SINAD of 45 dB for a 1 kHz tone at DSD64. A filter must be as stable on
+squares, a step and a 20 kHz sine, and must keep tones at 1 kHz and 16 kHz within 0.1 dB of each other. An
+entry that cannot meet a limit for a reason in its design says so in `gate_exception`; the reason is reviewed
+with the change.
