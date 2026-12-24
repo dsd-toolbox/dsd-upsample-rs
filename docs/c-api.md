@@ -15,7 +15,13 @@ cargo build --release -p dsd-upsample-capi
 
 On Linux this writes `libdsd_upsample.a` and `libdsd_upsample.so` to `target/release`. The shared file there
 is not yet named `libdsd_upsample.so.1`, the name programs look for; the release archives have it under that
-name. From a build of your own, link the static library:
+name. From a build of your own, either give the shared file that name too:
+
+```sh
+ln -s libdsd_upsample.so target/release/libdsd_upsample.so.1
+```
+
+or link the static library:
 
 ```sh
 cc -std=c11 -I crates/dsd-upsample-capi/include convert.c target/release/libdsd_upsample.a -lm -o convert

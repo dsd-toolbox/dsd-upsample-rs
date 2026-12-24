@@ -9,7 +9,7 @@ this page with the command's help text, so an option cannot be in one and missin
 dsd-upsample IN OUT --rate 64|128|256|512|1024|pcm88|pcm176|pcm352 [options]
 dsd-upsample IN... --out-dir DIR --rate ... [--format dsf|dff|wav] [--jobs N] [--suffix TEXT] [--json]
 dsd-upsample gen OUT.dsf|OUT.dff [--rate 64|128|256] [--freq HZ] [--level DB] [--seconds S] [--channels N]
-dsd-upsample gen OUT.wav --fs HZ [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
+dsd-upsample gen OUT.wav [--fs HZ] [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
 ```
 
 IN is DSF or DFF (DSD64, DSD128, DSD256), or WAV or FLAC at 44.1, 88.2, 176.4 or 352.8 kHz, or at 48, 96, 192
@@ -73,10 +73,10 @@ Each of them succeeds whatever else is on the command line.
 | Option | Meaning |
 |---|---|
 | `--rate 64\|128\|256` | DSD rate of a DSF or DFF tone (default 64) |
-| `--fs HZ` | Sample rate of a WAV tone |
-| `--freq HZ` | Tone frequency (default 1000) |
+| `--fs HZ` | Sample rate of a WAV tone (default 44100) |
+| `--freq HZ` | Tone frequency, a whole number (default 1000) |
 | `--level DB` | Level (default −6): dB re 0 dB SACD for DSD, dBFS for WAV. DSD tones go up to +3.1 dB SACD, the peak level of Super Audio CD; a higher level is refused. Above 0 dB SACD the tone comes from a second-order modulator, which has more noise in the audio band |
-| `--seconds S` | Length (default 5) |
+| `--seconds S` | Length in seconds (default 5) |
 | `--channels N` | Channel count (default 2) |
 | `--bits 16\|24\|32\|f32\|f64` | WAV sample format (default 24) |
 

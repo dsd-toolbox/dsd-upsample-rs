@@ -58,14 +58,35 @@ So a change that breaks only macOS or Windows is found the next night, not befor
 **For a release candidate**, on our own test machines:
 
 - the quality checks of [Measured quality](docs/quality.md#what-is-measured-again-for-every-release);
-- the long stability set, longer fuzzing, soak and leak runs;
+- the long stability set, longer fuzzing and leak runs;
+- the soak test (`crates/dsd-upsample/tests/soak.rs`): 1,200 conversions in one process. The thread count
+  must return to its start after every conversion. In the last quarter
+  of the run the counted live heap may be at most 64 KiB above that of the second quarter, and resident memory
+  after `malloc_trim` at most 4 MiB above it. Leaks put in on purpose must fail both checks in every run. The
+  live heap finds a leak from 110 bytes per conversion on. Resident memory is for memory taken past the
+  allocator; it is no measure for a leak on the heap;
 - valgrind, Miri and ThreadSanitizer;
 - a speed measurement;
 - a run on an ARM board, whose result is reported and does not block a release.
 
 **For a release**, on GitHub: each archive is built on its own system, all tests run there in release before
 the archive is packed, the macOS files are signed and notarised, every archive gets a build provenance
-attestation, and the crates are published.
+attestation, and the crates are published. A release candidate tag (`vX.Y.Z-rcN` or `vX.Y.Z-rc.N`) starts no
+release workflow, and the ARM release workflow refuses one given by hand.
+
+The release page gets a block "Tested before release": what ran on the tagged commit, counted from the job
+records. A figure that cannot be read is left out, and the block never stops a release.
+
+### What no release job tests
+
+The release page lists these as "Not covered" (`NOT_COVERED` in `.github/workflows/release.yml`; change both
+together):
+
+- real music: the jobs convert generated signals, and music is converted by hand before a release;
+- playback on a DAC;
+- installing the archives on clean machines, which is done by hand;
+- the Intel half of the macOS archive, which is built but not run;
+- Windows 10, and Windows on ARM, which is not built.
 
 ## Rules
 

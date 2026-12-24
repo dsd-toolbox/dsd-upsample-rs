@@ -306,6 +306,10 @@ The output rate sets the speed: each step up halves it, because the modulator ru
 channel cannot be split over threads. The input format hardly matters. Batch mode uses a large machine: eight
 stereo files from DSD64 to DSD256 ran at 26.1 times real time with the default `--jobs` on the i9-13900H.
 
+On a small ARM board (aarch64, 6 cores, 7 GiB of memory), in the test of the candidate v0.3.1-rc2, 30 s of
+stereo DSD64 took 19.8 s to DSD256 (1.5 times real time) and 36.3 s to DSD512 (0.8 times real time, too slow to
+convert while playing). DSD1024 is not measured on ARM.
+
 With `--room` (Ryzen 9 5950X, 10 threads, 176.4 kHz stereo to DSD256, a 65536-tap filter; the date was not
 recorded): 6.6 times real time without the filter, 5.6 with a filter at 176.4 kHz and 2.8 with one at 352.8 kHz
 (`tools/speed/room_speed.sh`).
@@ -326,7 +330,8 @@ Memory depends on the input format, the channel count and the output rate, not o
 (`mem_length`) compares the peak heap of a short and a longer signal with every change.
 
 For a program that keeps the library loaded: 1,200 conversions in one process left the thread count at its
-start value and showed no growth of memory (`SOAK_N=1200 cargo test --release --test soak`). The C interface
+start value. The memory that is allocated and not freed, counted by the test, was the same to the byte in
+the second and the last quarter of the run (candidate v0.4.0-rc1; `SOAK_N=1200 cargo test --release --test soak`). The C interface
 showed no leak under AddressSanitizer (`tools/c-leak.sh 300`). Short versions of both run with every change.
 
 ## The same bytes on every system
