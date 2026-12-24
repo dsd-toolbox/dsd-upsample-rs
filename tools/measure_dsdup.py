@@ -210,6 +210,8 @@ def encode(cfg, src, dst, bins, extra=(), adapter=True):
         eff = ["sdm", "-f", mod] + (["-t", "32", "-n", "32"] if trellis else [])
         cmd = [bins["sox"], "-D", src, "-t", "dsf", dst, "rate", "-v", str(44100 * mult), *eff]
     env = dict(os.environ, OMP_NUM_THREADS="1")
+    if os.path.exists(dst):
+        os.remove(dst)  # left by a stopped run; an existing output is refused since 0.4.2
     t0 = time.time()
     r = subprocess.run(["nice", "-n", "19", *cmd], capture_output=True, text=True, env=env)
     dt = time.time() - t0
@@ -469,6 +471,8 @@ def task_default(work, bins, kind, rate_out, freq):
         out["source_density"] = d0
     dst = os.path.join(work, "dsd", cfg, f"{tag}.dsf")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.exists(dst):
+        os.remove(dst)  # left by a stopped run; an existing output is refused since 0.4.2
     cmd = [bins["ours"], src, dst, "--rate", str(rate_out)]
     r = subprocess.run(["nice", "-n", "19", *cmd], capture_output=True, text=True)
     if r.returncode:
