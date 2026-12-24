@@ -4,7 +4,7 @@
 //! test filter (the same on every platform).
 
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
-use dsd_upsample::io::{DsdWrite, PcmRead};
+use dsd_upsample::io::{DsdRead, DsdWrite, PcmRead};
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::Input;
 use dsd_upsample::{convert, InputFormat, Options, Output, Room, Stream};
