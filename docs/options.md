@@ -15,7 +15,7 @@ dsd-upsample gen OUT.wav [--fs HZ] [--freq HZ] [--level DB] [--seconds S] [--cha
 ```
 
 `dsd-upsample --help` (or `-h`) prints the same summary on stdout; `dsd-upsample --version`
-(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.4.0`. `--list-filters` and `--list-modulators` print the registered filters and
+(or `-V`) prints `dsd-upsample` and the version, such as `dsd-upsample 0.4.1`. `--list-filters` and `--list-modulators` print the registered filters and
 modulators, one per line as name, a tab and a one-line description. All of them succeed
 whatever else is on the command line. File names need not be valid UTF-8. `--` ends the
 options: every argument after it is a file name, even one starting with `-`

@@ -4,7 +4,10 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.4.1 - 2026-12-24
+
+Better error messages, and releases that no longer wait for a macOS machine. The Rust and C interfaces are those of
+0.4.0, and files converted with the same settings are byte-identical.
 
 ### Fixed
 - `--help`, `--version` and the lists ended with a panic (exit status 101) when the reader of a pipe had closed it.
@@ -22,8 +25,10 @@ All notable changes to this project are listed here. The format follows
 ### Tests and tools
 - The soak test counts the memory that is allocated and not freed, and reads resident memory after freed memory is
   given back. It must find leaks put in on purpose, in every run. It was red once for 0.4.0 on a machine that gives
-  every program large memory pages, with nothing leaked; the release page of 0.4.0 has the figures.
+  every program large memory pages, with nothing leaked.
 - A release candidate tag starts no release. The release page gets a block with the tests that ran.
+- A release is published without waiting for the macOS files. They are built, tested, signed and notarised as
+  before and are added to the release when they are ready; until then its notes say so.
 
 ## 0.4.0 - 2026-12-24
 

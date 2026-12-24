@@ -8,13 +8,18 @@
 # release, so a red ARM job never holds this release up. The notes say "the ARM files follow"
 # until then. Windows on ARM ships only once tested on ARM64 Windows.
 #
+# The macOS files do not hold the release up either: GitHub is often short of these machines. "publish" makes the
+# release without them, with the line "the macOS files follow"; "publish-macos" adds them to it, signed and
+# notarised as before, and takes the line out. When GitHub gives a macOS job up, re-run the failed jobs of the
+# run: only the macOS part runs again. "macos-issue" keeps one open issue until the files are out.
+#
 # Building and signing are separate jobs. The build jobs (linux, macos, windows) have no
 # environment and read no secret. Signing runs in macos-sign and windows-sign, which take the
 # build job's unsigned files as an artifact, check them against its SHA-256 manifest and run
-# only the signing tools: no checkout, no cargo, no build script. Those two jobs, and
-# publish, enter the environment "release" (required reviewers) only on a v* tag push; any
-# other run gives them no environment, so a dry run reads no environment secret. Only the
-# "publish" job can write (contents, attestations). The "crates" job, after publish, pushes
+# only the signing tools: no checkout, no cargo, no build script. Those two jobs, publish and
+# publish-macos enter the environment "release" only on a v* tag push; any
+# other run gives them no environment, so a dry run reads no environment secret. Only
+# "publish" and "publish-macos" can write contents and attestations. The "crates" job, after publish, pushes
 # the three crates to crates.io by trusted publishing (see its comment); no token is stored.
 #
 # Signing secrets live in the GitHub environment "release", never in the repository. Names
@@ -29,20 +34,27 @@
 #                                                 (the signing certificate's SHA-1 thumbprint)
 # Fails closed: on a tag, macos-sign (always) and windows-sign (when the repository variable
 # WINDOWS_SIGNING is "required", the default) stop if their signing secrets are missing, so
-# the signed path never yields unsigned binaries, and publish then does not run.
+# the signed path never yields unsigned binaries: without signed files publish-macos (or, for
+# Windows, publish) does not run.
 # WINDOWS_SIGNING "off" is the deliberate exception: unsigned Windows archives, named
 # "-unsigned", packed by the windows job; only the zip is offered, never an .exe installer
 # for browser download. Any other value fails.
 #
 # Dry run: a manual run (workflow_dispatch) from any ref builds, tests and uploads the
 # archives as workflow artifacts only, the macOS and Windows ones unsigned and named
-# "-UNSIGNED"; the publish job runs only for a v* tag push.
+# "-UNSIGNED"; the publish jobs run only for a v* tag push. The macOS jobs run in a dry run only
+# when the input "macos" is set.
 name: Release
 on:
   push:
     # A release candidate (vX.Y.Z-rcN, vX.Y.Z-rc.N) starts no release.
     tags: ["v*", "!v*-rc*"]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: "Dry run: build and pack the macOS files too (waits for a macOS machine)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -98,6 +110,7 @@ jobs:
   # with a SHA-256 manifest; "macos-sign" checks them against the manifest, signs and
   # notarises them on a tag, and packs the zip. It has no checkout and runs no cargo.
   macos:
+    if: github.event_name == 'push' || inputs.macos
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -376,12 +389,12 @@ jobs:
   # token or the files that are published. It cannot hold a release up: "publish" does not ask for its result.
   # NOT_COVERED follows docs/release-test-plan.md, "What no release job tests"; change both together.
   tested:
-    needs: [linux, macos-sign, windows, windows-sign]
-    # Only when "publish" can run, so that a repeat after a lost macOS machine counts once, at the end.
+    needs: [linux, windows, windows-sign]
+    # Only when "publish" can run.
     if: >-
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled()
       && needs.linux.result == 'success' && needs.windows.result == 'success'
-      && needs.macos-sign.result == 'success' && needs.windows-sign.result != 'failure'
+      && needs.windows-sign.result != 'failure'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     continue-on-error: true
@@ -411,15 +424,15 @@ jobs:
           path: tested.md
           if-no-files-found: ignore
   publish:
-    needs: [linux, macos-sign, windows, windows-sign, tested]
+    needs: [linux, windows, windows-sign, tested]
     # Only a tag publishes; a dry run never reaches a release. Every build and signing job
-    # must have succeeded: a cancelled or skipped one (for example no macOS runner was free)
-    # stops the publish. Only windows-sign may be skipped, and only when WINDOWS_SIGNING is off.
+    # it waits for must have succeeded: a cancelled or skipped one stops the publish. Only
+    # windows-sign may be skipped, and only when WINDOWS_SIGNING is off. The macOS jobs are not
+    # waited for, whatever their result: "publish-macos" adds their files later.
     # The result of "tested" is not asked for on purpose: a missing text is no reason to stop.
     if: >-
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled()
       && needs.linux.result == 'success' && needs.windows.result == 'success'
-      && needs.macos-sign.result == 'success'
       && (needs.windows-sign.result == 'success'
       || (needs.windows-sign.result == 'skipped' && (vars.WINDOWS_SIGNING || 'required') == 'off'))
     runs-on: ubuntu-24.04
@@ -437,21 +450,17 @@ jobs:
           persist-credentials: false
           path: src
       # The final archives only, each by its artifact name; the unsigned staging artifacts
-      # (macos-unsigned, windows-unsigned) are never downloaded here.
+      # (windows-unsigned) are never downloaded here.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: linux-x86_64-unknown-linux-gnu
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: macos-universal
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
           name: windows-x86_64-pc-windows-msvc
           path: dist
-      # Exactly these six files, or no release (the ARM files have their own list in
-      # release-arm.yml): the Windows name says "unsigned" when WINDOWS_SIGNING is off.
+      # Exactly these four files, or no release (the macOS files have their own list in
+      # publish-macos, the ARM files in release-arm.yml): the Windows name says "unsigned" when WINDOWS_SIGNING is off.
       - name: Check the file list and the sums
         env:
           SIGN_MODE: ${{ vars.WINDOWS_SIGNING || 'required' }}
@@ -469,6 +478,8 @@ jobs:
             "${GITHUB_REF_NAME#v}" src/CHANGELOG.md > release-notes.md
           # Removed by release-arm.yml when the Linux aarch64 files are added.
           printf '\n<!-- arm-follows -->\nThe Linux aarch64 files follow for this version and are added to this release.\n' >> release-notes.md
+          # Removed by "publish-macos" when the macOS files are added.
+          printf '\n<!-- macos-follows -->\nThe macOS files follow for this version and are added to this release.\n' >> release-notes.md
       # The text of the job "tested". Without it the notes stay as they are.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
@@ -485,6 +496,69 @@ jobs:
         run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft
           --title "$GITHUB_REF_NAME" --notes-file release-notes.md dist/*
+  # The macOS files, signed and notarised by "macos-sign", added to the release (draft or published).
+  publish-macos:
+    needs: [publish, macos-sign]
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !cancelled()
+      && needs.publish.result == 'success' && needs.macos-sign.result == 'success'
+    runs-on: ubuntu-24.04
+    environment: release
+    # release-arm.yml edits the notes of the same release: one after the other.
+    concurrency:
+      group: release-late-files-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: macos-universal
+          path: dist
+      # Exactly these two files, or nothing is added.
+      - name: Check the file list and the sums
+        run: sh src/.github/scripts/check-release-files.sh macos "$GITHUB_REF_NAME" dist
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/dsd-upsample-*.zip
+      # Fails on a release that is published and immutable: it takes no more files.
+      - name: Add the files to the release
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Take the macOS line out of the notes
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          awk '/<!-- macos-follows -->/ { skip = 2 } skip > 0 { skip--; next } { print }' notes.md > notes.new
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.new
+  # One open issue while the macOS files are missing, closed when they are out. A job that GitHub gave up for
+  # lack of a machine counts as missing.
+  macos-issue:
+    needs: [publish, macos, macos-sign, publish-macos]
+    if: always() && github.event_name == 'push' && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DONE: ${{ needs.publish-macos.result }}
+    steps:
+      - name: Open or close the macOS issue
+        run: |
+          title="Release $GITHUB_REF_NAME: macOS files are not out yet"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+          if [ "$DONE" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "The macOS files for $GITHUB_REF_NAME are out."
+          elif [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "The macOS part of the release $GITHUB_REF_NAME did not finish ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). The other platforms are not affected. Re-run the failed jobs of that run; no new version is needed. The release notes say the macOS files follow until they are added."
+          fi
   # crates.io by trusted publishing: crates-io-auth-action trades this job's OIDC token for a
   # short-lived crates.io token; crates.io accepts it only from this repository's release.yml
   # in the environment "release", as set in each crate's settings there. No registry token is

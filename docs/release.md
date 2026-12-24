@@ -35,10 +35,10 @@ process shared by all DSD Toolbox projects is in
      signature, its timestamp and the signer against the repository variable
      `WINDOWS_SIGNER_THUMBPRINT`, and packages the `.zip`. Windows on ARM is not built;
    - in the `publish` job (environment `release`, tag pushes only, after the build and
-     signing jobs), checks the sums and the exact list of six files, adds
+     Linux and Windows jobs), checks the sums and the exact list of four files, adds
      build provenance attestations and creates a draft release with the notes from that
      section; it stops if the section is missing, empty or undated. The notes end with a line
-     saying the Linux aarch64 files follow, then the block "Tested before release": what ran
+     saying that the Linux aarch64 and the macOS files follow, then the block "Tested before release": what ran
      on the tagged commit, and [what no release job tests](release-test-plan.md#what-no-release-job-tests).
      The job `tested` makes that text with read rights only (`.github/scripts/tested-before-release.sh`,
      which counts the job records). A figure that cannot be read is left out, and a missing block never
@@ -55,6 +55,20 @@ process shared by all DSD Toolbox projects is in
    the `crates` job, `crates-io` for the manual `publish-crates.yml`) needs required reviewers, and
    `publish-crates.yml` refuses a tag whose commit is not an ancestor of `main`. You do not need to wait for
    the ARM files: the ARM step works on the draft and on the published release.
+
+## The macOS files follow
+
+GitHub is often short of macOS machines, so nothing waits for them. The jobs `macos` and `macos-sign` run in
+parallel. When the release exists and the signed files are there, `publish-macos` checks its own exact list of two files
+(`check-release-files.sh macos`), adds the build provenance attestation, adds the files to the release and removes the
+"macOS files follow" line from the notes.
+
+- **If GitHub gives a macOS job up, or it fails:** the job `macos-issue` opens one issue, "Release vX.Y.Z: macOS files
+  are not out yet", and closes it when the files are out. Re-run the failed jobs of the release run; the finished
+  platforms are not built again, and no new version is needed.
+- **A fault that only macOS shows:** the release stays as it is; the repair goes into the next patch version.
+- **Tests on macOS** run every night and on the tag in a workflow of their own, `macos.yml`.
+- **Dry run:** a manual run of `release.yml` leaves macOS out unless its input `macos` is set.
 
 ## Linux aarch64 follows
 
@@ -79,14 +93,14 @@ to it and removes the "ARM files follow" line from the notes.
   does not need the ARM job, so it completes for the other platforms either way.
 
 A manual run of the workflow (workflow_dispatch) is a dry run: it builds and tests every
-platform and keeps the archives as workflow artifacts, the macOS and Windows ones unsigned and
+platform (macOS only when asked) and keeps the archives as workflow artifacts, the macOS and Windows ones unsigned and
 named `-UNSIGNED`; it never creates a release. It accepts
 `LAUNCH-DATE` in the `CHANGELOG.md` section; a tag does not. CI checks on pushes to main and on
 pull requests that the section for the workspace version exists and is not empty.
 
 Actions are pinned to commit SHAs, and the Rust toolchain comes from rustup at the version in
 `RUST_STABLE`. Signing secrets live in the GitHub environment `release` (required reviewers).
-Only the signing jobs and `publish` enter it, and only on a tag push, so a dry run reads no
+Only the signing jobs and the publishing jobs enter it, and only on a tag push, so a dry run reads no
 environment secret; the names are at the top of `release.yml`.
 
 ## Distribution
