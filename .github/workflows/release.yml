@@ -386,6 +386,8 @@ jobs:
     environment: release
     permissions:
       contents: write
+      # The job records of this commit, for "Tested before release" in the notes.
+      actions: read
       # Build provenance attestations (Sigstore, through the workflow's OIDC token).
       id-token: write
       attestations: write
@@ -429,6 +431,22 @@ jobs:
             "${GITHUB_REF_NAME#v}" src/CHANGELOG.md > release-notes.md
           # Removed by release-arm.yml when the Linux aarch64 files are added.
           printf '\n<!-- arm-follows -->\nThe Linux aarch64 files follow for this version and are added to this release.\n' >> release-notes.md
+      # What was run on this commit, counted from the job records. Never fails a release: without
+      # figures the notes stay as they are. NOT_COVERED follows docs/release-test-plan.md,
+      # "What no release job tests"; change both together.
+      - name: Tested before release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOT_COVERED: >-
+            real music (the jobs convert generated signals), playback on a DAC, installing the
+            archives on clean machines, the Intel half of the macOS archive (built, not run),
+            Windows 10, and Windows on ARM (not built).
+        run: |
+          timeout 900 bash src/.github/scripts/tested-before-release.sh \
+            --plan "https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/release-test-plan.md" \
+            --not-covered "$NOT_COVERED" > tested.md || true
+          if [ -s tested.md ]; then { echo; cat tested.md; } >> release-notes.md
+          else echo "::warning::no figures for the block Tested before release"; fi
       - name: GitHub release (draft; the maintainer publishes it)
         env:
           GH_TOKEN: ${{ github.token }}

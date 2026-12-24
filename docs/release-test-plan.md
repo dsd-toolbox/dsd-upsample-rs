@@ -185,6 +185,18 @@ After the tag, the published assets and packages are installed as a user would: 
 release archives (Linux, macOS, Windows) and crates.io. A failure here means a patch release,
 not a withdrawn one.
 
+## What no release job tests
+
+The release page lists these as "Not covered" (`NOT_COVERED` in `.github/workflows/release.yml`;
+change both together):
+
+- real music: the jobs convert generated signals, and [item 3](#3-real-music) is run by hand;
+- playback on a DAC;
+- installing the archives on clean machines: [item 4](#4-release-archives-and-crates) and the
+  [install checks](#install-checks) are done by hand;
+- the Intel half of the macOS archive, which is built but not run;
+- Windows 10, and Windows on ARM, which is not built.
+
 ## Recording results
 
 Each candidate gets one results note: what ran, on which tag, on which CPU and system, the
