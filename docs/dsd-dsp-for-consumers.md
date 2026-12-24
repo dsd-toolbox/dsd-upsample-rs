@@ -28,8 +28,12 @@ than keeping its own, so the table and its measurement live in one place.
 
 - The crate follows Semantic Versioning. Before 1.0 a minor version may change the public
   interface; a patch version never does.
-- Public types are `#[non_exhaustive]`: match with a wildcard arm and build values through
+- Most public types are `#[non_exhaustive]`: match with a wildcard arm and build values through
   their constructors.
+- Not stable yet; the next 0.x version can change them: `registry::Entry` (with its
+  field `gate_exception`) and `registry::Kind`, which are not `#[non_exhaustive]`; the traits
+  `RateFilter` and `BitModulator`, which can get further methods; and `modulator::SecondOrder`.
+  Read the registry and call the traits, but do not build an `Entry` or implement a trait outside the crate.
 - Items marked `#[doc(hidden)]` are used by dsd-upsample and are not covered by semver.
 - dsd-upsample depends on `dsd-dsp` at the exact version, and the two are published together.
   Take the same version of both when a program uses both.

@@ -13,6 +13,9 @@
 //! every entry, so an incomplete entry does not build. The stability measurement of each
 //! entry is the job of the measurement gate (`tests/registry_gate.rs`, run in CI by `cargo test`);
 //! an entry may carry a reasoned [`Entry::gate_exception`], which the gate prints.
+//!
+//! [`Entry`], [`Kind`], [`RateFilter`] and [`BitModulator`] are not stable yet: see "What is
+//! not stable yet" in the [crate documentation](crate).
 
 use crate::modulator::Counters;
 

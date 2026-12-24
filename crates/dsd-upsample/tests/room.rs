@@ -99,8 +99,13 @@ fn gain_at(h: &[f64], fs: f64, f: f64) -> f64 {
 /// Amplitude and phase of the tone `f` Hz in a bit stream, over `t0..t1` seconds (a whole
 /// number of cycles).
 fn tone(bytes: &[u8], f: f64, t0: f64, t1: f64) -> (f64, f64) {
-    let (a, b) = ((t0 * FOUT) as usize, (t1 * FOUT) as usize);
-    let w = std::f64::consts::TAU * f / FOUT;
+    tone_at(bytes, FOUT, f, t0, t1)
+}
+
+/// [`tone`] in a bit stream of `fout` bits per second.
+fn tone_at(bytes: &[u8], fout: f64, f: f64, t0: f64, t1: f64) -> (f64, f64) {
+    let (a, b) = ((t0 * fout) as usize, (t1 * fout) as usize);
+    let w = std::f64::consts::TAU * f / fout;
     let (mut c, mut s) = (0.0, 0.0);
     for n in a..b {
         let bit = (bytes[n / 8] >> (7 - n % 8)) & 1;
@@ -207,6 +212,56 @@ fn rates_and_channels_that_do_not_fit_are_refused() {
     let mut o = Options::new(Output::Pcm(dsd_upsample::dsd2pcm::PcmRate::Hz88200));
     o.room = Some(Arc::new(one(44_100)));
     assert!(o.validate().is_err());
+}
+
+/// The longest filter with its peak at the last tap, on DSD256 input: the idle chunks after
+/// the end of the input are shortest there (2048 samples at 352.8 kHz), and 64 of them cover
+/// only the filter's delay. The conversion, on one thread and on several, and the stream end
+/// normally, and the tone is where it was.
+#[test]
+fn the_longest_delay_at_dsd256_completes() {
+    let mut d =
+        dsd_upsample::dsd2pcm::dsf::DsfWriter::new(Cursor::new(Vec::new()), 1, 11_289_600, None)
+            .unwrap();
+    let s = Sine {
+        freq: 1000,
+        level_db: -6.0,
+        seconds: 0.03,
+        channels: 1,
+    };
+    testsignal::write_dsd_to(&mut d, 256, &s).unwrap();
+    let bytes = d.into_inner().into_inner();
+    let open = || dsd_upsample::dsd2pcm::dsf::DsfReader::new(Cursor::new(bytes.clone())).unwrap();
+    let mut h = vec![0.0; dsd_upsample::room::MAX_TAPS];
+    *h.last_mut().unwrap() = 1.0;
+    let room = Room::new(352_800, vec![h]).unwrap();
+    let mut o = Options::new(Output::Dsd { mult: 256 });
+    let conv = |o: &Options| {
+        let mut sink = Collect(Vec::new());
+        let rep = convert(Input::Dsd(Box::new(open())), &mut sink, o).unwrap();
+        (sink.0, rep.out_samples)
+    };
+    let (plain, n) = conv(&o);
+    o.room = Some(Arc::new(room));
+    let (out, n_room) = conv(&o);
+    assert_eq!((n_room, out[0].len()), (n, plain[0].len()));
+    let (a0, p0) = tone_at(&plain[0], 11_289_600.0, 1000.0, 0.01, 0.02);
+    let (a1, p1) = tone_at(&out[0], 11_289_600.0, 1000.0, 0.01, 0.02);
+    assert!(db(a1 / a0).abs() < 0.05, "{}", db(a1 / a0));
+    assert!((p1 - p0).abs() < 0.01, "phase {p0} -> {p1}");
+
+    o.threads = false;
+    assert_eq!(conv(&o).0, out, "one thread");
+
+    let mut ch = vec![Vec::new()];
+    let mut r = open();
+    while r.read_bytes(4096, &mut ch).unwrap() > 0 {}
+    let mut st = Stream::new(InputFormat::Dsd { rate: 11_289_600 }, 1, &o).unwrap();
+    let mut got = Collect(Vec::new());
+    let mut emit = |d: &[Vec<u8>]| got.write_bytes(d);
+    st.push_dsd(&[&ch[0]], &mut emit).unwrap();
+    assert_eq!(st.finish_exact(n, &mut emit).unwrap(), n);
+    assert_eq!(got.0, out, "stream");
 }
 
 #[test]

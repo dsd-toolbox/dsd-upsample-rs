@@ -65,7 +65,7 @@ slot). Wide matrix: everything else. Both run by hand only (`arm64.yml`); the re
 | Artifact | Built by | Proved by | Status |
 |---|---|---|---|
 | macOS universal archive (arm64 and x86_64 slices) | release workflow on GitHub's macOS arm64 runner | the same tests on that runner (release, golden hashes) | tested on GitHub's runner only; no lab leg |
-| Linux aarch64 archive | `release-arm.yml` on GitHub's `ubuntu-24.04-arm` runner, started by the release tag, apart from `release.yml` | the same tests on that runner (release, golden hashes), glibc 2.34 floor; the `arm64` job of the candidate gate on the board | restored 18 Dec 2026; the files for v0.2.0 are added by a manual run of `release-arm.yml` |
+| Linux aarch64 archive | `release-arm.yml` on GitHub's `ubuntu-24.04-arm` runner, started by the release tag, apart from `release.yml` | the same tests on that runner (release, golden hashes), linked for glibc 2.17 or later; the `arm64` job of the candidate gate on the board | restored 18 Dec 2026; the files for v0.2.0 are added by a manual run of `release-arm.yml` |
 | Windows on ARM | **not published** | none | not a release target |
 | crates.io source | n/a | builds and tests with `test-arm64` | none |
 

@@ -404,6 +404,46 @@ fn options_of_the_other_mode_are_refused() {
     std::fs::remove_dir_all(&d).unwrap();
 }
 
+/// A `gen` that fails on its arguments leaves an existing file as it was and no temporary
+/// file; one that succeeds replaces it.
+#[test]
+fn gen_keeps_an_existing_file_when_it_fails() {
+    let guard = tempfile::tempdir().unwrap();
+    let d = guard.path();
+    for (name, bad) in [
+        (
+            "t.dsf",
+            &[
+                &["--channels", "9"][..],
+                &["--rate", "100"],
+                &["--level", "9"],
+            ][..],
+        ),
+        ("t.dff", &[&["--channels", "0"], &["--rate", "512"]]),
+        ("t.wav", &[&["--channels", "0"], &["--fs", "0"]]),
+        ("t.xyz", &[&["--rate", "64"]]),
+    ] {
+        let file = d.join(name);
+        std::fs::write(&file, b"keep me").unwrap();
+        for args in bad {
+            let o = bin().arg("gen").arg(&file).args(*args).output().unwrap();
+            assert_eq!(o.status.code(), Some(1), "{name} {args:?}");
+            assert_eq!(std::fs::read(&file).unwrap(), b"keep me", "{name} {args:?}");
+        }
+    }
+    for name in ["t.dsf", "t.dff", "t.wav"] {
+        let o = bin()
+            .arg("gen")
+            .arg(d.join(name))
+            .args(["--seconds", "0.01"])
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{name}");
+        assert!(std::fs::metadata(d.join(name)).unwrap().len() > 100);
+    }
+    assert_eq!(std::fs::read_dir(d).unwrap().count(), 4, "temporary files");
+}
+
 /// Generates a DSD64 test tone with `gen`.
 fn gen_tone(path: &Path, level: &str, seconds: &str) {
     assert!(bin()

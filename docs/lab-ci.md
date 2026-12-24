@@ -28,7 +28,7 @@ more than 3 % slower than the fastest earlier release, named in `tools/gate/fast
 
 `perf` builds both releases first, then asks the perf host for quiet with the host's shared script
 (`perf-drain.sh wait`, at most 3 hours) and measures only when that succeeds; afterwards
-`perf-drain.sh done` gives the host its other runners back. When the host works on request (it then has the
+`perf-drain.sh done` gives the host its other runners back, but only if the job had asked. When the host works on request (it then has the
 directory `/perf-drain-request`), both calls get `PERF_REQUEST_DIR` and the same `PERF_REQUEST_ID` (run id and
 job name). `tools/gate/test-perf-drain-wait.sh` tests these steps.
 

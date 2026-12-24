@@ -17,8 +17,9 @@ process shared by all DSD Toolbox projects is in
    tag. `.github/workflows/release.yml` then:
    - on `ubuntu-24.04` (x86_64), checks that `CHANGELOG.md` has that section
      (`.github/scripts/release-notes.sh`), runs the full test suite
-     in release, golden hashes included, then builds the CLI and the C library,
-     checks the glibc floor (2.34) and packages a `.tar.gz` with its `.sha256`;
+     in release, golden hashes included, then builds the CLI and the C library, both linked with
+     cargo-zigbuild against glibc 2.17 (`.github/scripts/build-linux.sh`),
+     checks that they need no newer glibc and packages a `.tar.gz` with its `.sha256`;
    - on `macos-15`, runs the full test suite in release (arm64) and builds a universal (arm64
      and x86_64) CLI and library; this job has no environment and no secrets, and it hands
      the unsigned files to the next job with a SHA-256 manifest;
@@ -85,7 +86,7 @@ environment secret; the names are at the top of `release.yml`.
 
 ## Distribution
 
-- **Linux:** the release archives for x86_64, and for aarch64 shortly after (glibc 2.34 or
+- **Linux:** the release archives for x86_64, and for aarch64 shortly after (glibc 2.17 or
   later), and
   `cargo install dsd-upsample-cli`.
 - **macOS:** the universal release archive, signed and notarised, and `cargo install`. Never
