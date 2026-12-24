@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Unit tests of modcheck.py: what counts as a pass. No dsd-measure needed (`python3 -I test_modcheck.py`)."""
+"""Unit tests of modcheck.py: what counts as a pass. No audioproof needed (`python3 -I test_modcheck.py`)."""
 import sys
 import unittest
 from pathlib import Path

@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Judge this converter's DSD512 and DSD1024 output with `dsd-measure modcheck` (the Rust dsd-measure).
+"""Judge this converter's DSD512 and DSD1024 output with `audioproof modcheck`.
 
-    modcheck.py CLI --out DIR                 the gate: every shipped order from PCM, gate form
+    modcheck.py CLI --out DIR                 the gate: every shipped order from PCM, order 6 from DSD64, gate form
     modcheck.py CLI --out DIR --full          the release validation: full form, five rates, meter floor
     modcheck.py CLI --out DIR --case NAME     one case (repeatable; --list prints the names)
     modcheck.py --out DIR --tables            the tables of docs/quality/dsd512-1024.md, from a --full run
 
-The limits are dsd-measure's own (its docs/high-rates.md); nothing is judged here with limits of our
+The limits are audioproof's own (its docs/high-rates.md); nothing is judged here with limits of our
 own, except one thing modcheck cannot know: a control. The `second-order` modulator is far
 noisier than the limits allow, so it must FAIL. A run in which it passes proves nothing and is an
 error. Exit status: 0 every case is as expected, 1 at least one is not, 2 the check could not run.
 
-Needs the Rust dsd-measure at the commit suites/upconverter.toml pins, as `dsd-measure` on PATH or named by
-DSD_MEASURE. It has no DSD64 source for this check yet; the figures from DSD64 in docs/quality/dsd512-1024.md
-are of 23 December 2026.
+Needs audioproof at the commit suites/upconverter.toml pins, as `audioproof` on PATH or named by
+AUDIOPROOF. The converter lowers the level on purpose; modcheck is told by how much and then judges the level too.
 """
 import argparse
 import json
@@ -27,14 +26,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dut  # noqa: E402
 
-TOOL = shutil.which(os.environ.get("DSD_MEASURE", "dsd-measure"))
+TOOL = shutil.which(os.environ.get("AUDIOPROOF", "audioproof"))
 RATES = {2822400: "64", 5644800: "128", 11289600: "256", 22579200: "512", 45158400: "1024"}
 HIGH = ["512", "1024"]
+
+# what the converter takes away at its default gain of -6 dB: a WAV's full scale goes to 0 dB SACD, 6.0206 dB lower,
+# before the gain; DSD keeps its level
+GAIN_DB = {"pcm": "12.0206", "dsd64": "6"}
 
 # name: (converter options, rates of the full form, expected verdict)
 # Order 8 is not accepted at DSD128, so only order 6 (the default) is measured at the lower rates too.
 CASES = {
     "order6-pcm": (["--order", "6"], ["64", "128", "256", *HIGH], True),
+    "order6-dsd64": (["--order", "6"], ["256", *HIGH], True),
     "order5-pcm": (["--order", "5"], ["256", *HIGH], True),
     "order7-pcm": (["--order", "7"], ["256", *HIGH], True),
     "order8-pcm": (["--order", "8"], ["256", *HIGH], True),
@@ -78,11 +82,14 @@ def as_expected(name, passed, measured):
 
 def run_case(name, cli, out, full):
     options, full_rates, _ = CASES[name]
+    source = "dsd64" if name.endswith("-dsd64") else "pcm"
     rates = full_rates if full else HIGH
     where = out / name
     cmd = [TOOL, "modcheck", "--command",
            " ".join([sys.executable, str(Path(__file__).resolve()), "device", str(cli), "{input}", "{output}", "{rate}", *options]),
-           "--rates", *rates, "--form", "full" if full else "gate", "-o", str(where)]
+           "--rates", *rates, "--form", "full" if full else "gate", "--gain-db", GAIN_DB[source], "-o", str(where)]
+    if source != "pcm":
+        cmd += ["--source", source]
     where.mkdir(parents=True, exist_ok=True)
     (where / "modcheck.json").unlink(missing_ok=True)  # never judge the result of an earlier run
     with open(where / "log.txt", "w") as log:
@@ -175,14 +182,14 @@ def main():
     if not a.cli or not a.cli.is_file():
         p.error("CLI: the dsd-upsample binary to judge")
     if not TOOL:
-        sys.exit("dsd-measure is not on PATH (tools/quality/build-dsd-measure.sh builds it)")
+        sys.exit("audioproof is not on PATH (tools/quality/build-audioproof.sh builds it)")
     if a.full:
         floor = a.out / "floor" / "modcheck.json"
         if not floor.exists():
             subprocess.run([TOOL, "modcheck", "--reference", "--rates", "64", "128", "256", *HIGH, "--form", "full",
                             "-o", str(floor.parent)], stdout=subprocess.DEVNULL)  # exits 1: it leaves the two channel rows out
             if not floor.exists():
-                sys.exit("dsd-measure modcheck --reference wrote no result")
+                sys.exit("audioproof modcheck --reference wrote no result")
     good = [run_case(c, a.cli.resolve(), a.out, a.full) for c in a.case or CASES]
     sys.exit(0 if all(good) else 1)
 

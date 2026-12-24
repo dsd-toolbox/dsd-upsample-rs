@@ -243,7 +243,7 @@ mode is what uses a large machine.
 
 ## DSD512 and DSD1024
 
-**Quality:** every order (5 to 8) of the default modulator meets all limits of dsd-measure's check for DSD512 and DSD1024
+**Quality:** every order (5 to 8) of the default modulator meets all limits of audioproof's check for DSD512 and DSD1024
 modulators ([report](quality/dsd512-1024.md)). With the defaults, from PCM:
 
 | | DSD256 | DSD512 | DSD1024 |
