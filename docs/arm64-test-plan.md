@@ -48,7 +48,11 @@ token, which could never have said yes.
 | kernels 5.14 to 7.3 in virtual machines (RHEL 9.8/10.3, CentOS Stream, Alma, Rocky, Fedora, Debian, Ubuntu, openSUSE) | the same release binary inside each guest | by hand, before a minor release | no | `lab-arm64` with KVM; the lab's host scripts, not this repository |
 | bare board, RHEL 9.8 | what `test-arm64` runs, with no container | every run of `test-arm64` | as above | `lab-arm64` |
 
-Measured times of the `arm64` job (the job prints `TIME ...` lines and keeps them in the artifact `arm64`): not yet measured; the first candidate-gate run on judy fills this line, and the limit of the job is then set from it. No valgrind, fuzzing, Miri or long soak on ARM (x86 covers them), no emulation, and no wide userland matrix in the gate.
+Measured times of the `arm64` job (the job prints `TIME ...` lines and keeps them in the artifact `arm64`): not yet measured; the first complete candidate-gate run on the board fills this line, and the limit of the job is then set from it. The first run (24 Dec 2026, `v0.3.0-rc7`) was cut by the time limit in the stability tests, after every test before them had passed.
+
+The stability tests run with `STABILITY_SECONDS=0.2` on the board, in the `arm64` job and in `arm64.yml`: the same signals and combinations, 0.2 s per signal instead of 1.5 s, as in the debug tests of a pull request. The output is byte-identical on every platform, so the 1.5 s run and the 60 s set of the candidate gate on x86-64 cover the full length.
+
+No valgrind, fuzzing, Miri or long soak on ARM (x86 covers them), no emulation, and no wide userland matrix in the gate.
 
 Small set: `test-arm64` and `musl-arm64` (about 15 to 30 minutes of the one
 slot). Wide matrix: everything else. Both run by hand only (`arm64.yml`); the release check (`candidate-gate.yml` `arm64`) runs on release candidates only.

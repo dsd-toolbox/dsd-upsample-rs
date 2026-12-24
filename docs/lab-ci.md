@@ -26,6 +26,10 @@ against the candidate), `perf` (the candidate against the previous release on a 
 more than 3 % slower than the fastest earlier release, named in `tools/gate/fastest-release.txt`) and
 `verdict`. The scripts are in `tools/gate/`.
 
+`arm-report` posts the advisory ARM status with the verdict account's token and opens the issue for a red
+result with the job's own token, because the first may not open issues. `tools/gate/test-arm-report.sh` tests
+this step.
+
 `perf` builds both releases first, then asks the perf host for quiet with the host's shared script
 (`perf-drain.sh wait`, at most 3 hours) and measures only when that succeeds; afterwards
 `perf-drain.sh done` gives the host its other runners back. When the host works on request (it then has the
