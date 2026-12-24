@@ -4,7 +4,9 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.1 - 2026-12-24
+
+Fixes and older Linux systems. Files converted with the settings of 0.3.0 are byte-identical to those of 0.3.0.
 
 ### Changed
 - The Linux release archives run on systems with glibc 2.17 or later (RHEL 7 and 8, older NAS
@@ -19,6 +21,11 @@ All notable changes to this project are listed here. The format follows
   limit is gone from `Stream::finish` and `Stream::finish_exact` (#573).
 - `gen` with a channel count or rate it refuses no longer empties an existing file: the tone goes to
   a temporary file, which replaces the old one when it is complete (#573).
+
+### Tests and tools
+- The release comparison and the DSD512/DSD1024 check refuse a converted file whose rate, channels or length
+  are not the ones asked for. dsd-measure takes the rate as it is told and would have measured a DSD512 file as
+  DSD1024. All 110 files of that check, made with the 0.3.0 candidate, are right.
 
 ## 0.3.0 - 2026-12-24
 
