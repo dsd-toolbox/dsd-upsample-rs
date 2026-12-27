@@ -538,6 +538,40 @@ python tools/stability/gate.py headroom --work target/gate
 python tools/stability/gate_metrics.py target/gate/metrics.jsonl --work target/gate/tones 128:6:default
 ```
 
+### Gate for a candidate modulator option
+
+The gate above decides which orders ship. A candidate that would replace the default is judged by
+`tools/gate/modulator-gate.sh`, which needs no Python: bash, `jq`, GNU `time`, the command-line
+tool, the `gate_signals` example and [audioproof](https://github.com/dsd-toolbox/audioproof) (its
+`modcheck` supplies the idle-tone, DC, burst-recovery, noise and two-run figures, at its published
+limits). For every candidate, at DSD64, DSD128 and DSD256 and for PCM input at 44.1, 48, 88.2, 96,
+176.4, 192, 352.8 and 384 kHz:
+
+| Check | Pass rule |
+|---|---|
+| hot | 60 s each of squares (1 kHz, a quarter and half of the sample rate), random signs, white noise, a clipped sine, 20 kHz and 19 + 20 kHz at 6 dB over full scale, default gain: no clipped state, no reset (limited samples are counted, not failed) |
+| idle | no idle tone above −140 dBFS (20 Hz to 20 kHz) or −130 dBFS (20 to 100 kHz) on zero input or on −100 dB SACD with DC; DC at most −120 dBFS; stream not saturated at +3.1 dB SACD |
+| impulse | an impulse of 2.0 after silence clips and resets nothing, and the burst-recovery check holds |
+| cycle | 600 s of a slow DC ramp: nothing clipped or reset; the 20 Hz to 20 kHz level and the largest line above the median (200 Hz to 20 kHz) at most 1 and 6 dB above the default's |
+| ultra | ultrasonic power at most 1 dB above the default's: noise to 50 kHz, to 100 kHz and from 100 kHz to 1 MHz on zero input, and the bands 20 to 50, 50 to 100 and above 100 kHz on the hot white-noise output |
+| cpu | user plus system time, one thread, median of three 60 s runs, at most 1.25 times the default's |
+| det | two runs of the white-noise file are byte-identical (SHA-256), and audioproof's own two-run check holds |
+
+The ultrasonic limit is relative to the shipped default, whose design rule is ultrasonic noise no
+worse than the reference converter ([goals](#the-problem)). No public primary source gives an absolute
+power limit for a tweeter (the Scarlet Book is not public), so none is invented here; audioproof's
+absolute limit for DSD512 and DSD1024 (−25 dBFS above 100 kHz) is not applied at DSD64 to DSD256, where
+the default itself is above it. The tolerances are variables at the top of the script (`UL_TOL_DB`,
+`CPU_MAX`, `CYC_LEVEL_DB`, `CYC_PEAK_DB`). A refused option (such as order 8 at DSD128) is reported as
+REFUSED, never as a pass. One run writes a JSON file per cell and `summary.md`; a finished cell is
+skipped when the command is repeated.
+
+```sh
+cargo build --locked --release -p dsd-upsample-cli && cargo build --locked --release -p dsd-upsample --example gate_signals
+tools/gate/modulator-gate.sh --out target/modgate --proof audioproof --cand 'order8=--order 8' --jobs 8
+tools/gate/modulator-gate.sh --out target/modgate --summary
+```
+
 ## Headroom
 
 The rule: at the default settings, legal input is not limited. The limit cannot move up
