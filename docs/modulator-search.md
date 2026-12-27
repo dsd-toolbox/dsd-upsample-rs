@@ -32,7 +32,7 @@ silence, IMD and 20 to 40 kHz noise carry the comparison there.
    109.0 dB (provisional, at the 130 dB edge), noise in silence -144.7 against -117.1 dBFS,
    CCIF IMD -125.6 against -103.4 dB, 20 to 40 kHz noise -72.3 against -56.4 dBFS, and on three
    music excerpts the 20 to 50 kHz band is 8.8 dB lower. It also holds on the held-out set.
-5. This is the NTF of laminar-hull-sdm (see [ablation](ablation-laminar.md)) in our engine with
+5. This is the NTF of laminar-hull-sdm (see the ablation, draft PR #27, `docs/ablation-laminar.md` on branch `agent/ablation-laminar`) in our engine with
    our clamp. Whether it survives the full gate (10-minute runs, DC idle tones, impulse recovery,
    all rates and input rates) is not tested: the hot check here is one pass over nine signals.
 6. Round 2 (CMA-ES over H_inf, hand-off levels, zero placement) needs `H_inf` and the zeros as
@@ -53,7 +53,7 @@ silence, IMD and 20 to 40 kHz noise carry the comparison there.
 orders only, so of the orders 6 to 8 asked for, order 7 is the only one in range; 5 and 9 are added).
 `--gain` is not a parameter: audioproof is told the converter's gain (`gain_db`) and scales its
 signals, so the modulator sees the same level whatever the gain. The H_inf range follows the design
-rules in the [sources note](../../../agents/work/for-grok-agy-27dec/upsampler-sources.md) (Lee: H_inf
+rules in the sources note (the owner's private working note on papers and patents, `upsampler-sources.md`, items 1, 11, 12, 15, 16: Janssen 2010, Callegari and Bizzarri, Schreier and Temes) (Lee: H_inf
 below 2; Delta-Sigma Toolbox default 1.5, lower for high orders; optimised zeros; Schreier and
 Temes, Callegari and Bizzarri on level-dependent H_inf). 1.36 is our table's value, 1.5 laminar-hull's.
 
