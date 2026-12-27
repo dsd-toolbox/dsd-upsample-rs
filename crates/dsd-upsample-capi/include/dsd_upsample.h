@@ -234,8 +234,11 @@ int32_t dsdup_settings_init_sized(dsdup_settings *settings, size_t size, uint32_
  * replaces an existing output unless no_overwrite is set (the command line sets it unless
  * --overwrite is given): a program that takes output names from a user or a wildcard should
  * set it. An output that is the input file (same path, hard link, symlink) is never written. With
- * no_overwrite, the rename never replaces a file that appeared during the conversion
- * (DSDUP_ERR_EXISTS).
+ * no_overwrite, the finished file is put in place without replacing a file that appeared
+ * during the conversion (DSDUP_ERR_EXISTS): an atomic no-replace rename on Linux and macOS,
+ * a hard link or a move without replace on Windows, and on file systems without any of those
+ * an exclusive empty claim whose identity is checked right before the rename (leaving a tiny
+ * window).
  * dsdup_convert_file is a macro that passes sizeof(dsdup_report) to
  * dsdup_convert_file_sized, which writes at most `report_size` bytes to `report`. */
 int32_t dsdup_convert_file_sized(const char *in_path, const char *out_path,
