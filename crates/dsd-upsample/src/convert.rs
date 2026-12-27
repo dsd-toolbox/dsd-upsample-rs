@@ -20,7 +20,7 @@
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::io::{open_input, unknown_input, DsdInfo, DsdWrite, Input};
-use crate::modulator::{Counters, Modulator, SecondOrder};
+use crate::modulator::{Counters, InputBound, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
@@ -104,6 +104,10 @@ pub struct Options {
     pub dither: bool,
     /// Modulator input limit, as a fraction of 100 % modulation; `None` = the default.
     pub input_limit: Option<f64>,
+    /// How input exceeding the limit is held before the CRFB loop (default: [`InputBound::Clip`],
+    /// hard clip to `±limit`). Legal input within `±limit` produces identical bytes under every
+    /// mode.
+    pub input_bound: InputBound,
     /// Process channels on separate threads.
     pub threads: bool,
     /// Salvage mode (file conversions only, [`convert_file_to`] and its siblings): an input
@@ -138,6 +142,7 @@ impl Options {
             modulator: ModulatorKind::Crfb,
             dither: false,
             input_limit: None,
+            input_bound: InputBound::Clip,
             threads: true,
             salvage: false,
             room: None,
@@ -1014,6 +1019,16 @@ fn check_filter(opts: &Options) -> Result<()> {
             opts.modulator
         )));
     }
+    if opts.input_bound != InputBound::Clip && matches!(opts.output, Output::Pcm(_)) {
+        return Err(Error::InvalidArgument(
+            "input bound applies to DSD output only".into(),
+        ));
+    }
+    if opts.input_bound != InputBound::Clip && opts.modulator != ModulatorKind::Crfb {
+        return Err(Error::InvalidArgument(
+            "input bound applies to the crfb modulator only".into(),
+        ));
+    }
     if opts.filter == FilterPreset::Linear {
         return Ok(());
     }
@@ -1057,6 +1072,16 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         return Err(Error::InvalidArgument(
             "input limit must be in (0, 1]".into(),
         ));
+    }
+    match opts.input_bound {
+        InputBound::Hard { hold, .. } | InputBound::Soft { hold, .. }
+            if !hold.is_finite() || !(hold > 0.0 && hold <= limit) =>
+        {
+            return Err(Error::InvalidArgument(
+                "input bound hold level must be in (0, limit]".into(),
+            ));
+        }
+        _ => {}
     }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
     // The order does not apply to the second-order modulator: the table is the default's.
@@ -1497,13 +1522,21 @@ pub(crate) fn build_range(
         });
         mods.push(ModStage {
             modulator: match opts.modulator {
-                ModulatorKind::Crfb => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                ModulatorKind::Crfb => Shaper::Crfb(
+                    Modulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
                 ModulatorKind::SecondOrder => {
                     Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
                 }
                 // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
                 // needs an arm here, so an unknown one falls back to the default.
-                _ => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                _ => Shaper::Crfb(
+                    Modulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
             },
             packer: Packer {
                 skip: delay,
