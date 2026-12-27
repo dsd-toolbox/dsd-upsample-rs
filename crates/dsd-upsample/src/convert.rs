@@ -1147,6 +1147,7 @@ impl FrontStage {
 pub(crate) enum Shaper {
     Crfb(Modulator),
     SecondOrder(SecondOrder),
+    Laminar(Box<dsd_dsp::laminar::Laminar>),
 }
 
 impl Shaper {
@@ -1154,6 +1155,7 @@ impl Shaper {
         match self {
             Shaper::Crfb(m) => m.counters,
             Shaper::SecondOrder(m) => m.counters(),
+            Shaper::Laminar(m) => dsd_dsp::registry::BitModulator::counters(&**m),
         }
     }
 }
@@ -1164,6 +1166,13 @@ impl ModStage {
         match &mut self.modulator {
             Shaper::Crfb(m) => m.run(u, &mut |bit| p.put(bit)),
             Shaper::SecondOrder(m) => m.run(u, &mut |bit| p.put(bit)),
+            Shaper::Laminar(m) => {
+                let mut bits = Vec::with_capacity(u.len() + 16);
+                dsd_dsp::registry::BitModulator::process(&mut **m, u, &mut bits);
+                for b in bits {
+                    p.put(b);
+                }
+            }
         }
     }
 
@@ -1425,6 +1434,9 @@ pub(crate) fn build_range(
                 ModulatorKind::Crfb => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
                 ModulatorKind::SecondOrder => {
                     Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
+                }
+                ModulatorKind::Laminar => {
+                    Shaper::Laminar(Box::new(dsd_dsp::laminar::Laminar::new(mult, limit)))
                 }
                 // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
                 // needs an arm here, so an unknown one falls back to the default.

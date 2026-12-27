@@ -46,6 +46,8 @@ pub mod error;
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub mod filters;
+#[doc(hidden)]
+pub mod laminar;
 pub mod modulator;
 pub mod preset;
 #[doc(hidden)]

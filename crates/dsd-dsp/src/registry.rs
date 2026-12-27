@@ -129,7 +129,7 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 2] = [
+const MODULATORS: [Entry; 3] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb",
@@ -146,6 +146,14 @@ const MODULATORS: [Entry; 2] = [
         figures: "docs/quality/modulators.md",
         gate_exception: None,
     },
+    Entry {
+        kind: Kind::Modulator,
+        name: "laminar",
+        description: "ablation study only: parts of laminar-hull-sdm switched on by DSDUP_ABL; not for production",
+        source: "laminar-hull-sdm v0.1.0, Yohaku Craft, Apache-2.0 OR MIT (NOTICE)",
+        figures: "docs/ablation-laminar.md",
+        gate_exception: Some("experimental ablation branch; unstable by design"),
+    },
 ];
 
 /// A selectable modulator: one per entry of [`modulators`], in the same order.
@@ -157,17 +165,24 @@ pub enum ModulatorKind {
     Crfb,
     /// Second-order modulator.
     SecondOrder,
+    /// Ablation study (experimental).
+    Laminar,
 }
 
 impl ModulatorKind {
     /// Every kind, the default first; the same order as [`modulators`].
-    pub const ALL: [ModulatorKind; 2] = [ModulatorKind::Crfb, ModulatorKind::SecondOrder];
+    pub const ALL: [ModulatorKind; 3] = [
+        ModulatorKind::Crfb,
+        ModulatorKind::SecondOrder,
+        ModulatorKind::Laminar,
+    ];
 
     /// The registry name.
     pub fn name(self) -> &'static str {
         match self {
             ModulatorKind::Crfb => "crfb",
             ModulatorKind::SecondOrder => "second-order",
+            ModulatorKind::Laminar => "laminar",
         }
     }
 

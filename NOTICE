@@ -6,7 +6,14 @@ documentation, icons and measurement data are licensed under CC BY 4.0
 (LICENSES/CC-BY-4.0.txt); README.md, section "Licence and credits", lists what that
 covers.
 
-This product includes no third-party source code. Binaries built from it link the
+EXPERIMENTAL BRANCH agent/ablation-laminar ONLY: crates/dsd-dsp/src/laminar/ (all files except
+mod.rs and ablation.rs) is ported from laminar-hull-sdm v0.1.0, Copyright Yohaku Craft,
+https://github.com/yohakucraft/laminar-hull-sdm, Apache-2.0 OR MIT (licence texts in
+LICENSE-APACHE and LICENSE-MIT of that project; the Apache-2.0 text is also ours). Changes:
+module paths, test modules removed, a `no_pull` switch in modulator.rs. Not for merge to main
+before the provenance check in docs/ablation-laminar.md is closed.
+
+This product includes no third-party source code outside that branch. Binaries built from it link the
 dsd2pcm crate (https://github.com/dsd-toolbox/dsd2pcm-rs, MIT OR Apache-2.0), which is
 ported from scarletbook-pcm 0.7.0 (MIT OR Apache-2.0) and reads FLAC with claxon
 (Apache-2.0); keep their notices with such binaries.
