@@ -31,6 +31,7 @@ WAV and FLAC to DSD128, DSD256, DSD512 or DSD1024 (and from PCM to DSD64).
 
 - [Design](design.md): the processing chain and determinism
 - [Modulator design](modulator-design.md): the noise-transfer functions, their candidates and measurements
+- [Modulator search](modulator-search.md): design-space search over the modulator options and H_inf (round 1, experimental, provisional figures)
 - [Stability study harness](../tools/stability/README.md): the 60 s acceptance test behind the
   modulator defaults
 - [DSD512 and DSD1024 design note](dsd512-1024-design.md): how the two rates were planned, and their validation plan
