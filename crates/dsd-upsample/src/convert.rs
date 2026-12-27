@@ -2028,6 +2028,10 @@ mod file_tests {
     /// of 260 characters; with no_overwrite an existing output stays and the temporary file
     /// goes.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "miri unsupported operation: `fsync` is only supported on file-backed file descriptors (sync_dir calls sync_all on a directory fd)"
+    )]
     fn commit_moves_the_file_and_leaves_nothing_behind() {
         let (_guard, d) = scratch("commit");
         let deep = (0..6).fold(d, |p, i| p.join(format!("{i}{}", "x".repeat(59))));
