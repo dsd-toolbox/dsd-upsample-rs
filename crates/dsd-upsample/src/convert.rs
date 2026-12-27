@@ -334,10 +334,13 @@ pub struct FileOutput {
 /// the output's name, and an existing output is replaced only by a complete one. A process
 /// that is killed outright can leave the temporary file behind.
 ///
-/// With [`FileOutput::no_overwrite`], the finished file is hard-linked to the output's
-/// name, which fails if a file of that name appeared during the conversion (no race). On
-/// file systems without hard links (FAT, exFAT, some network shares) the name is claimed
-/// with an exclusive create and then replaced by a rename.
+/// With [`FileOutput::no_overwrite`], the finished file is put in place without replacing a
+/// file that appeared during the conversion: an atomic no-replace rename (`renameat2` with
+/// `RENAME_NOREPLACE` on Linux, `renameatx_np` with `RENAME_EXCL` on macOS) or a hard link on
+/// Unix, and a hard link or a move without the replace flag on Windows. On a file system that
+/// supports none of those, the name is claimed with an exclusive create, the empty file's
+/// identity is checked right before the rename (refusing if it was changed or replaced), and
+/// then it is renamed over; a tiny window remains between the check and the rename.
 ///
 /// `progress` is initialised with the output samples per channel and set to the samples
 /// written after every chunk (DSD output) or block (PCM output); once `cancel` is set the
@@ -848,28 +851,18 @@ fn name_if_full(output: &Path, e: Error) -> Error {
 }
 
 /// Moves the finished file to `output`: a rename that replaces any existing file, or, with
-/// `no_overwrite`, a link that fails if `output` exists. On an error the temporary file is
-/// removed.
+/// `no_overwrite`, a no-replace move or hard link that fails if `output` exists. On an error
+/// the temporary file is removed.
 ///
-/// `std::fs` does this and not `TempPath::persist`, which on Windows fails on paths of 260
-/// characters or more (tempfile issue 444).
+/// Overwriting uses `std::fs::rename` and not `TempPath::persist`, which on Windows fails on
+/// paths of 260 characters or more (tempfile issue 444).
 pub(crate) fn commit(
     mut temp: tempfile::TempPath,
     output: &Path,
     no_overwrite: bool,
 ) -> Result<()> {
     if no_overwrite {
-        match std::fs::hard_link(&temp, output) {
-            // The temporary name is removed on drop.
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                return Err(cannot_write(output, &e).into())
-            }
-            Err(_) => {
-                claim_then_rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
-                temp.disable_cleanup(true);
-            }
-        }
+        commit_no_overwrite(temp, output)?;
     } else {
         std::fs::rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
         temp.disable_cleanup(true);
@@ -878,23 +871,105 @@ pub(crate) fn commit(
     Ok(())
 }
 
-/// Moves `tmp` to `output` only if `output` does not exist, without hard links: claims the
-/// name with an exclusive create (which fails if it exists), then renames over the empty
-/// claim. Another process could replace the claim between the two steps; the rename then
-/// replaces that file, which is the closest a portable program gets.
+/// Moves `temp` to `output` without replacing an existing file.
+///
+/// On Unix, tries `persist_noclobber` first (`renameat2` with `RENAME_NOREPLACE` on Linux,
+/// `renameatx_np` with `RENAME_EXCL` on macOS, falling back to a hard link), then a direct
+/// `hard_link` (in case a file system returns `EOPNOTSUPP` to the rename). On Windows, tries
+/// `hard_link` first because `tempfile`'s `persist_noclobber` fails on paths of 260 characters
+/// or more (tempfile issue 444), then `persist_noclobber` (`MoveFileExW` without
+/// `MOVEFILE_REPLACE_EXISTING`). Where neither succeeds, falls back to [`claim_then_rename`].
+fn commit_no_overwrite(temp: tempfile::TempPath, output: &Path) -> Result<()> {
+    #[cfg(unix)]
+    let temp = match persist_no_replace(temp, output) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(cannot_write(output, &e.error).into());
+        }
+        Err(e) => e.path,
+    };
+    let mut temp = match std::fs::hard_link(&temp, output) {
+        // The temporary name is removed on drop.
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(cannot_write(output, &e).into());
+        }
+        Err(_) => temp,
+    };
+    #[cfg(not(unix))]
+    let mut temp = match persist_no_replace(temp, output) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(cannot_write(output, &e.error).into());
+        }
+        Err(e) => e.path,
+    };
+    claim_then_rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
+    temp.disable_cleanup(true);
+    Ok(())
+}
+
+/// Moves `temp` to `output` with an atomic rename that refuses an existing name (Linux
+/// `renameat2(RENAME_NOREPLACE)`, macOS `renameatx_np(RENAME_EXCL)`, Windows `MoveFileExW`
+/// without replace), through `tempfile`.
+fn persist_no_replace(
+    temp: tempfile::TempPath,
+    output: &Path,
+) -> std::result::Result<(), tempfile::PathPersistError> {
+    temp.persist_noclobber(output)
+}
+
+/// Moves `tmp` to `output` only if `output` does not exist, without hard links or a
+/// no-replace rename: claims the name with an exclusive create (which fails if it exists),
+/// verifies right before the rename that the path still names that same empty file, and
+/// renames over it. A tiny window remains between the identity check and the rename.
 fn claim_then_rename(tmp: &Path, output: &Path) -> std::io::Result<()> {
-    drop(File::create_new(output)?);
+    claim_then_rename_with(tmp, output, || {})
+}
+
+fn claim_then_rename_with(
+    tmp: &Path,
+    output: &Path,
+    between: impl FnOnce(),
+) -> std::io::Result<()> {
+    let claim = File::create_new(output)?;
+    let ours = same_file::Handle::from_file(claim)?;
+    between();
+    if !is_same_empty_file(&ours, output) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "output changed before rename",
+        ));
+    }
+    // On Windows, drop our open handle before renaming over it; on Unix, keeping it open
+    // prevents the inode from being reused until after the rename.
+    #[cfg(not(unix))]
+    drop(ours);
     if let Err(e) = std::fs::rename(tmp, output) {
-        // Remove the claim, unless someone replaced it meanwhile.
-        if output
+        // Remove the claim, unless someone changed or replaced it meanwhile.
+        #[cfg(unix)]
+        let remove = is_same_empty_file(&ours, output);
+        #[cfg(not(unix))]
+        let remove = output
             .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == 0)
-        {
+            .is_ok_and(|m| m.is_file() && m.len() == 0);
+        if remove {
             let _ = std::fs::remove_file(output);
         }
         return Err(e);
     }
     Ok(())
+}
+
+/// True only if `output` is a regular (non-symlink), empty file with the same identity as `ours`.
+fn is_same_empty_file(ours: &same_file::Handle, output: &Path) -> bool {
+    let Ok(meta) = output.symlink_metadata() else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() != 0 {
+        return false;
+    }
+    same_file::Handle::from_path(output).is_ok_and(|current| &current == ours)
 }
 
 /// Makes a rename in `file`'s directory durable where the platform allows (best effort).
@@ -2006,6 +2081,108 @@ mod file_tests {
         claim_then_rename(&tmp, &out).unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), b"new");
         assert!(!tmp.exists());
+    }
+
+    /// The claim fallback refuses to rename if the empty claim file is replaced, written to,
+    /// swapped for a symlink, or removed before the rename.
+    #[test]
+    fn claim_then_rename_refuses_changed_claim() {
+        let (_guard, d) = scratch("claim-race");
+        let (tmp, out) = (d.join("t.part"), d.join("t.dsf"));
+        std::fs::write(&tmp, b"new").unwrap();
+
+        // Replaced with a different empty file.
+        let other = d.join("other");
+        std::fs::write(&other, b"").unwrap();
+        let other_id = same_file::Handle::from_path(&other).unwrap();
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::rename(&other, &out).unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(same_file::Handle::from_path(&out).unwrap(), other_id);
+        assert_eq!(std::fs::read(&out).unwrap(), b"");
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+        std::fs::remove_file(&out).unwrap();
+
+        // Replaced with a non-empty file.
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::write(&other, b"theirs").unwrap();
+            std::fs::rename(&other, &out).unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&out).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+        std::fs::remove_file(&out).unwrap();
+
+        // Same file written to between claim and rename.
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::write(&out, b"appended").unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&out).unwrap(), b"appended");
+        std::fs::remove_file(&out).unwrap();
+
+        // Removed before rename.
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::remove_file(&out).unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(!out.exists());
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+
+        // Replaced with a dangling symlink on Unix.
+        #[cfg(unix)]
+        {
+            let e = claim_then_rename_with(&tmp, &out, || {
+                std::fs::remove_file(&out).unwrap();
+                std::os::unix::fs::symlink(d.join("missing"), &out).unwrap();
+            })
+            .unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+            assert!(out.symlink_metadata().unwrap().file_type().is_symlink());
+            assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+        }
+    }
+
+    /// The atomic no-replace rename refuses an existing file or dangling symlink, keeps it
+    /// untouched, cleans up the temporary file on drop, and moves into a free name.
+    #[test]
+    fn persist_no_replace_never_replaces() {
+        let (_guard, d) = scratch("noreplace");
+        let out = d.join("t.dsf");
+        let finished = |bytes: &[u8]| {
+            let (f, t) = temp_in(&out).unwrap().into_parts();
+            drop(f);
+            std::fs::write(&t, bytes).unwrap();
+            t
+        };
+
+        std::fs::write(&out, b"old").unwrap();
+        let e = persist_no_replace(finished(b"new"), &out).unwrap_err();
+        assert_eq!(e.error.kind(), std::io::ErrorKind::AlreadyExists);
+        drop(e.path);
+        assert_eq!(std::fs::read(&out).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        std::fs::remove_file(&out).unwrap();
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(d.join("missing"), &out).unwrap();
+            let e = persist_no_replace(finished(b"new"), &out).unwrap_err();
+            assert_eq!(e.error.kind(), std::io::ErrorKind::AlreadyExists);
+            drop(e.path);
+            assert!(out.symlink_metadata().unwrap().file_type().is_symlink());
+            assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+            std::fs::remove_file(&out).unwrap();
+        }
+
+        persist_no_replace(finished(b"new"), &out).unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"new");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
     }
 
     /// A full disk names the output and keeps its kind; an error that may be the input's stays as it is.

@@ -4,6 +4,15 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+- With `no_overwrite`, a file system without hard links now uses a no-replace rename where the
+  platform supports it (`renameat2` with `RENAME_NOREPLACE` on Linux, `renameatx_np` with
+  `RENAME_EXCL` on macOS, `MoveFileExW` without replace on Windows, through `tempfile`).
+  Where none of those is available, the empty claim file's identity is checked right before the
+  rename and the rename is refused if it changed or was replaced; a tiny window remains.
+
 ## 0.4.2 - 2026-12-25
 
 **The command line no longer replaces an existing output file unless you ask with `--overwrite`.** This changes the
