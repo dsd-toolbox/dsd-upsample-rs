@@ -146,6 +146,20 @@ fn modulators_do_not_allocate() {
         bits.clear();
         BitModulator::process(&mut m, &x, &mut bits);
     });
+    let mut m = Modulator::new(t, 0.51)
+        .for_rate(64)
+        .with_bound(dsd_dsp::modulator::InputBound::default_hard(64, 0.51));
+    check("crfb-hard", || {
+        bits.clear();
+        BitModulator::process(&mut m, &x, &mut bits);
+    });
+    let mut m = Modulator::new(t, 0.51)
+        .for_rate(64)
+        .with_bound(dsd_dsp::modulator::InputBound::default_soft(64, 0.51));
+    check("crfb-soft", || {
+        bits.clear();
+        BitModulator::process(&mut m, &x, &mut bits);
+    });
 }
 
 #[test]
