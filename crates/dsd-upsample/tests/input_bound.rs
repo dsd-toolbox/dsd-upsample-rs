@@ -143,8 +143,9 @@ fn hot_randsign_counts_limited_and_recovers_to_passthrough() {
     }
 }
 
-/// Direct `Modulator` test: NaN/Inf stay finite and counted; after recovery a legal signal
-/// passes through bit-identically.
+/// Direct `Modulator` test: NaN/Inf stay finite and counted; a clean modulator fed legal input
+/// matches `Clip` bit-identically. (Exact recovery after an excursion is tested directly on
+/// `BoundState` in `dsd-dsp/src/modulator.rs`.)
 #[test]
 fn nan_and_inf_are_bounded_and_recovery_is_exact() {
     use dsd_upsample::modulator::Modulator;
@@ -177,9 +178,6 @@ fn nan_and_inf_are_bounded_and_recovery_is_exact() {
     }
 }
 
-/// Study comparing `Clip`, `Hard` and `Soft` bounds across hold levels, hold windows and
-/// release constants on high-rate `randsign` and `white` noise.
-/// `capped-build.sh ... cargo test --release -p dsd-upsample --test input_bound bound_study -- --ignored --nocapture`
 /// Full Item 1 check: order 7 H_inf 1.36 across all 8 input rates, 60 s x 5 seeds of
 /// `randsign` and `white` at both default (-6 dB) and +3 dB gain (-3 dB), comparing `Clip`,
 /// `default_hard` and `default_soft`.
@@ -269,6 +267,9 @@ fn bound_all_rates() {
     );
 }
 
+/// Study comparing `Clip`, `Hard` and `Soft` bounds across hold levels, hold windows and
+/// release constants on high-rate `randsign` and `white` noise.
+/// `capped-build.sh ... cargo test --release -p dsd-upsample --test input_bound bound_study -- --ignored --nocapture`
 #[test]
 #[ignore = "measurement study"]
 fn bound_study() {

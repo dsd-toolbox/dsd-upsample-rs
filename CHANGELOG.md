@@ -11,8 +11,10 @@ All notable changes to this project are listed here. The format follows
   `Options::input_bound`, CLI `--bound clip|hard|soft`). The default stays `clip` (hard clip to
   `±limit`, unchanged). `hard` holds the ceiling below `limit` (`0.80 * limit`) for 1 ms after an
   excursion; `soft` is a per-channel gain-reduction limiter holding peaks at `0.80 * limit` for
-  1 ms with a 10 ms exponential release back to exact `1.0`. Legal input within `±limit`
-  produces byte-identical output under every mode.
+  1 ms with a 10 ms exponential release time constant (reaching exact `1.0` after about 207 ms;
+  during release legal input within `±limit` is never re-armed or counted as limited). A channel
+  that stays within `±limit` produces byte-identical output under every mode; after an excursion,
+  in-range samples are also reduced during hold and release.
 
 ### Fixed
 - With `no_overwrite`, a file system without hard links now uses a no-replace rename where the
