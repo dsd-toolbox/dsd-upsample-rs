@@ -50,16 +50,25 @@ DSD128–DSD1024 are refused with `Error::InvalidArgument`) and ignores `--order
   - Noise 100 kHz to 1 MHz: +1.46 to +1.48 dBFS.
   - 600 s slow DC ramp (`cycle`) peaky line: 12.7 to 13.1 dB (default: 17.9 to 18.0 dB).
   - CPU: 1.04x to 1.13x default.
+- **Within-full-scale stability (test `tests/stability.rs`, default `clip` bound, 1.5 s per signal in release / 0.2 s in debug).**
+  - Legal set at the default gain (`-6 dB`, 66 signals across 48, 88.2, 96, 352.8 and 384 kHz,
+    including clipped sines, DC, white/pink noise, random ±full scale, squares, steps and
+    impulses): nothing limited on legal signals, no clipped states and no resets.
+  - Sines at 0 dB SACD (1, 10 and 20 kHz at 88.2 kHz, `gain_db = 0`): no clipped states and no resets.
+  - Louder setting (`-3 dB`, the same 66 signals): no clipped states and no resets.
 - **Hot overload stability and input bound (60 s x 5 seeds, peak 2.0, all 8 input rates).**
-  - With `--bound soft` (`0.408`, 1 ms hold, 10 ms release time constant, PR #640): `0/0`
-    clipped states and resets at all 8 rates, at both `-6 dB` and `-3 dB` (+3 dB) gain.
-  - With `--bound hard` (`0.408`, 1 ms hold): at `-6 dB`, `73/1` at 176.4 kHz and `64/1` at
-    352.8 kHz; at `-3 dB`, `1246/12` at 176.4 kHz and `587/6` at 192 kHz; `0/0` elsewhere.
-  - With default `clip` (without PR #640): `0/0` on all 6 `registry_gate.rs` signals
+  - With `--bound soft` (`0.408`, 1 ms hold, 10 ms release time constant, `Options::input_bound`):
+    no clipped states and no resets at all 8 rates, at both `-6 dB` and `-3 dB` (+3 dB) gain.
+  - With `--bound hard` (`0.408`, 1 ms hold): at `-6 dB`, `73` clipped / `1` reset at 176.4 kHz
+    and `64` / `1` at 352.8 kHz; at `-3 dB`, `1246` / `12` at 176.4 kHz and `587` / `6` at
+    192 kHz; no clipped states and no resets elsewhere.
+  - With default `clip`: no clipped states and no resets on all 6 `registry_gate.rs` signals
     (88.2 kHz squares/step/20 kHz sine, 352.8 kHz 100 kHz and 150 kHz sines) and at 44.1 to
     96 kHz, but overloads on peak 2.0 `randsign`/`white` from 176.4 to 384 kHz (up to
-    `503966/6111` at `-6 dB` and `1915101/23453` at `-3 dB` at 176.4 kHz).
-  Full 8-rate `0/0` stability on over-full-scale wideband input therefore requires pairing
-  this modulator with PR #640's `--bound soft`.
+    `503966` clipped / `6111` resets at `-6 dB` and `1915101` / `23453` at `-3 dB` at 176.4 kHz).
+  Full 8-rate stability without clipped states or resets on over-full-scale wideband input
+  therefore requires pairing this modulator with `--bound soft` (`Options::input_bound`). The C
+  interface has no input bound setting yet and always uses `clip`; check `dsdup_counters.clipped`
+  and `resets` when feeding over-full-scale input at 176.4 kHz and above.
 - **Resonator zeros and state scaling.** Legendre zeros over 0 to 20 kHz (~8116.9, 14830.6,
   18982.2 Hz plus DC), state-scaling powers of two `[-16, -12, -8, -5, -2, 0, 1]`.

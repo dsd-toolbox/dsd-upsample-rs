@@ -20,7 +20,7 @@
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::io::{open_input, unknown_input, DsdInfo, DsdWrite, Input};
-use crate::modulator::{Counters, Modulator, SecondOrder};
+use crate::modulator::{Counters, InputBound, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
@@ -98,12 +98,17 @@ pub struct Options {
     pub filter: FilterPreset,
     /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
     /// output byte-identical to releases before this field. DSD output only. The
-    /// second-order modulator ignores [`Options::order`].
+    /// `second-order` and `crfb-dsd64-h144` modulators ignore [`Options::order`];
+    /// `crfb-dsd64-h144` supports DSD64 output only.
     pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
     /// Modulator input limit, as a fraction of 100 % modulation; `None` = the default.
     pub input_limit: Option<f64>,
+    /// How input exceeding the limit is held before the CRFB loop (default: [`InputBound::Clip`],
+    /// hard clip to `±limit`). Legal input within `±limit` produces identical bytes under every
+    /// mode.
+    pub input_bound: InputBound,
     /// Process channels on separate threads.
     pub threads: bool,
     /// Salvage mode (file conversions only, [`convert_file_to`] and its siblings): an input
@@ -138,6 +143,7 @@ impl Options {
             modulator: ModulatorKind::Crfb,
             dither: false,
             input_limit: None,
+            input_bound: InputBound::Clip,
             threads: true,
             salvage: false,
             room: None,
@@ -1014,6 +1020,21 @@ fn check_filter(opts: &Options) -> Result<()> {
             opts.modulator
         )));
     }
+    if opts.input_bound != InputBound::Clip && matches!(opts.output, Output::Pcm(_)) {
+        return Err(Error::InvalidArgument(
+            "input bound applies to DSD output only".into(),
+        ));
+    }
+    if opts.input_bound != InputBound::Clip
+        && !matches!(
+            opts.modulator,
+            ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144
+        )
+    {
+        return Err(Error::InvalidArgument(
+            "input bound applies to the crfb and crfb-dsd64-h144 modulators only".into(),
+        ));
+    }
     if opts.filter == FilterPreset::Linear {
         return Ok(());
     }
@@ -1062,6 +1083,16 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         return Err(Error::InvalidArgument(
             "modulator crfb-dsd64-h144 supports DSD64 output only".into(),
         ));
+    }
+    match opts.input_bound {
+        InputBound::Hard { hold, .. } | InputBound::Soft { hold, .. }
+            if !hold.is_finite() || !(hold > 0.0 && hold <= limit) =>
+        {
+            return Err(Error::InvalidArgument(
+                "input bound hold level must be in (0, limit]".into(),
+            ));
+        }
+        _ => {}
     }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
     // The order does not apply to second-order or crfb-dsd64-h144.
@@ -1506,15 +1537,21 @@ pub(crate) fn build_range(
         });
         mods.push(ModStage {
             modulator: match opts.modulator {
-                ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144 => {
-                    Shaper::Crfb(Modulator::new(table, limit).for_rate(mult))
-                }
+                ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144 => Shaper::Crfb(
+                    Modulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
                 ModulatorKind::SecondOrder => {
                     Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
                 }
                 // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
                 // needs an arm here, so an unknown one falls back to the default.
-                _ => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                _ => Shaper::Crfb(
+                    Modulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
             },
             packer: Packer {
                 skip: delay,
@@ -2352,6 +2389,76 @@ mod gate {
         let d = run_one(ModulatorKind::Crfb, 6);
         assert_eq!(a, b);
         assert_ne!(a, d);
+    }
+
+    #[test]
+    fn crfb_dsd64_h144_accepts_bounds_and_applies_soft_on_hot_176k() {
+        for bound in [
+            InputBound::default_soft(64, DEFAULT_INPUT_LIMIT),
+            InputBound::default_hard(64, DEFAULT_INPUT_LIMIT),
+        ] {
+            let mut o = Options::new(Output::Dsd { mult: 64 });
+            o.modulator = ModulatorKind::CrfbDsd64H144;
+            o.input_bound = bound;
+            assert!(
+                o.validate().is_ok(),
+                "{bound:?} must validate on crfb-dsd64-h144"
+            );
+
+            let mut s = Options::new(Output::Dsd { mult: 64 });
+            s.modulator = ModulatorKind::SecondOrder;
+            s.input_bound = bound;
+            let err = s.validate().unwrap_err().to_string();
+            assert!(
+                err.contains("crfb and crfb-dsd64-h144 modulators only"),
+                "second-order with {bound:?}: {err}"
+            );
+        }
+
+        // Peak 2.0 random ±signs at 176.4 kHz (SplitMix64): overloads with clip, stays at
+        // 0 clipped states and 0 resets with soft.
+        let fs = 176_400;
+        let n = fs; // 1.0 s
+        let mut state: u64 = 0xD5D6_4144_0000_0001;
+        let x: Vec<f64> = (0..n)
+            .map(|_| {
+                state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = state;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                z ^= z >> 31;
+                if (z >> 63) == 0 {
+                    2.0
+                } else {
+                    -2.0
+                }
+            })
+            .collect();
+        let run_bound = |bound: InputBound| {
+            let mut o = Options::new(Output::Dsd { mult: 64 });
+            o.modulator = ModulatorKind::CrfbDsd64H144;
+            o.input_bound = bound;
+            let mut s = crate::Stream::new(InputFormat::Pcm { rate: fs as u32 }, 1, &o).unwrap();
+            let mut sink = |_: &[Vec<u8>]| Ok(());
+            s.push_pcm(&[&x], &mut sink).unwrap();
+            s.finish(&mut sink).unwrap();
+            s.counters()[0]
+        };
+        let with_clip = run_bound(InputBound::Clip);
+        assert!(
+            with_clip.clipped > 0 || with_clip.resets > 0,
+            "expected overload with clip on peak 2.0 176.4 kHz random signs, got {with_clip:?}"
+        );
+        let with_soft = run_bound(InputBound::default_soft(64, DEFAULT_INPUT_LIMIT));
+        assert!(
+            with_soft.limited > 0,
+            "expected soft bound to limit peak 2.0 input"
+        );
+        assert_eq!(
+            (with_soft.clipped, with_soft.resets),
+            (0, 0),
+            "expected no overload with soft bound, got {with_soft:?}"
+        );
     }
 }
 

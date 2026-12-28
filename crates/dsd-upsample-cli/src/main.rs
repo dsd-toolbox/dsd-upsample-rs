@@ -23,7 +23,7 @@ const USAGE: &str = "usage:
   dsd-upsample IN OUT --rate 64|128|256|512|1024 [--order 5..8] [--gain DB] [--cutoff 30|40|wide]
                       [--filter linear|minimum|apodizing|long] [--preset NAME|FILE]
                       [--modulator crfb|second-order|crfb-dsd64-h144]
-                      [--dither] [--limit FRACTION] [--single-thread]
+                      [--dither] [--limit FRACTION] [--bound clip|hard|soft] [--single-thread]
                       [--format dsf|dff] [--tag KEY=VALUE]... [--overwrite] [--salvage]
                       [--salvage-note] [--room FILE]...
   dsd-upsample IN OUT.wav --rate pcm88|pcm176|pcm352 [--cutoff 30|40|wide] [--gain DB]
@@ -36,7 +36,7 @@ resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
 The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
---modulator picks the modulator (default crfb; second-order and crfb-dsd64-h144 ignore --order; crfb-dsd64-h144 is DSD64 only; DSD output only; --list-modulators). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
+--modulator picks the modulator (default crfb; second-order and crfb-dsd64-h144 ignore --order; crfb-dsd64-h144 is DSD64 only; DSD output only; --list-modulators). --bound selects how input above --limit is held before the crfb or crfb-dsd64-h144 loop (clip, the default; hard, a short pullback ceiling; soft, a smooth gain-reduction limiter; a channel that stays within ±limit is byte-identical in all three, while after an excursion in-range samples are also reduced during hold and release). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see docs/user-guide.md). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
 DSD64 input is decimated with a 140 dB Kaiser filter; --cutoff selects dsd2pcm's
 filters instead (the PCM-output filters; PCM output default 40). gen levels are dB re 0 dB SACD for DSD (at most +3.1, the Super Audio CD peak level; above 0 a second-order modulator makes the tone, with more noise in the audio band) and
 dBFS for WAV. With --out-dir, every IN is converted to DIR/<name>.<format> (default dsf,
@@ -147,7 +147,11 @@ fn install_cancel_handler() {
 }
 
 /// The report of one conversion, as printed lines.
-fn report(rep: &dsd_upsample::Report, secs: f64) -> String {
+fn report(
+    rep: &dsd_upsample::Report,
+    secs: f64,
+    bound: dsd_upsample::modulator::InputBound,
+) -> String {
     let mut s = format!(
         "{} Hz -> {} Hz: {:.2} s of audio in {:.2} s, {:.2}x real time",
         rep.in_rate,
@@ -162,7 +166,7 @@ fn report(rep: &dsd_upsample::Report, secs: f64) -> String {
             k.limited, k.clipped, k.resets
         );
     }
-    if let Some(l) = limited_line(limited_total(rep), limited_of(rep)) {
+    if let Some(l) = limited_line(limited_total(rep), limited_of(rep), bound) {
         s += &format!("\n  {l}");
     }
     if !rep.pcm_clipped.is_empty() {
@@ -205,7 +209,11 @@ fn limited_of(rep: &dsd_upsample::Report) -> u64 {
 
 /// The summary line for limited samples: their count and share. `None` when nothing was
 /// limited, so that every limited sample shows in the normal output, however few.
-fn limited_line(limited: u64, of: u64) -> Option<String> {
+fn limited_line(
+    limited: u64,
+    of: u64,
+    bound: dsd_upsample::modulator::InputBound,
+) -> Option<String> {
     if limited == 0 {
         return None;
     }
@@ -216,8 +224,13 @@ fn limited_line(limited: u64, of: u64) -> Option<String> {
     } else {
         format!("{pct:.1e}")
     };
+    let what = if bound == dsd_upsample::modulator::InputBound::Clip {
+        "were above the input limit"
+    } else {
+        "were limited (above the input limit or held after an excursion)"
+    };
     Some(format!(
-        "limited: {limited} of {of} samples ({pct} %) were above the input limit; a lower --gain avoids it"
+        "limited: {limited} of {of} samples ({pct} %) {what}; a lower --gain avoids it"
     ))
 }
 
@@ -421,7 +434,7 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
         &CANCEL,
     )
     .map_err(|e| run_error(inp, e))?;
-    eprintln!("{}", report(&rep, t.elapsed().as_secs_f64()));
+    eprintln!("{}", report(&rep, t.elapsed().as_secs_f64(), o.input_bound));
     if let Some(w) = limit_warning(&rep) {
         eprintln!("dsd-upsample: warning: {w}");
     }
@@ -713,7 +726,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             "{} -> {}: {}",
                             shown(inp),
                             shown(out),
-                            report(&rep, t.elapsed().as_secs_f64())
+                            report(&rep, t.elapsed().as_secs_f64(), o.input_bound)
                         );
                         if let Some(w) = &warning {
                             eprintln!("{}: warning: {w}", shown(inp));
@@ -766,7 +779,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
         audio / secs.max(1e-9)
     );
     let (lim, of, files) = *limited.lock().expect("lock");
-    if let Some(l) = limited_line(lim, of) {
+    if let Some(l) = limited_line(lim, of, o.input_bound) {
         eprintln!("{l} ({files} of {converted} converted files)");
     }
     // Interrupted only if Ctrl-C stopped a conversion or kept one from starting; a Ctrl-C

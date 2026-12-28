@@ -108,6 +108,11 @@ hand must zero it (`memset`) first, which selects the defaults of fields it does
 report's `reserved`. The Rust side checks the sizes and offsets at compile time, and the
 header does too with `_Static_assert` (C11) or `static_assert` (C++11).
 
+`dsdup_settings` has no input bound setting yet, so callers selecting
+`DSDUP_MODULATOR_CRFB_DSD64_H144` always get the default `clip` bound. Input over full scale at
+176.4 kHz and above can overload this modulator; `dsdup_report.counters` and
+`dsdup_stream_counters` report the resulting `clipped` and `resets` counts.
+
 C and C++ code calls the macros and needs only to
 be compiled against the header; bindings in other languages call the `_sized` functions with
 the size of their own struct.

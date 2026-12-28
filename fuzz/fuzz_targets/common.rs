@@ -41,7 +41,7 @@ pub fn options(b: &mut Bytes<'_>) -> Options {
         Some(dsd_upsample::dsd2pcm::Cutoff::Wide),
     ][usize::from(b.u8() % 4)];
     o.filter = dsd_upsample::FilterPreset::ALL[usize::from(b.u8() % 4)];
-    o.modulator = [ModulatorKind::Crfb, ModulatorKind::SecondOrder][usize::from(b.u8() % 2)];
+    o.modulator = ModulatorKind::ALL[usize::from(b.u8()) % ModulatorKind::ALL.len()];
     // File conversions only: convert() and Stream refuse it, which the targets then see.
     o.salvage = b.u8() % 32 == 0;
     o.room = room(b);

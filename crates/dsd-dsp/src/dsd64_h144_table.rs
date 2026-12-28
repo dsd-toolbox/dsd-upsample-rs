@@ -2,7 +2,8 @@
 //! Precomputed CRFB order 7 modulator table for DSD64, audio band (0 to 20 kHz Legendre
 //! zeros), H_inf 1.44.
 //!
-//! Generated offline by `tools/modulator/design.py` (pole_err = 8.4967e-12) and committed
+//! Generated offline by `tools/modulator/design.py` (`d = design(64, 7, 1.44, 20000)` and
+//! `scaled(d, [-16, -12, -8, -5, -2, 0, 1])`; `pole_err = 8.4967e-12`) and committed
 //! as IEEE-754 f64 bit patterns so output is deterministic across platforms and build
 //! profiles with no runtime libm.
 //!

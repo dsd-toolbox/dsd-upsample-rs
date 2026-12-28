@@ -11,7 +11,17 @@ All notable changes to this project are listed here. The format follows
   `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
   H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).
   Default (`crfb`, order 6, H_inf 1.36) and gate limits are unchanged. Refused outside DSD64;
-  full 8-rate `0/0` hot overload stability requires pairing with `--bound soft` (PR #640).
+  accepts `--bound` (`Options::input_bound`), and requires `--bound soft` to avoid clipped states
+  and resets on over-full-scale wideband input at 176.4–384 kHz (the C interface has no input
+  bound setting yet and always uses `clip`).
+- Selectable input bound before the CRFB loop (`dsd_dsp::modulator::InputBound`,
+  `Options::input_bound`, CLI `--bound clip|hard|soft`). The default stays `clip` (hard clip to
+  `±limit`, unchanged). `hard` holds the ceiling below `limit` (`0.80 * limit`) for 1 ms after an
+  excursion; `soft` is a per-channel gain-reduction limiter holding peaks at `0.80 * limit` for
+  1 ms with a 10 ms exponential release time constant (reaching exact `1.0` after about 207 ms;
+  during release legal input within `±limit` is never re-armed or counted as limited). A channel
+  that stays within `±limit` produces byte-identical output under every mode; after an excursion,
+  in-range samples are also reduced during hold and release.
 
 ### Fixed
 - With `no_overwrite`, a file system without hard links now uses a no-replace rename where the

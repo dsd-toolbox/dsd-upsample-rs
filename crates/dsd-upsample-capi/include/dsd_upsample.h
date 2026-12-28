@@ -89,7 +89,11 @@ extern "C" {
 /* Modulator (dsdup_settings.modulator): the index in the modulator registry. */
 #define DSDUP_MODULATOR_CRFB 0            /* cascade of resonators, order from settings.order */
 #define DSDUP_MODULATOR_SECOND_ORDER 1    /* second order; settings.order does not apply */
-#define DSDUP_MODULATOR_CRFB_DSD64_H144 2 /* DSD64 only, CRFB order 7 H_inf 1.44; order ignored */
+#define DSDUP_MODULATOR_CRFB_DSD64_H144 2 /* DSD64 only, CRFB order 7 H_inf 1.44; order ignored.
+                                             Input over full scale at 176.4 kHz and above can
+                                             overload this modulator; the C interface has no input
+                                             bound setting yet (always clip). Check
+                                             dsdup_counters.clipped and resets. */
 
 /* Stream input kinds. */
 #define DSDUP_IN_DSD 0
