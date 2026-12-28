@@ -1058,15 +1058,24 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
             "input limit must be in (0, 1]".into(),
         ));
     }
+    if opts.modulator == ModulatorKind::CrfbDsd64H144 && mult != 64 {
+        return Err(Error::InvalidArgument(
+            "modulator crfb-dsd64-h144 supports DSD64 output only".into(),
+        ));
+    }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
-    // The order does not apply to the second-order modulator: the table is the default's.
-    let order = if opts.modulator == ModulatorKind::Crfb {
-        opts.order
+    // The order does not apply to second-order or crfb-dsd64-h144.
+    let table = if opts.modulator == ModulatorKind::CrfbDsd64H144 {
+        &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144
     } else {
-        default_order(opts.output)
+        let order = if opts.modulator == ModulatorKind::Crfb {
+            opts.order
+        } else {
+            default_order(opts.output)
+        };
+        tables::modulator(mult, order, false)
+            .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?
     };
-    let table = tables::modulator(mult, order, false)
-        .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?;
     Ok((gain, mult, table, limit))
 }
 
@@ -1497,7 +1506,9 @@ pub(crate) fn build_range(
         });
         mods.push(ModStage {
             modulator: match opts.modulator {
-                ModulatorKind::Crfb => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144 => {
+                    Shaper::Crfb(Modulator::new(table, limit).for_rate(mult))
+                }
                 ModulatorKind::SecondOrder => {
                     Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
                 }
@@ -2296,6 +2307,51 @@ mod gate {
             Options::new(Output::Dsd { mult: 64 }).modulator,
             ModulatorKind::Crfb
         );
+    }
+
+    #[test]
+    fn crfb_dsd64_h144_is_dsd64_only_and_ignores_order() {
+        for mult in [64, 128, 256, 512, 1024] {
+            let mut o = Options::new(Output::Dsd { mult });
+            o.modulator = ModulatorKind::CrfbDsd64H144;
+            o.order = 8;
+            if mult == 64 {
+                assert!(o.validate().is_ok(), "DSD64 must accept crfb-dsd64-h144");
+            } else {
+                let err = o.validate().unwrap_err().to_string();
+                assert!(
+                    err.contains("crfb-dsd64-h144") && err.contains("DSD64"),
+                    "DSD{mult}: {err}"
+                );
+            }
+        }
+        let mut p = Options::new(Output::Pcm(PcmRate::Hz352800));
+        p.modulator = ModulatorKind::CrfbDsd64H144;
+        assert!(p.validate().is_err());
+
+        // Same output regardless of order, and distinct from the default crfb order 6.
+        let x: Vec<f64> = (0..4410)
+            .map(|i| 0.25 * (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
+            .collect();
+        let run_one = |m: ModulatorKind, order: usize| {
+            let mut o = Options::new(Output::Dsd { mult: 64 });
+            o.modulator = m;
+            o.order = order;
+            let mut s = crate::Stream::new(InputFormat::Pcm { rate: 44_100 }, 1, &o).unwrap();
+            let mut out = Vec::new();
+            let mut sink = |c: &[Vec<u8>]| {
+                out.extend_from_slice(&c[0]);
+                Ok(())
+            };
+            s.push_pcm(&[&x], &mut sink).unwrap();
+            s.finish(&mut sink).unwrap();
+            out
+        };
+        let a = run_one(ModulatorKind::CrfbDsd64H144, 5);
+        let b = run_one(ModulatorKind::CrfbDsd64H144, 8);
+        let d = run_one(ModulatorKind::Crfb, 6);
+        assert_eq!(a, b);
+        assert_ne!(a, d);
     }
 }
 

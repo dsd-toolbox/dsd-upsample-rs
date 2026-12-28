@@ -142,10 +142,14 @@ the registered names and descriptions):
   DSD128). Output is byte-identical to earlier releases.
 - `second-order`: two integrators, noise transfer function (1 − z⁻¹)²; ignores `--order`, has
   more in-band noise than `crfb`.
+- `crfb-dsd64-h144`: DSD64 only, CRFB order 7 with audio-band zeros (0–20 kHz) and H_inf 1.44;
+  ignores `--order`. Requires pairing with the soft input bound (PR #640) for `0/0` overload
+  stability on hot wideband input at 176.4–384 kHz.
 
 Figures and stability checks for each registered modulator are in
 [Modulators](quality/modulators.md). From Rust, set `Options::modulator` to a `ModulatorKind`;
-from C, set `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`)
+from C, set `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
+`DSDUP_MODULATOR_CRFB_DSD64_H144`)
 or `dsdup_settings.modulator_name` (a NUL-terminated registry name, which takes precedence when
 non-empty; [C API](c-api.md)).
 

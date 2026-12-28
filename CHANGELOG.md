@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Added
+- Optional DSD64 modulator registry entry `crfb-dsd64-h144` (`ModulatorKind::CrfbDsd64H144`,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
+  H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).
+  Default (`crfb`, order 6, H_inf 1.36) and gate limits are unchanged. Refused outside DSD64;
+  full 8-rate `0/0` hot overload stability requires pairing with `--bound soft` (PR #640).
+
 ### Fixed
 - With `no_overwrite`, a file system without hard links now uses a no-replace rename where the
   platform supports it (`renameat2` with `RENAME_NOREPLACE` on Linux, `renameatx_np` with
