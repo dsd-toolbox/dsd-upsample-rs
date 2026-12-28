@@ -102,11 +102,16 @@ apart). `dsdup_settings` (88 bytes; 48 bytes up to and including `band` in the f
 library still accepts: the fields after them read as their defaults) has `uint32_t band` (the modulator's noise-shaping band:
 0 = `DSDUP_BAND_AUDIO`, the default that `dsdup_settings_init` writes and the only band of
 this release; 1 is reserved for a later release; every value but 0 is refused with
-`DSDUP_ERR_INVALID_ARGUMENT`), then `uint32_t filter` (the audio-band filter, `DSDUP_FILTER_LINEAR` 0 by default, `DSDUP_FILTER_MINIMUM` 1, `DSDUP_FILTER_APODIZING` 2, `DSDUP_FILTER_LONG` 3: see the [user guide](user-guide.md#filter-presets); a preset needs DSD output and no cutoff) and `uint32_t modulator` (`DSDUP_MODULATOR_CRFB` 0 by default, `DSDUP_MODULATOR_SECOND_ORDER` 1: the index in the modulator registry; a second-order modulator needs DSD output and ignores `order`), then `char modulator_name[32]` (the modulator by registry name, NUL-terminated, at most 31 characters, for example `second-order`; empty by default, which uses `modulator`; a non-empty name wins over `modulator`; an unknown name, or one without a NUL in its 32 bytes, is refused with `DSDUP_ERR_INVALID_ARGUMENT` and `dsdup_last_error` says why; the names are the ones `dsdup_registry_entry(1, ...)` lists, and the output equals the library call with the same name; a byte array, not a pointer, so the layout is the same on every target; example: `crates/dsd-upsample-capi/examples/modulators.c`), and `dsdup_report`
+`DSDUP_ERR_INVALID_ARGUMENT`), then `uint32_t filter` (the audio-band filter, `DSDUP_FILTER_LINEAR` 0 by default, `DSDUP_FILTER_MINIMUM` 1, `DSDUP_FILTER_APODIZING` 2, `DSDUP_FILTER_LONG` 3: see the [user guide](user-guide.md#filter-presets); a preset needs DSD output and no cutoff) and `uint32_t modulator` (`DSDUP_MODULATOR_CRFB` 0 by default, `DSDUP_MODULATOR_SECOND_ORDER` 1, `DSDUP_MODULATOR_CRFB_DSD64_H144` 2: the index in the modulator registry; `second-order` needs DSD output and ignores `order`; `crfb-dsd64-h144` needs DSD64 output and ignores `order`), then `char modulator_name[32]` (the modulator by registry name, NUL-terminated, at most 31 characters, for example `second-order`; empty by default, which uses `modulator`; a non-empty name wins over `modulator`; an unknown name, or one without a NUL in its 32 bytes, is refused with `DSDUP_ERR_INVALID_ARGUMENT` and `dsdup_last_error` says why; the names are the ones `dsdup_registry_entry(1, ...)` lists, and the output equals the library call with the same name; a byte array, not a pointer, so the layout is the same on every target; example: `crates/dsd-upsample-capi/examples/modulators.c`), and `dsdup_report`
 (224 bytes) has `uint32_t reserved` after `channels`. Code that fills `dsdup_settings` by
 hand must zero it (`memset`) first, which selects the defaults of fields it does not know. The library always writes 0 to the
 report's `reserved`. The Rust side checks the sizes and offsets at compile time, and the
 header does too with `_Static_assert` (C11) or `static_assert` (C++11).
+
+`dsdup_settings` has no input bound setting yet, so callers selecting
+`DSDUP_MODULATOR_CRFB_DSD64_H144` always get the default `clip` bound. Input over full scale at
+176.4 kHz and above can overload this modulator; `dsdup_report.counters` and
+`dsdup_stream_counters` report the resulting `clipped` and `resets` counts.
 
 C and C++ code calls the macros and needs only to
 be compiled against the header; bindings in other languages call the `_sized` functions with

@@ -630,6 +630,26 @@ mod tests {
                 "--rate",
                 "64",
                 "--modulator",
+                "crfb-dsd64-h144",
+                "--bound",
+                "soft",
+            ]),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            options_with(&a, None).unwrap().input_bound,
+            dsd_upsample::modulator::InputBound::default_soft(
+                64,
+                dsd_upsample::DEFAULT_INPUT_LIMIT
+            )
+        );
+        let a = split(
+            &os(&[
+                "x",
+                "--rate",
+                "64",
+                "--modulator",
                 "second-order",
                 "--bound",
                 "soft",
@@ -637,6 +657,7 @@ mod tests {
             false,
         )
         .unwrap();
-        assert!(msg(options_with(&a, None).unwrap_err()).contains("crfb modulator only"));
+        assert!(msg(options_with(&a, None).unwrap_err())
+            .contains("crfb and crfb-dsd64-h144 modulators only"));
     }
 }

@@ -7,6 +7,13 @@ All notable changes to this project are listed here. The format follows
 ## Unreleased
 
 ### Added
+- Optional DSD64 modulator registry entry `crfb-dsd64-h144` (`ModulatorKind::CrfbDsd64H144`,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
+  H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).
+  Default (`crfb`, order 6, H_inf 1.36) and gate limits are unchanged. Refused outside DSD64;
+  accepts `--bound` (`Options::input_bound`), and requires `--bound soft` to avoid clipped states
+  and resets on over-full-scale wideband input at 176.4–384 kHz (the C interface has no input
+  bound setting yet and always uses `clip`).
 - Selectable input bound before the CRFB loop (`dsd_dsp::modulator::InputBound`,
   `Options::input_bound`, CLI `--bound clip|hard|soft`). The default stays `clip` (hard clip to
   `±limit`, unchanged). `hard` holds the ceiling below `limit` (`0.80 * limit`) for 1 ms after an

@@ -21,7 +21,7 @@ At DSD1024 two figures are worse than at DSD256, both inside the limits: the lar
 input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
 ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
 It also supports filter presets (`--filter`), saved settings presets (`--preset`), room
-correction (`--room`), selectable modulators (`--modulator`: `crfb` and `second-order`), and
+correction (`--room`), selectable modulators (`--modulator`: `crfb`, `second-order` and `crfb-dsd64-h144`), and
 salvage mode for damaged input (`--salvage`).
 The output is
 designed to be byte-identical across platforms and thread counts within a release, and its

@@ -45,6 +45,10 @@ pub mod dither;
 pub mod error;
 #[doc(hidden)]
 #[allow(missing_docs)]
+#[rustfmt::skip]
+pub mod dsd64_h144_table;
+#[doc(hidden)]
+#[allow(missing_docs)]
 pub mod filters;
 pub mod modulator;
 pub mod preset;
