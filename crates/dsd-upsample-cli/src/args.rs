@@ -4,7 +4,7 @@
 
 use clap::{value_parser, Arg, ArgAction, Command};
 use dsd_upsample::dsd2pcm::decimator::{Cutoff, PcmRate};
-use dsd_upsample::{FilterPreset, Options, Output};
+use dsd_upsample::{FilterPreset, ModulatorKind, Options, Output};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -389,6 +389,32 @@ fn output_of(v: &str) -> Result<Output, Fail> {
     })
 }
 
+/// Whether the command line or the preset sets the modulator's order or its input limit.
+fn order_or_limit(a: &Args, preset: Option<&Preset>) -> bool {
+    a.get("order").is_some()
+        || a.get("limit").is_some()
+        || preset.is_some_and(|p| p.order.is_some() || p.limit.is_some())
+}
+
+/// Highest input rate at which `crfb-dsd64-h144` with a plain clip overloaded on no test signal,
+/// at any gain the command accepts (docs/quality.md, "The DSD64 modulator").
+const CLIP_MAX_RATE: u32 = 48_000;
+
+/// The settings for one input: `crfb-dsd64-h144` without `--bound` gets the soft bound, except
+/// from PCM at 44.1 and 48 kHz. `in_rate` is `None` when the rate could not be read: then the
+/// soft bound, which is stable at every rate.
+pub(crate) fn for_input(a: &Args, o: &Options, in_rate: Option<u32>) -> Options {
+    let mut o = o.clone();
+    if o.modulator == ModulatorKind::CrfbDsd64H144
+        && a.get("bound").is_none()
+        && in_rate.is_none_or(|r| r > CLIP_MAX_RATE)
+    {
+        let limit = o.input_limit.unwrap_or(dsd_upsample::DEFAULT_INPUT_LIMIT);
+        o.input_bound = dsd_upsample::modulator::InputBound::default_soft(64, limit);
+    }
+    o
+}
+
 /// The conversion settings from the command line over a preset's, checked as the library
 /// would check them.
 pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options, Fail> {
@@ -410,6 +436,10 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
         o.modulator = m
             .parse()
             .map_err(|e: dsd_upsample::DspError| usage(e.to_string()))?;
+    } else if matches!(o.output, Output::Dsd { mult: 64 }) && !order_or_limit(a, preset) {
+        // The default at DSD64 (docs/quality.md, Decisions). An order or a limit belongs to the
+        // modulator it was chosen for, so with either of them the modulator stays `crfb`.
+        o.modulator = ModulatorKind::CrfbDsd64H144;
     }
     o.dither = a.flag("--dither");
     o.threads = !a.flag("--single-thread");
@@ -595,6 +625,61 @@ mod tests {
         assert!(msg(options_with(&a, None).unwrap_err()).contains("bad --limit abc"));
         let a = split(&os(&["x", "--rate", "128", "--filter", "steep"]), false).unwrap();
         assert!(options_with(&a, None).is_err());
+    }
+
+    #[test]
+    fn dsd64_default_modulator_and_bound() {
+        use dsd_upsample::modulator::InputBound;
+        let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
+        let get = |args: &[&str], preset: Option<&str>, rate: Option<u32>| {
+            let a = split(&os(args), false).unwrap();
+            let p = preset.map(|t| parse_preset(t).unwrap());
+            let o = options_with(&a, p.as_ref()).unwrap();
+            let o = for_input(&a, &o, rate);
+            o.validate().unwrap();
+            (o.modulator, o.input_bound)
+        };
+        let (h144, crfb) = (ModulatorKind::CrfbDsd64H144, ModulatorKind::Crfb);
+        for (rate, bound) in [
+            (Some(44_100), InputBound::Clip),
+            (Some(48_000), InputBound::Clip),
+            (Some(88_200), soft),
+            (Some(96_000), soft),
+            (Some(176_400), soft),
+            (Some(384_000), soft),
+            (None, soft),
+        ] {
+            for args in [
+                &["x", "--rate", "64"][..],
+                &["x", "--rate", "64", "--modulator", "crfb-dsd64-h144"][..],
+            ] {
+                assert_eq!(get(args, None, rate), (h144, bound), "{args:?} {rate:?}");
+            }
+            assert_eq!(get(&["x"], Some("rate = 64\ngain = -3\n"), rate).0, h144);
+            // --bound decides alone
+            let clip = &["x", "--rate", "64", "--bound", "clip"][..];
+            assert_eq!(get(clip, None, rate), (h144, InputBound::Clip));
+            // an order, a limit or a modulator of the user's own: as before
+            for args in [
+                &["x", "--rate", "64", "--order", "6"][..],
+                &["x", "--rate", "64", "--limit", "0.51"][..],
+                &["x", "--rate", "64", "--modulator", "crfb"][..],
+                &["x", "--rate", "128"][..],
+                &["x", "--rate", "1024"][..],
+            ] {
+                assert_eq!(get(args, None, rate), (crfb, InputBound::Clip), "{args:?}");
+            }
+            for text in ["rate = 64\norder = 7\n", "rate = 64\nlimit = 0.4\n"] {
+                assert_eq!(get(&["x"], Some(text), rate), (crfb, InputBound::Clip));
+            }
+        }
+        // the soft bound follows the limit
+        let own = &["x", "--rate", "64", "--modulator", "crfb-dsd64-h144"][..];
+        let lower = [own, &["--limit", "0.3"][..]].concat();
+        assert_eq!(
+            get(&lower, None, Some(96_000)).1,
+            InputBound::default_soft(64, 0.3)
+        );
     }
 
     #[test]

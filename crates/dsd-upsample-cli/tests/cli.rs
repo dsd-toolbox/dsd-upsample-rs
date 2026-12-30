@@ -705,11 +705,15 @@ fn dc_offset_warning() {
     );
 }
 
-/// A mono 64-bit float WAV at 88.2 kHz: 0.2 s of a 1 kHz tone at -20 dBFS, with `burst`
-/// samples at 3.0 (9.5 dB above full scale) in the middle if `burst` is not 0.
+/// [`wav_with_burst_at`] at 88.2 kHz.
 fn wav_with_burst(path: &Path, burst: usize) {
+    wav_with_burst_at(path, 88_200, burst);
+}
+
+/// A mono 64-bit float WAV at `fs` Hz: 0.2 s of a 1 kHz tone at -20 dBFS, with `burst`
+/// samples at 3.0 (9.5 dB above full scale) in the middle if `burst` is not 0.
+fn wav_with_burst_at(path: &Path, fs: usize, burst: usize) {
     use dsd_upsample::dsd2pcm::wav::{WavFormat, WavWriter};
-    let fs = 88_200usize;
     let n = fs / 5;
     let mut raw = Vec::with_capacity(8 * n);
     for i in 0..n {
@@ -723,6 +727,56 @@ fn wav_with_burst(path: &Path, burst: usize) {
     let mut w = WavWriter::new(f, WavFormat::F64, 1, fs as u32).unwrap();
     w.write_raw(&raw).unwrap();
     w.finish().unwrap();
+}
+
+/// DSD64 without options is `crfb-dsd64-h144`, with the plain clip from 44.1 kHz input and the
+/// soft bound from 88.2 kHz, one file or a batch; `--order 6` is the default of the releases
+/// before it.
+#[test]
+fn dsd64_default_is_h144_with_the_bound_of_the_input_rate() {
+    let (_guard, d) = scratch("dsd64-default");
+    let run = |inp: &Path, args: &[&str]| {
+        let out = d.join("one.dsf");
+        let o = bin()
+            .arg(inp)
+            .arg(&out)
+            .args(["--rate", "64", "--overwrite"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        std::fs::read(&out).unwrap()
+    };
+    let dir = d.join("batch");
+    std::fs::create_dir(&dir).unwrap();
+    let mut inputs = Vec::new();
+    for (fs, bound) in [(44_100usize, "clip"), (88_200, "soft")] {
+        let inp = d.join(format!("in{fs}.wav"));
+        wav_with_burst_at(&inp, fs, 40);
+        let default = run(&inp, &[]);
+        let h144 = |b: &str| run(&inp, &["--modulator", "crfb-dsd64-h144", "--bound", b]);
+        assert_eq!(default, h144(bound), "{fs} Hz");
+        assert_ne!(
+            h144("clip"),
+            h144("soft"),
+            "{fs} Hz: the burst must be limited"
+        );
+        let crfb = run(&inp, &["--modulator", "crfb", "--order", "6"]);
+        assert_eq!(run(&inp, &["--order", "6"]), crfb);
+        assert_ne!(default, crfb);
+        inputs.push((inp, default));
+    }
+    let o = bin()
+        .args(inputs.iter().map(|(i, _)| i))
+        .args(["--rate", "64", "--jobs", "2", "--out-dir"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    for (inp, want) in &inputs {
+        let out = dir.join(inp.file_stem().unwrap()).with_extension("dsf");
+        assert_eq!(&std::fs::read(out).unwrap(), want, "{}", inp.display());
+    }
 }
 
 /// Every limited sample shows in the normal output: a file with a few limited samples (far
@@ -759,7 +813,11 @@ fn limited_samples_are_reported_however_few() {
                 assert_eq!(of, 564_480, "{err}");
                 assert!(n > 0 && n < of / 100, "{err}");
                 assert!(err.contains(&format!("channel 0: limited {n} ")), "{err}");
-                assert!(err.contains(" %) were above the input limit"), "{err}");
+                // 88.2 kHz input to DSD64: the soft bound is the default
+                assert!(
+                    err.contains(" %) were limited (above the input limit or held"),
+                    "{err}"
+                );
             }
         }
         assert!(!err.contains("warning"), "{err}");
@@ -787,6 +845,10 @@ fn limited_samples_are_reported_however_few() {
         "{err}"
     );
     assert!(lines[1].contains(" of 1128960 samples "), "{err}");
+    assert!(
+        lines[1].contains(" were limited (above the input limit or held"),
+        "{err}"
+    );
     // a clean batch has no such line
     let dir2 = d.join("out2");
     std::fs::create_dir(&dir2).unwrap();
