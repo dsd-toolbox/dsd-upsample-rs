@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Look-ahead modulator trial (F8, docs/research/dsd512-dsd1024-spike.md 3.5, 3.3.3).
+"""Look-ahead modulator trial (F8, docs/research/dsd512-dsd1024-spike.md at tag v0.3.0 3.5, 3.3.3).
 
 Compares the plain loop (depth 0) with an exhaustive look-ahead of depth 1 and 2 at DSD512
 (modulator alone): cost per sample, in-band tone and noise figures, idle tones, hot-input

@@ -100,7 +100,7 @@ const FILTERS: [Entry; 4] = [
         name: "linear",
         description: "linear phase; the filter set of every earlier release (default)",
         source: "Kaiser window design from band edges (PROVENANCE.md)",
-        figures: "docs/measurements.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
     Entry {
@@ -108,7 +108,7 @@ const FILTERS: [Entry; 4] = [
         name: "minimum",
         description: "the default's magnitude response with minimum phase",
         source: "Kaiser window design, minimum-phase conversion (PROVENANCE.md)",
-        figures: "docs/quality/filter-presets.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
     Entry {
@@ -116,7 +116,7 @@ const FILTERS: [Entry; 4] = [
         name: "apodizing",
         description: "linear phase, gentle edge flat to 0.4 x the source rate",
         source: "Kaiser window design from band edges (PROVENANCE.md)",
-        figures: "docs/quality/filter-presets.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
     Entry {
@@ -124,7 +124,7 @@ const FILTERS: [Entry; 4] = [
         name: "long",
         description: "linear phase, very steep edge, about eight times the taps",
         source: "Kaiser window design from band edges (PROVENANCE.md)",
-        figures: "docs/quality/filter-presets.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
 ];
@@ -135,7 +135,7 @@ const MODULATORS: [Entry; 3] = [
         name: "crfb",
         description: "cascade of resonators with distributed feedback, order 5 to 8 (default)",
         source: "Schreier and Temes, Understanding Delta-Sigma Data Converters, 2005 (PROVENANCE.md)",
-        figures: "docs/measurements-dsd.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
     Entry {
@@ -143,7 +143,7 @@ const MODULATORS: [Entry; 3] = [
         name: "second-order",
         description: "two integrators, noise transfer function (1 - z^-1)^2; stable at a higher input level, more in-band noise; the order option does not apply",
         source: "Candy, IEEE Trans. Commun. 33(3), 1985 (PROVENANCE.md)",
-        figures: "docs/quality/modulators.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
     Entry {
@@ -151,7 +151,7 @@ const MODULATORS: [Entry; 3] = [
         name: "crfb-dsd64-h144",
         description: "DSD64 only: CRFB order 7, audio-band zeros 0 to 20 kHz, H_inf 1.44; the order option does not apply",
         source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
-        figures: "docs/quality/modulators.md",
+        figures: "docs/quality.md",
         gate_exception: None,
     },
 ];

@@ -16,7 +16,7 @@
 //!
 //! An entry that cannot meet a limit declares a reasoned `gate_exception` in its registry
 //! record; the gate prints it and skips the entry. The registry lists must name exactly the
-//! kinds the code can select. How to add an entry: `docs/design.md`, "Adding an entry".
+//! kinds the code can select. How to add an entry: `CONTRIBUTING.md`, "Adding a filter or a modulator".
 
 use dsd_upsample::registry::{self, ModulatorKind};
 use dsd_upsample::{FilterPreset, InputFormat, Options, Output, Stream};

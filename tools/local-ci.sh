@@ -8,7 +8,7 @@
 #   tools/local-ci.sh
 #
 # Pull-request CI runs the short subset (`make check` and the short jobs in
-# .forgejo/workflows/ci.yml). See docs/ci.md. Needs rustup with the stable toolchain CI pins
+# .forgejo/workflows/ci.yml). See CONTRIBUTING.md. Needs rustup with the stable toolchain CI pins
 # (RUST_STABLE in .github/workflows/ci.yml, with clippy and rustfmt), 1.83 and 1.85, the nightly
 # FUZZ_NIGHTLY there and cargo-fuzz, and a C compiler, clang and its AddressSanitizer runtime.
 # Stops at the first failure.

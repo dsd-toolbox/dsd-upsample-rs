@@ -10,7 +10,7 @@
 # Exit status: 0 no regression, 1 a regression beyond repeatability, 2 the run failed.
 # Needs audioproof at the commit the suite pins, as `audioproof` on PATH or named by AUDIOPROOF
 # (tools/quality/build-audioproof.sh builds it), and Python 3.11 with its standard library.
-# Options and method: docs/quality/README.md.
+# Method: docs/quality.md. Options: python3 tools/quality/compare.py --help.
 set -eu
 command -v "${AUDIOPROOF:-audioproof}" >/dev/null || { echo "quality-compare: audioproof is not on PATH" >&2; exit 2; }
 exec python3 "$(dirname "$0")/quality/compare.py" "$@"

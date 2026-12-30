@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Quality suite for release test plan item 7: the converter against its previous release.
-# Run it with tools/quality-compare.sh OLD-CLI NEW-CLI VERSION (see docs/quality/README.md).
+# Run it with tools/quality-compare.sh OLD-CLI NEW-CLI VERSION (see docs/quality.md).
 #
 # The [suite] and [[device]] tables are an audioproof suite. The converter is a black box: each
 # device runs tools/quality/dut.py, which runs the binary named by DSDUP_CLI, so the suite takes
 # the CLI path as a parameter and nothing in audioproof knows this converter. The [quality]
 # table is read only by tools/quality-compare.sh (audioproof ignores it).
 #
-# Two parts (docs/quality/README.md): (a) every device with quality.explicit_settings appended, so
+# Two parts (docs/quality.md): (a) every device with quality.explicit_settings appended, so
 # both builds run at equal rate, format and level: the regression gate; (b) every device as written,
 # at each build's defaults.
 # Settings as written: each build's own defaults.
 # Levels: the converter maps WAV full scale to 0 dB SACD (50 % modulation), 6.0206 dB below
 # audioproof's convention, and then applies its gain (--gain, explicit, or the build's default:
-# -3 dB up to 0.1.0-rc1, -6 dB since, docs/design.md#decisions). level_ref_db is the correction at a
+# -3 dB up to 0.1.0-rc1, -6 dB since, docs/quality.md#decisions). level_ref_db is the correction at a
 # gain of 0 dB; quality-compare.sh passes audioproof gain_db = level_ref_db minus the gain the build
 # applies (the explicit --gain, or the default its --help states, and it fails when --help states
 # none), then checks that audioproof's measured gain error is within 0.1 dB. The reports therefore
@@ -94,8 +94,8 @@ explicit_settings = ["--gain", "-3", "--order", "6"]
 # Repeatability: the largest change between runs of one build that is not a change of the
 # converter, in dB, per metric. Any change beyond it, in either direction and in either part,
 # fails the comparison (exit status 1) unless a [[quality.explained]] entry covers it.
-# Measured by `tools/quality-compare.sh --repeat N CLI` (N runs of one build; the measured
-# spread is recorded in docs/quality/README.md). audioproof and the converter are deterministic,
+# Measured by `tools/quality-compare.sh --repeat N CLI` (N runs of one build: three runs of
+# v0.1.0-rc1 differed by 0.0000 dB). audioproof and the converter are deterministic,
 # so the measured spread is 0; the threshold is the reports' 0.1 dB resolution.
 [quality.repeatability]
 sinad_db = 0.1
@@ -112,7 +112,7 @@ dr_a_db = 0.1
 # ("PCM-to-DSD128-*"); an entry without paths covers every conversion of its part. A paths entry
 # that matches no conversion stops the run (exit status 2).
 #
-# 0.1.0-rc2: the default gain for DSD output moved from -3 dB to -6 dB (docs/design.md#decisions,
+# 0.1.0-rc2: the default gain for DSD output moved from -3 dB to -6 dB (docs/quality.md#decisions,
 # the headroom decision). Part (a) runs both builds at --gain -3 and is unaffected. In part (b) the
 # signal reaches the modulator 3 dB lower against the same modulator noise: SINAD and dynamic range
 # fall, the noise floor reads higher once the output is corrected to unity, and THD rises (the 0 dB
@@ -151,7 +151,7 @@ dr_a_db = 0.1
 # beyond repeatability still fails. DSD64 to DSD256 moved by no more than repeatability apart from
 # the noise floor (+0.1 dB quick) and the dynamic range (-0.10 dB full); those two entries only keep
 # that from failing and fail a change of 0.3 dB or more either way.
-# DSD128: the noise under the -60 dB step depends on the signal's history (docs/quality/README.md,
+# DSD128: the noise under the -60 dB step depends on the signal's history (docs/quality.md,
 # Known limits), so the DSD128 dynamic-range figures come from two states. Quick from 44.1 kHz,
 # both builds read the low-noise state (161.6 and 158.9 dB); full from 44.1 kHz, both read the other
 # (150.4 and 149.1 dB); the other DSD128 runs read the second state too (148.2 to 152.7 dB). The two
@@ -168,7 +168,7 @@ metrics = ["sinad_db"]
 paths = ["PCM to DSD64"]
 min_db = -2.8
 max_db = -1.8
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -177,7 +177,7 @@ metrics = ["sinad_db"]
 paths = ["PCM to DSD128"]
 min_db = -3.1
 max_db = -2.2
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -186,7 +186,7 @@ metrics = ["sinad_db"]
 paths = ["PCM to DSD256"]
 min_db = -3.7
 max_db = -2.9
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -195,7 +195,7 @@ metrics = ["sinad_db"]
 paths = ["DSD64 to DSD128"]
 min_db = -0.7
 max_db = -0.1
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -204,7 +204,7 @@ metrics = ["thd_db"]
 paths = ["PCM to DSD64"]
 min_db = -0.1
 max_db = 1.8
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -213,7 +213,7 @@ metrics = ["thd_db"]
 paths = ["PCM to DSD128"]
 min_db = 1.2
 max_db = 2.0
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -222,7 +222,7 @@ metrics = ["thd_db"]
 paths = ["PCM to DSD256"]
 min_db = 2.1
 max_db = 4.2
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -231,7 +231,7 @@ metrics = ["thd_db"]
 paths = ["DSD64 to DSD128"]
 min_db = 0.7
 max_db = 1.4
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -240,7 +240,7 @@ metrics = ["noise_a_dbfs"]
 paths = ["PCM to DSD64"]
 min_db = 2.6
 max_db = 3.3
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -249,7 +249,7 @@ metrics = ["noise_a_dbfs"]
 paths = ["PCM to DSD128"]
 min_db = 2.0
 max_db = 3.3
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -258,7 +258,7 @@ metrics = ["noise_a_dbfs"]
 paths = ["PCM to DSD256"]
 min_db = 2.5
 max_db = 3.4
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -267,7 +267,7 @@ metrics = ["noise_a_dbfs"]
 paths = ["DSD64 to DSD128"]
 min_db = -0.1
 max_db = 0.6
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -276,7 +276,7 @@ metrics = ["noise_a_dbfs"]
 paths = ["DSD64 to DSD256"]
 min_db = -0.2
 max_db = 0.4
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -285,7 +285,7 @@ metrics = ["dr_a_db"]
 paths = ["PCM to DSD64"]
 min_db = -3.5
 max_db = -2.3
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -294,7 +294,7 @@ metrics = ["dr_a_db"]
 paths = ["PCM to DSD128"]
 min_db = -3.3
 max_db = -0.9
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -303,7 +303,7 @@ metrics = ["dr_a_db"]
 paths = ["PCM to DSD256"]
 min_db = -4.6
 max_db = -1.4
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -312,7 +312,7 @@ metrics = ["dr_a_db"]
 paths = ["DSD64 to DSD128"]
 min_db = -2.3
 max_db = 1.5
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.1.0-rc2"
@@ -321,4 +321,4 @@ metrics = ["dr_a_db"]
 paths = ["DSD64 to DSD256"]
 min_db = -0.4
 max_db = 0.2
-decision = "docs/design.md#decisions"
+decision = "docs/quality.md#decisions"

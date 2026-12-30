@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Tables and SVG plots for docs/measurements-dsd.md from a measure_dsdup.py run.
+"""Tables and SVG plots from a measure_dsdup.py run (docs/quality.md shows a part of them).
 
     python tools/measure_dsdup.py report --work DIR [--assets docs/assets/measurements]
 
@@ -20,7 +20,7 @@ import plot  # noqa: E402
 RATES = (64, 128, 256)
 ORDERS = (5, 6, 7, 8)
 # configurations of earlier runs that the library no longer accepts (order 8 at DSD128
-# clips on legal input, docs/modulator-design.md): their results are not reported
+# clips on legal input, docs/modulator-design.md at tag v0.3.0): their results are not reported
 REFUSED = ("dsdup-o8-128",)
 SOX = ("sdm-4", "sdm-6", "sdm-8", "clans-4", "clans-5", "clans-6", "clans-7", "clans-8")
 TRELLIS = {64: "clans-8", 128: "clans-7", 256: "clans-6"}
@@ -700,7 +700,7 @@ def stability_compact(run):
 
 
 def defaults_main(run):
-    """The defaults table for docs/measurements.md."""
+    """The defaults table (block `table:defaults_main` of a --doc file)."""
     t = ["| Output | Order | Limit | SINAD at −3 dB SACD, 1 kHz (dB) | Clip events, 60 s at 0 dB SACD, 1 / 10 / 20 kHz "
          "| Excess over an ideal limiter, worst hot input: whole / worst 10 ms (dB re the ideal signal) | Resets |",
          "|---|--:|--:|--:|--:|--:|--:|"]

@@ -3,7 +3,7 @@
 # The one command a change must pass before it is pushed (`make check`): format, lints and the fast
 # unit tests, in debug. Quiet when green (one line per step); the full output of the step that fails.
 # CI's `test` job runs this same script, so the two cannot drift. Release tests, the full musl
-# suite, the full MSRV tests, full Miri and the long fuzz run after merge (docs/ci.md).
+# suite, the full MSRV tests, full Miri and the long fuzz run every night (CONTRIBUTING.md).
 # tools/local-ci.sh still runs the full Linux set on one machine.
 # Uses the cargo on PATH (CI selects the pinned toolchain with rustup before calling it).
 set -u

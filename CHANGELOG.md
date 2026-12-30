@@ -161,7 +161,7 @@ compares 84 conversions. The Rust interface changes in ways that break callers (
 
 ### Added
 - DSD512 and DSD1024 are measured: every order of the default modulator meets all limits of dsd-measure's
-  check for these rates ([figures](docs/quality/dsd512-1024.md)). `tools/quality/modcheck.py` repeats the
+  check for these rates ([figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/quality/dsd512-1024.md)). `tools/quality/modcheck.py` repeats the
   check for a release candidate, with a control that must fail (#71).
 - Room correction: `--room FILE` (repeatable; Rust `Options::room`, C `dsdup_room`) applies a
   user's impulse response (REW, Acourate, rePhase) before the modulator, at the filter's own rate
@@ -181,7 +181,7 @@ compares 84 conversions. The Rust interface changes in ways that break callers (
 - The crate `dsd-dsp`: filter tables, polyphase FIR, decimator, resampler, filter presets,
   sigma-delta modulators, dither and the FFT convolution, moved out of `dsd-upsample` for other
   programs to use. `dsd_upsample::{modulator, preset, registry}` re-export it, so those paths are
-  unchanged. [What is in it](docs/dsd-dsp-for-consumers.md), its version policy and its real-time rule.
+  unchanged. [What is in it](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/dsd-dsp-for-consumers.md), its version policy and its real-time rule.
 - C interface: `dsdup_settings.modulator` selects a modulator by registry index (the field was
   `reserved`, so 0 is unchanged), and `dsdup_settings.modulator_name` (32 bytes, appended) by name. The struct grows
   from 56 to 88 bytes; older structs are still read. Example:
@@ -257,7 +257,7 @@ The rates work and have golden hashes and a stability gate, but no measured figu
   file size, speed and device support), the options page and the C header name the two rates.
   The command-line tool prints a warning when the audio of a DSD output is larger than 4 GiB
   (some players and FAT32 media cannot take such a file). No output changes.
-- DSD512 and DSD1024, step 1 of [the design](docs/dsd512-1024-design.md): the rates are
+- DSD512 and DSD1024, step 1 of [the design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.2.0/docs/dsd512-1024-design.md): the rates are
   recognised by `Output::Dsd`, `--rate 512|1024` and `DSDUP_OUT_DSD512`/`DSDUP_OUT_DSD1024`, and
   refused with "not available yet" until the interpolation and modulator steps land. No output changes.
 - DSD512 and DSD1024, step 2: the two extra ×2 half-band interpolator stages (to 22.5792 and
@@ -310,7 +310,7 @@ The rates work and have golden hashes and a stability gate, but no measured figu
 
 Release archives for macOS and Windows, and the fixes found after 0.1.0. The output is
 byte-identical to 0.1.0's: the golden hashes are unchanged, and
-[docs/quality/0.1.1.md](docs/quality/0.1.1.md) has the comparison.
+[docs/quality/0.1.1.md](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.1/docs/quality/0.1.1.md) has the comparison.
 
 ### Added
 - Release archives for macOS (universal, arm64 and x86_64; signed and notarised) and Windows
@@ -320,7 +320,7 @@ byte-identical to 0.1.0's: the golden hashes are unchanged, and
   comes in a later release, once tested on ARM64 Windows.
 - CI runs the tests and golden hashes on macOS 15 (arm64) and Windows x64 as well as Linux
   x86_64.
-- Install guides for [macOS](docs/install/macos.md) and [Windows](docs/install/windows.md).
+- Install guides for [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.1/docs/install/macos.md) and [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.1/docs/install/windows.md).
 - `dsd_upsample::VERSION` and `dsd_upsample::engine_id()` (`dsd-upsample/X.Y.Z`): the
   engine's identity at run time for a host's cache keys; `dsdup_version()` in C gives the
   same version.
@@ -363,7 +363,7 @@ First public release.
   PCM input at 44.1, 88.2, 176.4 and 352.8 kHz, and at 48, 96, 192 and 384 kHz, which is
   resampled by 147/160 to the 44.1 kHz family with a synchronous linear-phase polyphase
   filter (stopband −244.6 dB at the new rate's Nyquist frequency, passband ripple within
-  ±5e-12 dB). See [resampler design](docs/resampler-design.md).
+  ±5e-12 dB). See [resampler design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.0/docs/resampler-design.md).
 - A one-bit CRFB sigma-delta modulator with an input limiter and optional TPDF dither. Its
   noise-shaping zeros lie over 0 to 20 kHz (library `Options::band`, C
   `dsdup_settings.band`: this release has that one band; the C value 1 is reserved and
@@ -374,10 +374,10 @@ First public release.
   at every rate. The gain leaves 6 dB of headroom so that legal input is not limited at
   the defaults (PCM with true peaks up to +6 dBTP, DSD tones held at +3.1 dB SACD;
   `tests/stability.rs` checks it); a higher `--gain` is louder, and what it limits is
-  counted ([design, Decisions](docs/design.md#decisions)).
+  counted ([design, Decisions](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.0/docs/design.md#decisions)).
   SINAD of a 1 kHz tone at −3 dB SACD from 64-bit float input at 88.2 kHz 118.2, 157.1 and 195.8 dB at
   DSD64, DSD128 and DSD256 (188.0 dB at DSD256 from a 32-bit integer source). See
-  [modulator design](docs/modulator-design.md).
+  [modulator design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.0/docs/modulator-design.md).
 - Output designed to be byte-identical within a release across platforms and with any
   number of threads (golden hashes checked in CI on Linux x86_64). Later
   releases may change the output where a measured improvement is found, and list each such
@@ -409,8 +409,8 @@ First public release.
   attestations. Linux x86_64 at 0.1.0; aarch64 follows when our ARM test machine arrives.
   Windows and macOS follow in a later release.
 - Published measurements of noise, distortion, idle tones, overload and long-running memory
-  use ([measurements](docs/measurements.md)), of the output through a reference software
-  decoder next to SoX-DSD and 24-bit PCM ([DSD measurements](docs/measurements-dsd.md)),
-  and controlled [speed](docs/measurements.md#speed) timings on an Intel Core i9-13900H,
+  use ([measurements](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.0/docs/measurements.md)), of the output through a reference software
+  decoder next to SoX-DSD and 24-bit PCM ([DSD measurements](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.0/docs/measurements-dsd.md)),
+  and controlled [speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.1.0/docs/measurements.md#speed) timings on an Intel Core i9-13900H,
   with the tools that produce them: `tools/measure/`, `tools/stability/` (the stability
   study and the acceptance gate) and `tools/speed/`.

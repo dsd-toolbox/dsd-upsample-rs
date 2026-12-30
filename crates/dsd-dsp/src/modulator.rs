@@ -808,7 +808,7 @@ mod tests {
     }
 }
 
-/// Study of look-ahead (trellis) modulation at DSD512 (F8 of docs/research/dsd512-dsd1024-spike.md).
+/// Study of look-ahead (trellis) modulation at DSD512 (F8 of docs/research/dsd512-dsd1024-spike.md at tag v0.3.0).
 /// Not part of the library: `cargo test --release --lib trellis_study -- --ignored --nocapture`.
 #[cfg(test)]
 mod trellis_study {

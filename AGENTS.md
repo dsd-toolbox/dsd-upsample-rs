@@ -4,7 +4,7 @@
   Python unit tests; quiet when green). Before merge, CI also builds the release profile, runs the C
   smoke test, a short Miri subset, 60 seconds of fuzz, a Rust 1.83 compile check (1.85 for the CLI crate), the musl library
   link check and a short AddressSanitizer loop. Release tests, the full musl suite, full MSRV tests,
-  ThreadSanitizer, full Miri, the longer fuzz, and macOS and Windows run after merge (`docs/ci.md`).
+  ThreadSanitizer, full Miri, the longer fuzz, and macOS and Windows run every night (`CONTRIBUTING.md`).
   `tools/local-ci.sh` still runs the full Linux set on one machine.
 - **Licence boundary.** No GPL or LGPL code, tables or coefficients are copied into this
   repository's crates. Designs come from published literature and permissively licensed
@@ -18,7 +18,7 @@
 - **Pull requests** need green checks for `cargo fmt --check`,
   `cargo clippy --all-targets -- -D warnings`, the debug tests (`make check`), `cargo doc` and a
   release build, plus the other short jobs in that workflow. Release tests on macOS and Windows,
-  and the rest of the full set, run after merge (`docs/ci.md`).
+  and the rest of the full set, run every night (`CONTRIBUTING.md`).
 - **Unsafe code** in what ships lives only in `crates/dsd-upsample-capi`; every `unsafe` block there
   carries a `SAFETY:` comment. Tests may use it for a counting allocator or a system call, nothing else.
 - Every change updates the README and docs where needed.

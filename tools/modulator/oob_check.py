@@ -4,7 +4,7 @@
 For each (DSD rate, order) of the audio family the NTF prediction (`design.predicted`,
 linear model, white quantiser noise) is compared with the decoded output of the modulator
 alone (`sim.measure_noise`, -60 dB SACD tone, reference decoder of tools/measure), in the
-bands 22-96 kHz and 100-192 kHz. Used for F2 of docs/research/dsd512-dsd1024-spike.md:
+bands 22-96 kHz and 100-192 kHz. Used for F2 of docs/research/dsd512-dsd1024-spike.md at tag v0.3.0:
 is the prediction good to 3 dB at DSD64..256, so that it may serve as a pass limit?
 
     python tools/modulator/oob_check.py [--rates 64,128,256] [--orders 5,6,7,8]

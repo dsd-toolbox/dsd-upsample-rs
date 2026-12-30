@@ -44,7 +44,7 @@ block silent "exit 0" notes
 block prints "echo '## Tested before release'; echo \"\$*\"" "notes
 
 ## Tested before release
---plan https://github.com/o/r/blob/v1.2.3/docs/release-test-plan.md --not-covered music"
+--plan https://github.com/o/r/blob/v1.2.3/CONTRIBUTING.md#what-no-release-job-tests --not-covered music"
 # no artifact at all: the job "tested" itself failed
 mkdir "$W/none"; cd "$W/none"; printf 'notes\n' > release-notes.md; rc=0; sh_like_github "$W/add.sh" > "$W/log" 2>&1 || rc=$?
 result "$rc $(cat release-notes.md)" "0 notes" "no artifact: exit 0, the notes unchanged"

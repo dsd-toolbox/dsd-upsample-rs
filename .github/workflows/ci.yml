@@ -2,7 +2,7 @@
 # Cross-OS, musl, MSRV, feature-flag and cargo-deny checks run on the nightly schedule and by hand;
 # the non-duplicated ones (`musl`, `msrv`, `features`, `deny`) also run on `v*` tags (release.yml
 # and release-arm.yml already test Linux x86_64, macOS, Windows and Linux aarch64 on tags).
-# Pull requests are not built here. See docs/ci.md.
+# Pull requests are not built here. See CONTRIBUTING.md.
 # tools/local-ci.sh reads RUST_STABLE and FUZZ_NIGHTLY from this file (one line each, two-space indent).
 name: CI
 on:

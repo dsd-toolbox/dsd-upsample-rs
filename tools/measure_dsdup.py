@@ -5,7 +5,7 @@
 Thin project driver around the generic tools in tools/measure/: it renders the test
 signals, runs the dsd-upsample CLI (orders 5-8, DSD64/128/256) and SoX-DSD (sdm-4/6/8,
 clans-4..8, a few trellis settings) on them, analyses every output with the reference
-decoder, and writes the tables and SVG plots for docs/measurements-dsd.md.
+decoder, and writes tables and SVG plots (docs/quality.md shows a part of them).
 
     python tools/measure_dsdup.py run --work DIR [--ours BIN] [--sox BIN] [--jobs N] [--only GROUP]
     python tools/measure_dsdup.py report --work DIR [--assets docs/assets/measurements]

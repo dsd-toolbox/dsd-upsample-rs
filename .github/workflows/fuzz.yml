@@ -1,6 +1,6 @@
 # Fuzz targets with a time budget. The nightly schedule runs 1800 seconds each. A v* tag or a
 # hand start runs 300 seconds each. Never runs on push to main or on pull requests.
-# Pull requests run 60 seconds; see docs/ci.md.
+# Pull requests run 60 seconds; see CONTRIBUTING.md.
 name: Fuzz
 on:
   push:

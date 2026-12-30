@@ -2,7 +2,7 @@
 
 Generic, standalone tools for measuring a DSD modulator under test (PCM in, DSD out) at file
 level: test signals, a reference software decoder (Archimago's "perfect DAC" method), FFT analysers, a bit-density
-check and SVG plots. They follow the dsd-measure footprint (class B, tests 6 to 12, 18 and
+check and SVG plots. They follow the footprint of audioproof (then named dsd-measure) (class B, tests 6 to 12, 18 and
 19). They import nothing from this repository's crates; the only dependencies are NumPy,
 SciPy and Matplotlib. Licence: MIT OR Apache-2.0.
 
