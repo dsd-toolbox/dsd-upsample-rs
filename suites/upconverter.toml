@@ -322,3 +322,87 @@ paths = ["DSD64 to DSD256"]
 min_db = -0.4
 max_db = 0.2
 decision = "docs/quality.md#decisions"
+
+# After 0.4.2: the command's default at DSD64 moved from order 6 to crfb-dsd64-h144 (docs/quality.md#decisions).
+# Part (a) names --order 6 and is unaffected. Measured with v0.4.2 against the build that moved the default;
+# changes and entries made as for 0.1.0-rc2 above.
+#
+#   Metric               Conversion       q 44.1   q 48     f 44.1   f 48     entry (dB)
+#   SINAD                PCM to DSD64     +16.58   +16.77   +16.73   +16.75   +16.3 to +17.1
+#   THD                  PCM to DSD64     -20.63   -22.63   -20.73   -22.47   -22.9 to -20.3
+#   Noise floor, A-wtd   PCM to DSD64     -24.55   -24.63   -24.56   -24.44   -24.9 to -24.1
+#   Dynamic range, A-wtd PCM to DSD64     +24.19   +16.33   +16.79   +17.16   +16.0 to +24.5
+#
+# Each entry stands twice: main still has the version 0.4.2 until the release that ships the change, 0.5.0, is prepared.
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["sinad_db"]
+paths = ["PCM to DSD64"]
+min_db = 16.3
+max_db = 17.1
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["thd_db"]
+paths = ["PCM to DSD64"]
+min_db = -22.9
+max_db = -20.3
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["noise_a_dbfs"]
+paths = ["PCM to DSD64"]
+min_db = -24.9
+max_db = -24.1
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["dr_a_db"]
+paths = ["PCM to DSD64"]
+min_db = 16.0
+max_db = 24.5
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["sinad_db"]
+paths = ["PCM to DSD64"]
+min_db = 16.3
+max_db = 17.1
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["thd_db"]
+paths = ["PCM to DSD64"]
+min_db = -22.9
+max_db = -20.3
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["noise_a_dbfs"]
+paths = ["PCM to DSD64"]
+min_db = -24.9
+max_db = -24.1
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["dr_a_db"]
+paths = ["PCM to DSD64"]
+min_db = 16.0
+max_db = 24.5
+decision = "docs/quality.md#decisions"

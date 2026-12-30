@@ -29,13 +29,17 @@ import time
 CASES = [  # name, source, extra args
     ("DSD64 to DSD256, all threads", "d64", ["--rate", "256"]),
     ("DSD64 to DSD128, all threads", "d64", ["--rate", "128"]),
-    ("44.1 kHz PCM to DSD64, all threads", "p44", ["--rate", "64"]),
+    # the same modulator in both builds: 0.4.2 and earlier have order 6 as the DSD64 default, later ones do not
+    ("44.1 kHz PCM to DSD64 order 6, all threads", "p44", ["--rate", "64", "--order", "6"]),
     ("44.1 kHz PCM to DSD128, all threads", "p44", ["--rate", "128"]),
     ("44.1 kHz PCM to DSD256, all threads", "p44", ["--rate", "256"]),
     ("176.4 kHz PCM to DSD256, all threads", "p176", ["--rate", "256"]),
     ("DSD64 to DSD256, one thread", "d64", ["--rate", "256", "--single-thread"]),
     ("44.1 kHz PCM to DSD128, one thread", "p44", ["--rate", "128", "--single-thread"]),
 ]
+# Measured and printed, not judged: the builds' defaults differ, so the change is the price of a decision
+# (docs/quality.md, Decisions). Move it to CASES once the previous release has the same default.
+NOT_JUDGED = [("44.1 kHz PCM to DSD64 at the defaults", "p44", ["--rate", "64"])]
 SECONDS = 60
 
 
@@ -81,7 +85,8 @@ def main():
     j0, c0, t0 = cpu_jiffies(), own_children(), time.time()
     bad, against_fastest = [], []
     builds = [("old", old), ("new", new)] + ([("fastest", fast_cli)] if fastest else [])
-    for name, s, extra in CASES:
+    for name, s, extra in CASES + NOT_JUDGED:
+        judged = (name, s, extra) in CASES
         times = {which: [] for which, _ in builds}
         for i in range(reps):
             for which, exe in builds:
@@ -94,13 +99,13 @@ def main():
                 os.remove(o)
         r = {"case": name, **{f"{k}_best": max(v) for k, v in times.items()}, **{f"{k}_median": statistics.median(v) for k, v in times.items()}}
         r["change_median_pct"] = change_pct(times, "old")
-        if fastest:
+        if fastest and judged:
             r["change_to_fastest_pct"] = change_pct(times, "fastest")
             against_fastest.append((name, r["change_to_fastest_pct"]))
-        r["pass"] = r["change_median_pct"] >= -slower
+        r["pass"] = r["change_median_pct"] >= -slower if judged else None
         res["cases"].append(r)
-        print(f"{name:44s} old {r['old_best']:6.2f}/{r['old_median']:6.2f}  new {r['new_best']:6.2f}/{r['new_median']:6.2f}  {r['change_median_pct']:+.2f} %  {'ok' if r['pass'] else 'SLOWER'}", flush=True)
-        if not r["pass"]:
+        print(f"{name:44s} old {r['old_best']:6.2f}/{r['old_median']:6.2f}  new {r['new_best']:6.2f}/{r['new_median']:6.2f}  {r['change_median_pct']:+.2f} %  {'not judged' if not judged else 'ok' if r['pass'] else 'SLOWER'}", flush=True)
+        if r["pass"] is False:
             bad.append(name)
     wall = time.time() - t0
     foreign = ((cpu_jiffies() - j0) - (own_children() - c0)) / os.sysconf("SC_CLK_TCK") / wall

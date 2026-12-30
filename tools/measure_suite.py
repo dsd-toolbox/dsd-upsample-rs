@@ -84,6 +84,8 @@ def analyse(path):
 
 
 def order_label(mult, order):
+    if mult == 64:  # there the command's default is another modulator (docs/quality.md)
+        return str(order)
     return f"{order} (default)" if DEFAULT_ORDER[mult] == order else str(order)
 
 

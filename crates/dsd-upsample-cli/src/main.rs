@@ -6,11 +6,12 @@
 mod args;
 
 use args::{
-    before_end, builtin_preset, options_with, parse_preset, printable, shown, split, usage, Args,
-    Fail, Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
+    before_end, builtin_preset, for_input, options_with, parse_preset, printable, shown, split,
+    usage, Args, Fail, Preset, BUILTIN_PRESETS, PRESET_MAX_BYTES,
 };
 use dsd_upsample::dsd2pcm::progress::FnProgress;
 use dsd_upsample::dsd2pcm::wav::WavFormat;
+use dsd_upsample::modulator::InputBound;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::{convert_file_to, Container, FileOutput, Options, Output, Room};
 use std::ffi::OsString;
@@ -32,11 +33,11 @@ const USAGE: &str = "usage:
   dsd-upsample gen OUT.wav [--fs HZ] [--freq HZ] [--level DB] [--seconds S] [--channels N] [--bits 16|24|32|f32|f64]
 
 IN is DSF, DFF (DSD64..DSD256), WAV or FLAC (44.1, 88.2, 176.4, 352.8 kHz, or 48, 96, 192, 384 kHz, which are
-resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them; at 512 use order 6 (default) or higher, order 5 misses one of our quality limits there (noise from 50 to 100 kHz). DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7.
+resampled by 147/160 first); --rate 64 needs PCM input. --rate 512 and 1024 (DSD512, DSD1024) write 339 and 677 MB per stereo minute; few players and DACs accept them; at 512 use order 6 (default) or higher, order 5 misses one of our quality limits there (noise from 50 to 100 kHz). DSD output format follows the OUT extension (.dsf or .dff). Defaults: --order 6, --limit 0.51, --gain -6 (0 for PCM output). --rate 128 accepts --order 5 to 7. At --rate 64 without --order and --limit the default is --modulator crfb-dsd64-h144.
 The default gain leaves 6 dB of headroom: PCM true peaks up to +6 dBTP and DSD up to 100 % modulation are not limited. A higher --gain is louder; samples above the limit are then limited and counted.
-The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input: 118.2, 157.1 and
+The modulator's noise-shaping zeros lie over 0-20 kHz (1 kHz SINAD at -3 dB SACD, 64-bit float input, order 6: 118.2, 157.1 and
 195.8 dB at DSD64, DSD128 and DSD256; 188.0 dB at DSD256 from a 32-bit source).
---modulator picks the modulator (default crfb; second-order and crfb-dsd64-h144 ignore --order; crfb-dsd64-h144 is DSD64 only; DSD output only; --list-modulators). --bound selects how input above --limit is held before the crfb or crfb-dsd64-h144 loop (clip, the default; hard, a short pullback ceiling; soft, a smooth gain-reduction limiter; a channel that stays within ±limit is byte-identical in all three, while after an excursion in-range samples are also reduced during hold and release). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#filter-presets). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
+--modulator picks the modulator (default crfb, at --rate 64 crfb-dsd64-h144; second-order and crfb-dsd64-h144 ignore --order; crfb-dsd64-h144 is DSD64 only; DSD output only; --list-modulators). --bound selects how input above --limit is held before the crfb or crfb-dsd64-h144 loop (clip, the default, except crfb-dsd64-h144 from input above 48 kHz, where it is soft; hard, a short pullback ceiling; soft, a smooth gain-reduction limiter; a channel that stays within ±limit is byte-identical in all three, while after an excursion in-range samples are also reduced during hold and release). --filter picks the audio-band filter (default linear: minimum phase, an apodizing filter, or a very long sinc; DSD output only, see https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#filter-presets). --preset reads a small settings file (lines key = value: rate, filter, order, gain, limit; # starts a comment) or a built-in one (compact, reference, minimum-phase, apodizing, long-sinc); options on the command line override it, and --rate is then optional.
 DSD64 input is decimated with a 140 dB Kaiser filter; --cutoff selects dsd2pcm's
 filters instead (the PCM-output filters; PCM output default 40). gen levels are dB re 0 dB SACD for DSD (at most +3.1, the Super Audio CD peak level; above 0 a second-order modulator makes the tone, with more noise in the audio band) and
 dBFS for WAV. With --out-dir, every IN is converted to DIR/<name>.<format> (default dsf,
@@ -147,11 +148,7 @@ fn install_cancel_handler() {
 }
 
 /// The report of one conversion, as printed lines.
-fn report(
-    rep: &dsd_upsample::Report,
-    secs: f64,
-    bound: dsd_upsample::modulator::InputBound,
-) -> String {
+fn report(rep: &dsd_upsample::Report, secs: f64, bound: InputBound) -> String {
     let mut s = format!(
         "{} Hz -> {} Hz: {:.2} s of audio in {:.2} s, {:.2}x real time",
         rep.in_rate,
@@ -209,11 +206,7 @@ fn limited_of(rep: &dsd_upsample::Report) -> u64 {
 
 /// The summary line for limited samples: their count and share. `None` when nothing was
 /// limited, so that every limited sample shows in the normal output, however few.
-fn limited_line(
-    limited: u64,
-    of: u64,
-    bound: dsd_upsample::modulator::InputBound,
-) -> Option<String> {
+fn limited_line(limited: u64, of: u64, bound: InputBound) -> Option<String> {
     if limited == 0 {
         return None;
     }
@@ -224,7 +217,7 @@ fn limited_line(
     } else {
         format!("{pct:.1e}")
     };
-    let what = if bound == dsd_upsample::modulator::InputBound::Clip {
+    let what = if bound == InputBound::Clip {
         "were above the input limit"
     } else {
         "were limited (above the input limit or held after an excursion)"
@@ -375,6 +368,16 @@ fn load_preset(a: &Args) -> Result<Option<Preset>, Fail> {
     parse_preset(&text).map(Some).map_err(bad)
 }
 
+/// The settings for the input `inp` ([`for_input`]). An input that cannot be opened here is
+/// refused, or salvaged, by the conversion itself.
+fn options_for(a: &Args, o: &Options, inp: &Path) -> Options {
+    let rate = match dsd_upsample::io::open_input(inp) {
+        Ok(dsd_upsample::io::Input::Pcm(r)) => Some(r.info().sample_rate),
+        _ => None,
+    };
+    for_input(a, o, rate)
+}
+
 fn run_convert(a: &Args) -> Result<(), Fail> {
     let preset = load_preset(a)?;
     let mut o = options_with(a, preset.as_ref())?;
@@ -425,6 +428,7 @@ fn run_convert(a: &Args) -> Result<(), Fail> {
     file.no_overwrite = !overwrite;
     file.salvage_note = a.flag("--salvage-note");
     let t = Instant::now();
+    let o = options_for(a, &o, inp);
     let rep = convert_file_to(
         inp,
         out,
@@ -659,8 +663,9 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
     let stopped = std::sync::atomic::AtomicUsize::new(0);
     let converted = std::sync::atomic::AtomicUsize::new(0);
     let damaged = std::sync::atomic::AtomicUsize::new(0);
-    // limited samples, samples, and files with limited samples
-    let limited = std::sync::Mutex::new((0u64, 0u64, 0usize));
+    // limited samples, samples, files with limited samples, and the bound the total line names:
+    // the inputs' own, or the first other than `clip` among those with limited samples
+    let limited = std::sync::Mutex::new((0u64, 0u64, 0usize, o.input_bound));
     let audio = std::sync::Mutex::new(0.0f64);
     let t = Instant::now();
     std::thread::scope(|s| {
@@ -691,6 +696,7 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                     }
                     true
                 });
+                let o = &options_for(a, o, inp);
                 match convert_file_to(inp, out, o, &file, &mut tick, &CANCEL) {
                     Ok(rep) => {
                         converted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -699,7 +705,12 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
                             let mut l = limited.lock().expect("lock");
                             l.0 += limited_total(&rep);
                             l.1 += limited_of(&rep);
-                            l.2 += usize::from(limited_total(&rep) > 0);
+                            if limited_total(&rep) > 0 {
+                                l.2 += 1;
+                                if l.3 == InputBound::Clip {
+                                    l.3 = o.input_bound;
+                                }
+                            }
                         }
                         let warning = limit_warning(&rep);
                         if rep.damaged() {
@@ -778,8 +789,8 @@ fn run_batch(a: &Args, o: &Options) -> Result<(), Fail> {
         secs,
         audio / secs.max(1e-9)
     );
-    let (lim, of, files) = *limited.lock().expect("lock");
-    if let Some(l) = limited_line(lim, of, o.input_bound) {
+    let (lim, of, files, bound) = *limited.lock().expect("lock");
+    if let Some(l) = limited_line(lim, of, bound) {
         eprintln!("{l} ({files} of {converted} converted files)");
     }
     // Interrupted only if Ctrl-C stopped a conversion or kept one from starting; a Ctrl-C

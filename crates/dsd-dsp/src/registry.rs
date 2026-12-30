@@ -149,7 +149,7 @@ const MODULATORS: [Entry; 3] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb-dsd64-h144",
-        description: "DSD64 only: CRFB order 7, audio-band zeros 0 to 20 kHz, H_inf 1.44; the order option does not apply",
+        description: "DSD64 only: CRFB order 7, audio-band zeros 0 to 20 kHz, H_inf 1.44; the order option does not apply; the command's default at DSD64",
         source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
         figures: "docs/quality.md",
         gate_exception: None,
