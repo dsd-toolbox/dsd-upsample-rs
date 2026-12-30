@@ -22,8 +22,11 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
 from scipy import signal
@@ -309,28 +312,50 @@ def sha1(path):
     return h.hexdigest()
 
 
-def fetch_one(item):
-    f, music = item
+def fetch_one(f, music, tries=4):
+    """Download one file unless it is there already; a server that says "too many requests" is given time."""
     dst = os.path.join(music, f["file"])
-    if not (os.path.exists(dst) and sha1(dst) == f["sha1"]):
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        req = urllib.request.Request(f["url"], headers={"User-Agent": "dsd-upsample-passages/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as w:
-            shutil.copyfileobj(r, w)
-        if sha1(dst + ".part") != f["sha1"]:
-            os.remove(dst + ".part")
-            raise ValueError(f"{f['file']}: the download is not the file the list names")
-        os.replace(dst + ".part", dst)
-    return f["file"]
+    if os.path.exists(dst) and sha1(dst) == f["sha1"]:
+        return
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    req = urllib.request.Request(f["url"], headers={"User-Agent": "dsd-upsample-passages/1.0"})
+    for left in reversed(range(tries)):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as w:
+                shutil.copyfileobj(r, w)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or not left:
+                raise
+            wait = e.headers.get("Retry-After", "")
+            time.sleep(min(int(wait), 60) if wait.isdigit() else 15)
+    if sha1(dst + ".part") != f["sha1"]:
+        os.remove(dst + ".part")
+        raise ValueError("the download is not the file the list names")
+    os.replace(dst + ".part", dst)
+
+
+def fetch_host(files, music):
+    """The files of one server, one after the other. Returns how many are missing."""
+    missing = 0
+    for f in files:
+        try:
+            fetch_one(f, music)
+            print("have", f["file"], flush=True)
+        except (OSError, ValueError) as e:
+            missing += 1
+            print(f"MISSING {f['file']}: {e}", file=sys.stderr, flush=True)
+    return missing
 
 
 def cmd_fetch(a):
     with open(a.list) as f:
         files = json.load(f)["files"]
-    with ProcessPoolExecutor(min(a.jobs, 3)) as ex:  # a few at a time: these are free archives
-        for name in ex.map(fetch_one, [(f, a.music) for f in files]):
-            print("have", name)
-    return 0
+    hosts = {}
+    for f in files:
+        hosts.setdefault(urllib.parse.urlsplit(f["url"]).netloc, []).append(f)
+    with ThreadPoolExecutor(len(hosts)) as ex:
+        return 2 if sum(ex.map(fetch_host, hosts.values(), [a.music] * len(hosts))) else 0
 
 
 def try_levels(path):
