@@ -131,14 +131,16 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
 ## Functions
 
 - **Settings:** one struct, `dsdup_settings`, filled with the defaults by `dsdup_settings_init` (order 6 at every rate;
-  the command has another default at DSD64). Its fields are
+  the command has other defaults at DSD64 and DSD128). Its fields are
   the options of the command: output rate, order, gain, input limit, cutoff, filter (`DSDUP_FILTER_LINEAR`,
   `_MINIMUM`, `_APODIZING`, `_LONG`), modulator (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
-  `DSDUP_MODULATOR_CRFB_DSD64_H144`, or a name in `modulator_name`, which wins when it is not empty), dither,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`, or a name in `modulator_name`, which wins when it is not empty), dither,
   threads and no overwrite. There is no field for the command's `--bound` yet: the C interface always uses
   `clip`. `DSDUP_MODULATOR_CRFB_DSD64_H144` is for DSD64 output only, and input over full scale at 176.4 kHz and
   above can overload it: check `clipped` and `resets` in the counters of the report or of
   `dsdup_stream_counters` ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
+  The same holds for `DSDUP_MODULATOR_CRFB_DSD128_H144`, for DSD128 output only
+  ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)).
 - **A whole file:** `dsdup_convert_file`, with an optional progress callback that can cancel and an optional
   report. The output goes to a hidden temporary file next to it and is renamed on success. An error or a
   cancel leaves no partial file. An existing output is replaced by the complete new one, unless `no_overwrite`

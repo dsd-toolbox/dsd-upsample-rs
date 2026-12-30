@@ -1,6 +1,6 @@
 # Research: how the converter can get better
 
-Status: research. Nothing in the converter changed. Measured on 30 December 2026 on Linux x86_64 with the
+Status: research. One result is in the converter: the default at DSD128 (experiment 4). Measured on 30 December 2026 on Linux x86_64 with the
 modulator alone, unless a line says otherwise. This is a first part; [what is left](#what-is-left) is at the end.
 
 In short:
@@ -11,6 +11,8 @@ In short:
   silence gets 2.7 dB more noise from 20 to 100 kHz. The limit was 1 dB, so it is not an option of the converter.
 - **A second trial, in the converter itself, came to the same end.** Silence after music is quieter with look-ahead on
   average, but in about one case of three it is up to 2.7 dB louder.
+- **At DSD128 a better noise filter costs almost nothing.** Order 7 with H_inf 1.44 has less noise than order 6 in every band
+  up to 100 kHz and is stable behind the soft bound. It is the new default there.
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
 - **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
@@ -319,6 +321,51 @@ the same input, gain and input bound. "Noise" is read from the bit stream.
 
 A candidate becomes the default only if it meets all of them.
 
+**Candidates.** Orders 6 to 8, zeros over 0 to 20 kHz, some with one zero pair moved above the audio band (last rows). From the
+modulator alone, dBFS; "tone" is 1 kHz at 0 dB SACD, "endings" the loudest of the 48:
+
+| Order, H_inf | SINAD (dB) | 20 to 50 kHz, tone | 50 to 100 kHz, tone | 100 kHz to 1 MHz, tone | 50 to 100 kHz, silence | 50 to 100 kHz, endings |
+|---|--:|--:|--:|--:|--:|--:|
+| 6, 1.36 (reference) | 159.8 | −94.0 | −52.7 | −10.3 | −60.1 | −49.9 |
+| 7, 1.36 (`--order 7`) | 173.3 | −95.1 | −47.3 | −10.3 | −59.7 | −45.4 |
+| 6, 1.44 | 167.1 | −101.0 | −59.9 | −9.2 | −66.2 | −58.5 |
+| 6, 1.48 | 169.8 | −103.8 | −62.7 | −8.7 | −68.5 | −61.7 |
+| 7, 1.40 | 177.6 | −99.4 | −52.0 | −9.7 | −58.5 | −51.0 |
+| 7, 1.42 | 179.8 | −101.3 | −53.9 | −9.4 | −60.2 | −53.4 |
+| **7, 1.44** | 181.8 | −103.3 | −56.0 | −9.1 | −62.1 | −55.5 |
+| 7, 1.46 | 183.5 | −105.3 | −57.9 | −8.9 | −63.4 | −57.8 |
+| 7, 1.48 | 185.2 | −106.9 | −59.7 | −8.6 | −65.2 | −59.5 |
+| 7, 1.44, a pair at 30 kHz | 164.8 | −107.0 | −56.8 | −9.2 | −63.1 | −56.3 |
+| 7, 1.48, a pair at 30 kHz | 168.4 | −110.6 | −60.4 | −8.6 | −66.1 | −60.3 |
+| 8, 1.44, a pair at 50 kHz | 169.6 | −118.5 | −53.8 | −9.2 | −59.0 | −53.5 |
+| 8, 1.48, a pair at 50 kHz | 173.7 | −122.8 | −58.1 | −8.6 | −63.2 | −58.1 |
+| 8, 1.48, a pair at 60 kHz | 170.2 | −111.7 | −59.5 | −8.7 | −65.1 | −59.6 |
+
+`--order 7` has up to 6.5 dB more noise from 50 to 100 kHz (tone at −60 dB SACD), where 1 dB is allowed. With H_inf 1.40 order 7 still has 1.5 dB more
+(limit 3) and 1.7 dB more in the median of the endings (limit 5). H_inf 1.48 overloads once on steps at twice full scale behind the
+soft bound, and limit 6 allows none. H_inf 1.46 was not tried on that input. So the choice fell on order 7 with H_inf 1.44, the design of
+the DSD64 default, and it went into the converter as `crfb-dsd128-h144` with the soft bound.
+
+**Result, against each limit**
+
+| Limit | `crfb-dsd128-h144` against order 6 | Met |
+|---|---|---|
+| 1. SINAD at 0 / −6 dB SACD | +22.0 / +22.6 dB, modulator alone; +13.6 dB at 0 dB SACD through the whole converter | yes |
+| 1. Strongest idle line | −193.5 against −160.9 dBFS | yes |
+| 1. Music, audible band | 3.5 to 27.6 dB less error on the 11 free passages, 15.0 dB on average | on the free passages |
+| 2. 20 to 50 kHz | tone at 0 / −6 / −60 dB SACD: 9.3 / 9.4 / 8.8 dB less; silence: 8.2 dB less; quiet parts of music: 0.0 to 9.4 dB less | yes |
+| 3. 50 to 100 kHz | tone: 3.3 / 3.7 / 2.9 dB less; silence: 2.0 dB less; quiet parts of music: 2.8 to 5.4 dB less | yes |
+| 4. 100 kHz to 1 MHz | at most 1.2 dB more | yes |
+| 5. 48 endings, loudest / median | 20 to 50 kHz: 10.6 / 8.0 dB less; 50 to 100 kHz: 5.5 / 2.4 dB less | yes |
+| 6. Stability | no clipped state, no reset | yes |
+| 7. Time | 1.06 to 1.08 times (medians of 9 runs; 44.1 and 96 kHz PCM, DSD64) | yes |
+| 8. audioproof | dynamic range to 20 kHz +18.0 dB, to 100 kHz +1.3 dB; THD+N 22.9 dB lower | yes |
+
+**On music the gain is smaller where the measurement ends.** The comparison of a passage with its source has an error of its own of about
+−150 dBFS ([tools/passages](../../tools/passages/README.md#what-is-measured)). On the loud passages order 6 is already within 2 to 13 dB
+of that, and the new modulator reaches it. In quiet passages order 6 is at −122 to −125 dBFS, and there the gain is 26 to 28 dB. The same explains the passages where
+`--order 7` seemed to give nothing.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
@@ -330,6 +377,8 @@ A candidate becomes the default only if it meets all of them.
 | A prediction term in the cost of look-ahead, for power at a quarter and at half of the rate | more noise from 20 to 100 kHz in silence at every weight | this page |
 | Look-ahead with a weighted quantiser error | more noise from 20 to 100 kHz, in both directions | this page |
 | The 8 cheapest paths behind the soft bound, in the converter itself | 5 dB better in the audio band; up to 2.7 dB more noise from 20 to 100 kHz in silence after about one signal in three; 17 times the time | this page |
+| Order 7 with H_inf 1.48 at DSD128 | one overload at twice full scale even behind the soft bound | this page |
+| Orders 7 and 8 at DSD128 with a zero pair above the audio band (30 to 60 kHz) | 12 to 17 dB less SINAD than order 7 without it; 4 to 16 dB less noise from 20 to 50 kHz, but at most 1 dB less from 50 to 100 kHz | this page |
 | 80-bit arithmetic in the modulator | no gain up to DSD512 | this page |
 
 ## Next steps, by gain for the effort
@@ -346,8 +395,7 @@ Each needs its own issue and the full stability tests of the whole converter. No
 4. **Recovery after an overload.** In the runs above order 7 with H_inf 1.44 shows millions of clipped samples with few resets. The
    reset waits for 64 clipped samples in a row, so a loop that clips often but not in a row may never be reset. That
    reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
-5. **DSD128: order 7 as the default.** 13 dB more SINAD, but below the noise of a 24-bit file. Only if step 1 shows
-   that the soft bound is safe.
+5. **DSD128: order 7 as the default.** Done with H_inf 1.44, see experiment 4.
 
 ## A like-for-like test plan
 
@@ -396,6 +444,10 @@ cargo build --release --manifest-path tools/trellis-proto/Cargo.toml
 python3 tools/modulator/research.py control --cfgs plain,p8d8,p8d16,p8d32,p8d48
 python3 tools/modulator/research.py lookahead --designs 6:1.36,7:1.44,7:1.5,7:1.6,8:1.42,8:1.5 --cfgs plain,p4d32,p8d32
 python3 tools/modulator/research.py lookahead --rate 128 --designs 6:1.36,7:1.36,7:1.44 --cfgs plain,p4d32
+python3 tools/modulator/research.py lookahead --rate 128 --designs 6:1.36,7:1.36,6:1.44,6:1.48,7:1.4,7:1.42,7:1.44,7:1.46,7:1.48 --cfgs plain
+python3 tools/modulator/research.py lookahead --rate 128 --designs 7:1.44:20000+30000,7:1.48:20000+30000,8:1.44:20000+50000,8:1.48:20000+50000,8:1.48:20000+60000 --cfgs plain
+python3 tools/modulator/research.py endings --rate 128 --designs 6:1.36,7:1.36,7:1.44 --cfgs plain
+python3 tools/modulator/dsd64_default.py target/release/dsd-upsample --rate 128
 python3 tools/modulator/research.py holds --designs 6:1.36,7:1.44,7:1.5,8:1.42,8:1.5 --cfgs plain,p4d32,p8d32
 python3 tools/modulator/research.py hot --designs 7:1.44 --cfgs plain,p4d32
 python3 tools/modulator/research.py speed --designs 7:1.44,7:1.5,8:1.5 --cfgs plain,p4d32,p8d32
