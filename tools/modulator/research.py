@@ -2,7 +2,7 @@
 """Measurements of docs/research/quality-directions.md (issue 25 on GitHub); not part of the product.
 
     cargo build --release --manifest-path tools/trellis-proto/Cargo.toml
-    python3 tools/modulator/research.py control|lookahead|holds|speed|floor|words [--rate 64]
+    python3 tools/modulator/research.py control|lookahead|silence|ccif|holds|hot|same|speed|floor|words [--rate 64]
         [--designs 7:1.44,7:1.6] [--cfgs plain,p8d32] [--secs 5] [--seeds 5] [--jobs 4]
 
 A design is ORDER:H_INF (zeros over 0 to 20 kHz). A configuration is `plain` (the loop of
@@ -16,6 +16,9 @@ and at half (b), at half (h) or at a quarter (q) of the sampling rate. A suffix 
   lookahead  SINAD, noise by band, strongest idle line, clipped states
   holds      the 16 signals of hold.py at --level, no input bound, --seeds seeds for the random ones
   hot        random steps and white noise at twice full scale behind the clip or the soft bound
+  silence    noise by band for exact zeros from the start, zeros after a tone of three levels, and 24-bit
+             dither, each in four windows of 2^20 (lowest, mean and highest); limit cycles depend on the start
+  ccif       19 and 20 kHz, each at -6 dB SACD: the lines at 1, 18 and 21 kHz
   same       whether the fast form of the search (used for p4 and p8) gives the bits of the general one
   speed      ns per output bit, one process at a time, best of 3
   floor      what the analysis reads for a tone that was never modulated, and for the default order 6
@@ -81,8 +84,8 @@ def parse_cfg(c):
             "--k", m[2], "--delay", m[3], *extra]
 
 
-def run(coef, cfg, gen, amp, fn, n, seed=1, limit=1e9, clip=1.5, bits=None, bound="clip", fast=None):
-    cmd = [BIN, "--coef", coef, *parse_cfg(cfg), "--gen", gen, "--amp", repr(amp), "--fn", repr(fn),
+def run(coef, cfg, gen, amp, fn, n, seed=1, limit=1e9, clip=1.5, bits=None, bound="clip", fast=None, fn2=0.0):
+    cmd = [BIN, "--coef", coef, *parse_cfg(cfg), "--gen", gen, "--amp", repr(amp), "--fn", repr(fn), "--fn2", repr(fn2),
            "--n", str(int(n)), "--seed", str(seed), "--limit", repr(limit), "--clip", repr(clip), "--bound", bound]
     if fast or (fast is None and re.match(r"p[48]d", cfg)):
         cmd.append("--fast")
@@ -166,9 +169,9 @@ def strongest_line(v, fs):
     return db(q[i]), i * df
 
 
-def bits_of(coef, cfg, gen, amp, fn, n, tmp):
+def bits_of(coef, cfg, gen, amp, fn, n, tmp, fn2=0.0):
     with tempfile.NamedTemporaryFile(dir=tmp, suffix=".bits") as tf:
-        st = run(coef, cfg, gen, amp, fn, n, bits=tf.name)
+        st = run(coef, cfg, gen, amp, fn, n, bits=tf.name, fn2=fn2)
         b = np.fromfile(tf.name, dtype=np.uint8)
     if len(b) != n:
         raise RuntimeError(f"{len(b)} bits for {n} samples")
@@ -207,6 +210,42 @@ def lookahead(job):
             worst = max(worst, (*strongest_line(v[SETTLE:], fs), lab))
             bad += st["clipped"]
         out.update(idle_dbfs=worst[0], idle_hz=worst[1], idle_input=worst[2], clipped=bad)
+    return out
+
+
+def silence(job):
+    rate, spec, cfg = job
+    fs, n = BASE * rate, (1 << 20) * (rate // 64)
+    out = dict(what="silence", rate=rate, design=spec, cfg=cfg, clipped=0)
+    bands = dict(n20k=(20, 2e4), n50k=(2e4, 5e4), n50_100k=(5e4, 1e5), n100k=(2e4, 1e5), n1m=(1e5, 1e6))
+    with tempfile.TemporaryDirectory() as tmp:
+        coef, _ = make(rate, spec, tmp)
+        # 24-bit dither held at 44.1 kHz, at the level it has after the default gain
+        kinds = [("zeros", "dc", 0.0, 0.0), ("dither24", "white", 0.25 * 2.0 ** -23, float(rate))]
+        kinds += [(f"after{a}", "burst", a, 1000.0 / fs) for a in (0.1, 0.3, 0.5)]
+        for name, gen, amp, fn in kinds:
+            v, st = bits_of(coef, cfg, gen, amp, fn, 4 * n + SETTLE, tmp)
+            out["clipped"] += st["clipped"]
+            res = {b: [] for b in bands}
+            for i in range(4):
+                p, df = kaiser_fft(v[SETTLE + i * n:SETTLE + (i + 1) * n], fs)
+                for b, (lo, hi) in bands.items():
+                    res[b].append(float(np.sum(cut(p, df, lo, hi))))
+            out[name] = {b: [round(db(x), 1) for x in (min(q), np.mean(q), max(q))] for b, q in res.items()}
+    return out
+
+
+def ccif(job):
+    rate, spec, cfg = job
+    fs, n = BASE * rate, points(rate)
+    k1, k2 = bin_of(rate, 19000.0), bin_of(rate, 20000.0)
+    out = dict(what="ccif", rate=rate, design=spec, cfg=cfg)
+    with tempfile.TemporaryDirectory() as tmp:
+        coef, _ = make(rate, spec, tmp)
+        v, st = bits_of(coef, cfg, "twotone", 0.5, k1 / n, n + SETTLE, tmp, fn2=k2 / n)
+    p, df = kaiser_fft(v[SETTLE:], fs)
+    out.update(tone=db(lines(p, k1)), at1k=db(lines(p, k2 - k1)), at18k=db(lines(p, 2 * k1 - k2)),
+               at21k=db(lines(p, 2 * k2 - k1)), clipped=st["clipped"])
     return out
 
 
@@ -256,7 +295,7 @@ def control(cfg):
 def speed(rate, spec, cfg):
     with tempfile.TemporaryDirectory() as tmp:
         coef, _ = make(rate, spec, tmp)
-        ns = min(run(coef, cfg, "sine", 0.3, 1000.0 / (BASE * rate), 1 << 22, fast=True)["ns_per_sample"] for _ in range(3))
+        ns = min(run(coef, cfg, "sine", 0.3, 1000.0 / (BASE * rate), 1 << 22, fast=not cfg.startswith("m"))["ns_per_sample"] for _ in range(3))
     return dict(what="speed", rate=rate, design=spec, cfg=cfg, ns=ns)
 
 
@@ -337,7 +376,7 @@ def floor(rate):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=["control", "lookahead", "holds", "hot", "same", "speed", "floor", "words"])
+    ap.add_argument("what", choices=["control", "lookahead", "silence", "ccif", "holds", "hot", "same", "speed", "floor", "words"])
     ap.add_argument("--rate", default="64")
     ap.add_argument("--designs", default="7:1.44")
     ap.add_argument("--cfgs", default="plain,p8d32")
@@ -366,6 +405,7 @@ def main():
                     put(words(r, d, tmp))
     else:
         fn, jobs = {"control": (control, cfgs), "lookahead": (lookahead, grid),
+                    "silence": (silence, grid), "ccif": (ccif, grid),
                     "holds": (holds, [(*g, a.secs, a.seeds, a.level) for g in grid]),
                     "hot": (hot, [(*g, a.secs, a.seeds, b) for g in grid for b in ("clip", "soft")])}[a.what]
         with ProcessPoolExecutor(a.jobs) as ex:

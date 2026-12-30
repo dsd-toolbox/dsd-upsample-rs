@@ -28,7 +28,7 @@
 //! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 8) or the plain loop in a
 //! form made for speed; the plain one has no reset.
 //!
-//! KIND: dc, sine, square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
+//! KIND: dc, sine, burst (a sine for 2^16 samples, then exact zeros), square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
 //! sample), white (uniform noise held for `fn` samples). FILE has `n` then the arrays a, g, b,
 //! c (one per line, whitespace separated), as written by `tools/modulator/trellis.py`.
 //! Prints one JSON line: counts, ns per sample, the largest state values.
@@ -344,6 +344,7 @@ struct Gen {
     ph2: f64,
     held: f64,
     left: i64,
+    count: u64,
     rng: Rng,
 }
 
@@ -353,6 +354,14 @@ impl Gen {
         let u = match self.kind.as_str() {
             "dc" => self.amp,
             "sine" => self.amp * (tau * self.phase).sin(),
+            "burst" => {
+                self.count += 1;
+                if self.count <= 1 << 16 {
+                    self.amp * (tau * self.phase).sin()
+                } else {
+                    0.0
+                }
+            }
             "square" => {
                 if self.phase < 0.5 {
                     self.amp
@@ -383,7 +392,7 @@ impl Gen {
             }
             k => panic!("unknown generator {k}"),
         };
-        if matches!(self.kind.as_str(), "sine" | "square" | "twotone") {
+        if matches!(self.kind.as_str(), "sine" | "burst" | "square" | "twotone") {
             self.phase += self.fnorm;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
@@ -449,6 +458,7 @@ fn main() {
         ph2: 0.0,
         held: 0.0,
         left: 0,
+        count: 0,
         rng: Rng(num(&args, "--seed", 1u64)),
     };
     let want_bits = arg(&args, "--bits");
