@@ -9,8 +9,15 @@
 //! cheapest path is output and survivors that disagree with it are dropped. K = 1 with D = 0
 //! is not the plain loop (it still picks the cheaper of two bits): `--mode plain` is.
 //!
+//! `--cost qerr` (issue 632) adds up the squared quantiser error (y - v)^2 instead of the states,
+//! and `--surv pattern` keeps one survivor per pattern of the last log2(K) bits instead of the K
+//! cheapest. Both follow the description Yohaku Craft published in dsd-upsample-rs issue 24 on
+//! GitHub (cost and survivor rule; the code here is our own); the cost is that of Janssen and
+//! Reefman's trellis modulators. `--bound soft` is the soft input bound of `modulator.rs`.
+//!
 //! ```text
 //! trellis --coef FILE --mode plain|trellis [--k K] [--delay D] [--rho R] [--clip 1.5]
+//!         [--cost state|qerr] [--surv best|pattern] [--bound clip|soft]
 //!         [--limit 0.51] [--reset-run 64] [--bits OUT] --gen KIND --amp A [--fn F] [--fn2 F2]
 //!         [--seed S] --n N
 //! ```
@@ -64,6 +71,45 @@ struct Path {
     cost: f64,
     hist: u64,
     clipped: bool,
+}
+
+/// Added to the cost of a path whose states were clipped (`--cost qerr`), so that a path that
+/// left the linear loop wins only when every path did.
+const CLIP_PENALTY: f64 = 1e3;
+
+/// The soft input bound of `modulator.rs` for finite input: hold 0.8 of the limit for 1 ms at
+/// DSD64, then release with a time constant of 10 ms.
+struct Soft {
+    gain: f64,
+    left: u32,
+}
+
+impl Soft {
+    fn next(&mut self, u: f64, lim: f64, limited: &mut u64) -> f64 {
+        let (hold, m) = (0.8 * lim, u.abs());
+        if self.gain == 1.0 && m <= lim {
+            return u;
+        }
+        if m > lim {
+            self.gain = self.gain.min(hold / m);
+            self.left = 2822;
+            *limited += 1;
+            return u * self.gain;
+        }
+        if self.left > 0 {
+            self.left -= 1;
+            if m * self.gain > hold {
+                self.gain = hold / m;
+                *limited += 1;
+            }
+            return u * self.gain;
+        }
+        self.gain = 1.0 - (1.0 - self.gain) * (1.0 - 1.0 / 28224.0);
+        if self.gain >= 1.0 - 1e-9 {
+            self.gain = 1.0;
+        }
+        u * self.gain
+    }
 }
 
 struct Rng(u64);
@@ -195,6 +241,22 @@ fn main() {
     let reset_run: u32 = num(&args, "--reset-run", 64);
     let total: usize = num(&args, "--n", 1 << 20);
     assert!(k >= 1 && k <= MAXK && delay <= 62 && n <= MAXN);
+    let qerr = match arg(&args, "--cost").unwrap_or("state") {
+        "state" => false,
+        "qerr" => true,
+        v => panic!("bad --cost {v}"),
+    };
+    let pattern = match arg(&args, "--surv").unwrap_or("best") {
+        "best" => false,
+        "pattern" => true,
+        v => panic!("bad --surv {v}"),
+    };
+    let mut soft = match arg(&args, "--bound").unwrap_or("clip") {
+        "clip" => None,
+        "soft" => Some(Soft { gain: 1.0, left: 0 }),
+        v => panic!("bad --bound {v}"),
+    };
+    assert!(!pattern || k.is_power_of_two());
     let mut w = [1.0f64; MAXN];
     if let Some(s) = arg(&args, "--w") {
         for (i, t) in s.split(',').enumerate() {
@@ -238,7 +300,9 @@ fn main() {
 
     for t in 0..total {
         let u0 = gen.next();
-        let u = if u0.abs() <= limit {
+        let u = if let Some(b) = soft.as_mut() {
+            b.next(u0, limit, &mut limited)
+        } else if u0.abs() <= limit {
             u0
         } else {
             limited += 1;
@@ -280,6 +344,7 @@ fn main() {
 
         cand.clear();
         for p in paths.iter() {
+            let y = coef.c[n - 1] * p.x[n - 1] + coef.b[n] * u;
             for bit in 0..2u64 {
                 let v = if bit == 1 { 1.0 } else { -1.0 };
                 let mut nx = step(&coef, &p.x, u, v);
@@ -292,12 +357,32 @@ fn main() {
                     }
                     e += w[i] * nx[i] * nx[i];
                 }
+                if qerr {
+                    e = (y - v) * (y - v) + if cl { CLIP_PENALTY } else { 0.0 };
+                }
                 cand.push(Path {
                     x: nx,
                     cost: rho * p.cost + e,
                     hist: (p.hist << 1) | bit,
                     clipped: cl,
                 });
+            }
+        }
+        if pattern {
+            // One survivor per pattern of the last log2(K) bits: the cheapest with that pattern.
+            let mask = k as u64 - 1;
+            let mut i = 0;
+            while i < cand.len() {
+                let (h, c) = (cand[i].hist & mask, cand[i].cost);
+                let beaten = cand
+                    .iter()
+                    .enumerate()
+                    .any(|(j, q)| q.hist & mask == h && (q.cost < c || (q.cost == c && j < i)));
+                if beaten {
+                    cand.swap_remove(i);
+                } else {
+                    i += 1;
+                }
             }
         }
         // Keep the K cheapest (insertion selection; K is small).
