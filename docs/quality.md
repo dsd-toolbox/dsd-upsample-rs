@@ -230,6 +230,45 @@ rates are also checked on Linux and macOS arm64).
 3 dB louder: 976 conversions, no clipped modulator state and no reset. The 1.5 s version of the set runs with the
 tests of every change (`crates/dsd-upsample/tests/stability.rs`).
 
+## The DSD64 modulator `crfb-dsd64-h144`
+
+`--modulator crfb-dsd64-h144` is an optional modulator for DSD64 output only. It has the structure of the default
+modulator, a fixed order of 7, noise-shaping zeros from 0 to 20 kHz, and a noise transfer function whose largest
+gain (H_inf) is 1.44, where the default order 6 has 1.36. Its table is `crates/dsd-dsp/src/dsd64_h144_table.rs`,
+calculated by `tools/modulator/design.py`. Any other output rate is refused.
+
+Measured with audioproof's `modcheck` from PCM at the eight input rates from 44.1 to 384 kHz, at the default gain
+of −6 dB (added after 0.4.2):
+
+| Figure | `crfb-dsd64-h144` | Default, order 6 |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 132.1 to 132.2 dB | 107.8 to 108.2 dB |
+| THD+N, 1 kHz at 0 dB | −125.6 to −125.9 dB | |
+| Largest idle tone, 20 Hz to 20 kHz (limit −140 dBFS) | −171.8 to −172.2 dBFS | |
+| Noise 20 to 50 kHz | −59.0 dBFS | |
+| Noise 20 to 100 kHz | −32.2 dBFS | |
+| Noise 100 kHz to 1 MHz | +1.46 to +1.48 dBFS | |
+| Peak of a line during a slow DC ramp of 600 s | 12.7 to 13.1 dB | 17.9 to 18.0 dB |
+| Processor time | 1.04 to 1.13 times the default | 1 |
+
+An empty cell was not recorded for the default order in this measurement.
+
+**Stable within full scale.** With the default `--bound clip`, 66 legal signals at 48, 88.2, 96, 352.8 and 384 kHz
+clipped no modulator state and caused no reset, at the default gain and 3 dB louder. Nor did tones of 1, 10 and
+20 kHz at 0 dB SACD with `--gain 0`. `crates/dsd-upsample/tests/stability.rs` repeats this with every change,
+with 1.5 s per signal in a release build and 0.2 s in a debug build.
+
+**Over full scale it needs `--bound soft`.** White noise and random signs at twice full scale, 60 s with each of 5 seeds, at all
+eight input rates:
+
+| `--bound` | Gain −6 dB | Gain −3 dB |
+|---|---|---|
+| `soft` | no clipped state, no reset | no clipped state, no reset |
+| `hard` | 73 clipped samples and 1 reset at 176.4 kHz, 64 and 1 at 352.8 kHz, none at the other rates | 1246 and 12 at 176.4 kHz, 587 and 6 at 192 kHz, none at the other rates |
+| `clip` (default) | none up to 96 kHz; overloads from 176.4 to 384 kHz, up to 503,966 and 6111 (at 176.4 kHz) | none up to 96 kHz; overloads from 176.4 to 384 kHz, up to 1,915,101 and 23,453 (at 176.4 kHz) |
+
+The C interface has no setting for the bound yet and always uses `clip`.
+
 ## Next to SoX-DSD
 
 One comparison, measured on 24 November 2026. Both converters got the same 32-bit integer WAV sources at
@@ -356,11 +395,11 @@ lists each such change with its measured effect.
    first changed in rate by exactly 147/160 to the 44.1 kHz family, with one fixed filter of 58,241 taps (stop
    band −244.6 dB).
 2. **Gain and limit.** The gain is applied (−6 dB by default). More half-band ×2 stages bring the signal to the
-   output rate. Then come the optional dither and a hard limit at 0.51 of full modulation. A room-correction
-   filter, if given, is applied to the PCM signal before this, at the filter's own rate.
+   output rate. Then come the optional dither and a hard limit at 0.51 of full modulation (`--bound` chooses
+   another way to hold loud input). A room-correction filter, if given, is applied to the PCM signal before this, at the filter's own rate.
 3. **Modulator.** A one-bit sigma-delta modulator of order 5 to 8 turns the signal into DSD. Its noise-shaping
    zeros lie from 0 to 20 kHz. If its states overload, they are clipped, and after a run of clipped samples
-   it is reset; the report counts both. No accepted setting did either on the test signals.
+   it is reset; the report counts both. With this modulator no accepted setting did either on the test signals.
 
 Each stage has a whole-sample delay at the output rate, and the converter removes it, so the output starts at
 the same instant as the input and has exactly `input samples × output rate / input rate` samples.
@@ -422,5 +461,5 @@ The tables with a "Produced by" line come from `tools/measure_suite.py`, which n
 ## See also
 
 - [User guide](user-guide.md): what the report after each conversion means
-- [Options](options.md): `--order`, `--gain`, `--limit`, `--filter`, `--cutoff`, `--dither`
+- [Options](options.md): `--order`, `--modulator`, `--gain`, `--limit`, `--bound`, `--filter`, `--cutoff`, `--dither`
 - [CONTRIBUTING](../CONTRIBUTING.md): which tests run when

@@ -59,6 +59,7 @@ on a cut-off input and with Ctrl-C.
 example program checks both when it is compiled.
 
 **Other settings.** `Options::filter` takes a `FilterPreset`, `Options::modulator` a `ModulatorKind`,
+`Options::input_bound` a `modulator::InputBound` (the command's `--bound`),
 `Options::room` a `Room` (from `Room::from_file`, `Room::from_files` or `Room::new`) in an `Arc`, and
 `Options::salvage` turns on salvage mode for file conversions. The [user guide](user-guide.md) says what each
 one does.

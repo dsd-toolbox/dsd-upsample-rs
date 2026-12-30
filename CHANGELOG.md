@@ -4,6 +4,32 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Optional DSD64 modulator registry entry `crfb-dsd64-h144` (`ModulatorKind::CrfbDsd64H144`,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
+  H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).
+  Default (`crfb`, order 6, H_inf 1.36) and gate limits are unchanged. Refused outside DSD64;
+  accepts `--bound` (`Options::input_bound`), and requires `--bound soft` to avoid clipped states
+  and resets on over-full-scale wideband input at 176.4–384 kHz (the C interface has no input
+  bound setting yet and always uses `clip`).
+- Selectable input bound before the CRFB loop (`dsd_dsp::modulator::InputBound`,
+  `Options::input_bound`, CLI `--bound clip|hard|soft`). The default stays `clip` (hard clip to
+  `±limit`, unchanged). `hard` holds the ceiling below `limit` (`0.80 * limit`) for 1 ms after an
+  excursion; `soft` is a per-channel gain-reduction limiter holding peaks at `0.80 * limit` for
+  1 ms with a 10 ms exponential release time constant (reaching exact `1.0` after about 207 ms;
+  during release legal input within `±limit` is never re-armed or counted as limited). A channel
+  that stays within `±limit` produces byte-identical output under every mode; after an excursion,
+  in-range samples are also reduced during hold and release.
+
+### Fixed
+- With `no_overwrite`, a file system without hard links now uses a no-replace rename where the
+  platform supports it (`renameat2` with `RENAME_NOREPLACE` on Linux, `renameatx_np` with
+  `RENAME_EXCL` on macOS, `MoveFileExW` without replace on Windows, through `tempfile`).
+  Where none of those is available, the empty claim file's identity is checked right before the
+  rename and the rename is refused if it changed or was replaced; a tiny window remains.
+
 ## 0.4.2 - 2026-12-25
 
 **The command line no longer replaces an existing output file unless you ask with `--overwrite`.** This changes the

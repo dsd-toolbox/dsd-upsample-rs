@@ -9,7 +9,8 @@
 //! and scaled offline (tools/gen_tables.py); `tools/gen_tables.py` also checks this exact
 //! operation order against the toolbox's own simulator.
 //!
-//! Overload handling: the input is hard-limited, every state is clipped to `STATE_CLIP`,
+//! Overload handling: the input is bounded before the loop by [`InputBound`] (default:
+//! hard-clipped to `limit`), every state is clipped to `STATE_CLIP`,
 //! and if clipping persists for `reset_run(mult)` consecutive samples the states are reset
 //! to 0. Each event is counted. The run is a time rule: 64 samples (5.67 microseconds) at
 //! DSD256 and below, and the same time above it (128 at DSD512, 256 at DSD1024).
@@ -36,7 +37,8 @@ pub const fn reset_run(mult: u32) -> u32 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Counters {
-    /// Input samples hard-limited to the stable range.
+    /// Input samples bounded before the loop (with [`InputBound::Hard`] and during the hold
+    /// window of [`InputBound::Soft`], samples between `hold` and `limit` are counted too).
     pub limited: u64,
     /// Samples in which at least one integrator state was clipped.
     pub clipped: u64,
@@ -50,6 +52,211 @@ impl Counters {
         self.limited += o.limited;
         self.clipped += o.clipped;
         self.resets += o.resets;
+    }
+}
+
+/// How modulator input exceeding `limit` is held before the loop.
+///
+/// Every variant passes finite input within `±limit` unchanged when inactive, so a channel
+/// whose input stays within `±limit` produces the exact same bytes as [`InputBound::Clip`].
+/// After an excursion above `limit`, in-range samples are also reduced during hold (and
+/// release for [`InputBound::Soft`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub enum InputBound {
+    /// Hard clip to `±limit` (the default of every earlier release).
+    #[default]
+    Clip,
+    /// Hard pullback: once `|u| > limit`, hold the ceiling at `hold` (`<= limit`) for
+    /// `hold_samples`, then return to exact passthrough.
+    Hard {
+        /// Ceiling held while active, as a fraction of 100 % modulation.
+        hold: f64,
+        /// Samples to stay held at `hold` after an excursion.
+        hold_samples: u32,
+    },
+    /// Soft envelope limiter: once `|u| > limit`, drop a per-channel gain so peaks sit at
+    /// `hold` (`<= limit`), hold for `hold_samples`, then release exponentially back to
+    /// exact `1.0` with time constant `release_samples` (no `libm`; exact `1.0` is reached
+    /// after about `20.7 * release_samples`, ~207 ms at the default). During release, legal
+    /// input within `±limit` is never re-armed or counted as `limited`.
+    Soft {
+        /// Ceiling held while active, as a fraction of 100 % modulation.
+        hold: f64,
+        /// Samples to hold the reduced gain after an excursion.
+        hold_samples: u32,
+        /// Exponential release time constant in samples (`0` releases immediately; above
+        /// about `10^7` samples, `f64` rounding stops before the `1 - 1e-9` snap to `1.0`).
+        release_samples: u32,
+    },
+}
+
+impl InputBound {
+    /// Default hold ceiling ratio relative to `limit` for [`InputBound::Hard`] and
+    /// [`InputBound::Soft`].
+    pub const DEFAULT_HOLD_RATIO: f64 = 0.80;
+
+    /// Default hold window at DSD64 (1 ms at 2.8224 MHz), scaled with the output rate.
+    pub const fn hold_samples(mult: u32) -> u32 {
+        44_100u32.saturating_mul(mult) / 1000
+    }
+
+    /// Default release time constant at DSD64 (10 ms at 2.8224 MHz), scaled with the
+    /// output rate.
+    pub const fn release_samples(mult: u32) -> u32 {
+        44_100u32.saturating_mul(mult) / 100
+    }
+
+    /// The default hard pullback bound for DSD at `44.1 kHz x mult` with input `limit`.
+    pub fn default_hard(mult: u32, limit: f64) -> InputBound {
+        InputBound::Hard {
+            hold: limit * Self::DEFAULT_HOLD_RATIO,
+            hold_samples: Self::hold_samples(mult),
+        }
+    }
+
+    /// The default soft envelope bound for DSD at `44.1 kHz x mult` with input `limit`.
+    pub fn default_soft(mult: u32, limit: f64) -> InputBound {
+        InputBound::Soft {
+            hold: limit * Self::DEFAULT_HOLD_RATIO,
+            hold_samples: Self::hold_samples(mult),
+            release_samples: Self::release_samples(mult),
+        }
+    }
+}
+
+/// Per-channel state of [`InputBound`].
+#[derive(Clone, Copy, Debug)]
+struct BoundState {
+    mode: InputBound,
+    env_gain: f64,
+    hold_left: u32,
+}
+
+impl BoundState {
+    fn new(mode: InputBound) -> Self {
+        Self {
+            mode,
+            env_gain: 1.0,
+            hold_left: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.env_gain = 1.0;
+        self.hold_left = 0;
+    }
+
+    #[inline(always)]
+    fn clip_sample(u0: f64, lim: f64, limited: &mut u64) -> f64 {
+        if u0.abs() <= lim {
+            u0
+        } else {
+            *limited += 1;
+            if u0 > 0.0 {
+                lim
+            } else if u0 < 0.0 {
+                -lim
+            } else {
+                0.0
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn hard_sample(
+        &mut self,
+        u0: f64,
+        lim: f64,
+        hold: f64,
+        hold_len: u32,
+        limited: &mut u64,
+    ) -> f64 {
+        let mag = u0.abs();
+        if self.hold_left == 0 && mag <= lim {
+            return u0;
+        }
+        if !u0.is_finite() {
+            *limited += 1;
+            self.hold_left = hold_len;
+            return if u0 > 0.0 {
+                hold
+            } else if u0 < 0.0 {
+                -hold
+            } else {
+                0.0
+            };
+        }
+        if mag > lim {
+            *limited += 1;
+            self.hold_left = hold_len;
+            hold.copysign(u0)
+        } else {
+            self.hold_left -= 1;
+            if mag > hold {
+                *limited += 1;
+                hold.copysign(u0)
+            } else {
+                u0
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn soft_sample(
+        &mut self,
+        u0: f64,
+        lim: f64,
+        hold: f64,
+        hold_len: u32,
+        rel_coeff: f64,
+        limited: &mut u64,
+    ) -> f64 {
+        let mag = u0.abs();
+        if self.env_gain == 1.0 && mag <= lim {
+            return u0;
+        }
+        if !u0.is_finite() {
+            *limited += 1;
+            self.hold_left = hold_len;
+            let inf_gain = if lim > 0.0 { hold / lim } else { 0.0 };
+            return if u0 > 0.0 {
+                self.env_gain = inf_gain;
+                hold
+            } else if u0 < 0.0 {
+                self.env_gain = inf_gain;
+                -hold
+            } else {
+                0.0
+            };
+        }
+        if mag > lim {
+            let target = hold / mag;
+            if target < self.env_gain {
+                self.env_gain = target;
+            }
+            self.hold_left = hold_len;
+            *limited += 1;
+            return u0 * self.env_gain;
+        }
+        if self.hold_left > 0 {
+            self.hold_left -= 1;
+            if mag * self.env_gain > hold {
+                self.env_gain = hold / mag;
+                *limited += 1;
+            }
+            return u0 * self.env_gain;
+        }
+        if rel_coeff <= 0.0 {
+            self.env_gain = 1.0;
+            return u0;
+        }
+        self.env_gain = 1.0 - (1.0 - self.env_gain) * rel_coeff;
+        if self.env_gain >= 1.0 - 1e-9 {
+            self.env_gain = 1.0;
+            return u0;
+        }
+        u0 * self.env_gain
     }
 }
 
@@ -67,6 +274,7 @@ pub struct Modulator {
     c: [f64; 8],
     x: [f64; 8],
     limit: f64,
+    bound: BoundState,
     run: u32,
     reset_run: u32,
     /// Counts so far.
@@ -85,6 +293,7 @@ impl Modulator {
             c: [0.0; 8],
             x: [0.0; 8],
             limit,
+            bound: BoundState::new(InputBound::Clip),
             run: 0,
             reset_run: RESET_RUN,
             counters: Counters::default(),
@@ -103,6 +312,13 @@ impl Modulator {
         self
     }
 
+    /// Sets the input bound applied before the loop.
+    #[must_use]
+    pub fn with_bound(mut self, bound: InputBound) -> Modulator {
+        self.bound = BoundState::new(bound);
+        self
+    }
+
     /// Modulates `u` and appends one bit per sample (`true` = +1) through `emit`.
     pub fn run(&mut self, u: &[f64], emit: &mut impl FnMut(bool)) {
         match self.order {
@@ -115,23 +331,54 @@ impl Modulator {
 
     #[inline(always)]
     fn run_n<const N: usize>(&mut self, u: &[f64], emit: &mut impl FnMut(bool)) {
+        match self.bound.mode {
+            InputBound::Clip => self.run_loop::<N, 0>(u, 0.0, 0, 0.0, emit),
+            InputBound::Hard { hold, hold_samples } => {
+                let h = hold.min(self.limit).max(0.0);
+                self.run_loop::<N, 1>(u, h, hold_samples, 0.0, emit);
+            }
+            InputBound::Soft {
+                hold,
+                hold_samples,
+                release_samples,
+            } => {
+                let h = hold.min(self.limit).max(0.0);
+                let rel = if release_samples == 0 {
+                    0.0
+                } else {
+                    1.0 - 1.0 / f64::from(release_samples)
+                };
+                self.run_loop::<N, 2>(u, h, hold_samples, rel, emit);
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn run_loop<const N: usize, const MODE: u8>(
+        &mut self,
+        u: &[f64],
+        hold: f64,
+        hold_len: u32,
+        rel_coeff: f64,
+        emit: &mut impl FnMut(bool),
+    ) {
         let (a, g, b, c) = (self.a, self.g, self.b, self.c);
         let mut x = self.x;
         let lim = self.limit;
         for &u0 in u {
-            // Out of range or not a number: limited (NaN to 0); finite input in range
-            // passes unchanged.
-            let u = if u0.abs() <= lim {
-                u0
-            } else {
-                self.counters.limited += 1;
-                if u0 > 0.0 {
-                    lim
-                } else if u0 < 0.0 {
-                    -lim
-                } else {
-                    0.0
-                }
+            let u = match MODE {
+                0 => BoundState::clip_sample(u0, lim, &mut self.counters.limited),
+                1 => self
+                    .bound
+                    .hard_sample(u0, lim, hold, hold_len, &mut self.counters.limited),
+                _ => self.bound.soft_sample(
+                    u0,
+                    lim,
+                    hold,
+                    hold_len,
+                    rel_coeff,
+                    &mut self.counters.limited,
+                ),
             };
             let y = c[N - 1] * x[N - 1] + b[N] * u;
             let bit = y >= 0.0;
@@ -180,6 +427,7 @@ impl crate::registry::BitModulator for Modulator {
     fn reset(&mut self) {
         self.x = [0.0; 8];
         self.run = 0;
+        self.bound.reset();
     }
 }
 
@@ -343,6 +591,107 @@ mod tests {
             }
         });
         bytes
+    }
+
+    /// Direct `BoundState` test: after an excursion, `Hard` holds at `hold` for exactly
+    /// `hold_samples` and then returns to bit-identical passthrough.
+    #[test]
+    fn hard_recovers_to_exact_passthrough_after_hold() {
+        let lim = 0.51;
+        let hold = 0.408;
+        let hold_len = 16u32;
+        let mut bs = BoundState::new(InputBound::Hard {
+            hold,
+            hold_samples: hold_len,
+        });
+        let mut limited = 0u64;
+        assert_eq!(bs.hard_sample(0.6, lim, hold, hold_len, &mut limited), hold);
+        assert_eq!(limited, 1);
+        for _ in 0..hold_len {
+            assert_eq!(
+                bs.hard_sample(0.45, lim, hold, hold_len, &mut limited),
+                hold
+            );
+        }
+        assert_eq!(limited, 1 + u64::from(hold_len));
+        // Immediately after hold_samples, legal input within +-limit passes bit-identically.
+        let legal = 0.45f64;
+        let out = bs.hard_sample(legal, lim, hold, hold_len, &mut limited);
+        assert_eq!(out.to_bits(), legal.to_bits());
+        assert_eq!(limited, 1 + u64::from(hold_len));
+    }
+
+    /// Direct `BoundState` test: after one excursion, `Soft` releases back to exact `1.0`
+    /// even while fed a legal sine peaking at `0.50` (between `hold = 0.408` and `limit = 0.51`),
+    /// without re-arming the hold or counting legal samples as `limited`.
+    #[test]
+    fn soft_releases_under_legal_sine_above_hold() {
+        let lim = 0.51;
+        let hold = lim * InputBound::DEFAULT_HOLD_RATIO;
+        let hold_len = 100u32;
+        let rel_len = 1000u32;
+        let rel_coeff = 1.0 - 1.0 / f64::from(rel_len);
+        let mut bs = BoundState::new(InputBound::Soft {
+            hold,
+            hold_samples: hold_len,
+            release_samples: rel_len,
+        });
+        let mut limited = 0u64;
+        let y0 = bs.soft_sample(0.6, lim, hold, hold_len, rel_coeff, &mut limited);
+        assert!((y0 - hold).abs() < 1e-12);
+        assert_eq!(limited, 1);
+        for _ in 0..hold_len {
+            let y = bs.soft_sample(0.2, lim, hold, hold_len, rel_coeff, &mut limited);
+            assert!(y < 0.2);
+        }
+        assert_eq!(limited, 1);
+        // Feed a legal sine peaking at 0.50 (> hold = 0.408, < limit = 0.51) for 22 time constants.
+        let n = (rel_len as usize) * 22;
+        let mut saw_reduced = false;
+        for i in 0..n {
+            let u = 0.50 * (2.0 * std::f64::consts::PI * 0.01 * i as f64).sin();
+            let y = bs.soft_sample(u, lim, hold, hold_len, rel_coeff, &mut limited);
+            if i == 0 && u.abs() > 0.0 {
+                saw_reduced = y.abs() < u.abs();
+            } else if i < 10 && y.abs() < u.abs() {
+                saw_reduced = true;
+            }
+        }
+        assert!(
+            saw_reduced,
+            "expected gain to still be reduced right after hold"
+        );
+        assert_eq!(
+            limited, 1,
+            "legal sine samples during release must not be counted"
+        );
+        assert_eq!(
+            bs.env_gain, 1.0,
+            "expected exact 1.0 gain after 22 time constants"
+        );
+        let legal = 0.50f64;
+        let out = bs.soft_sample(legal, lim, hold, hold_len, rel_coeff, &mut limited);
+        assert_eq!(out.to_bits(), legal.to_bits());
+        assert_eq!(limited, 1);
+    }
+
+    /// Direct `BoundState` test: `+Inf` sets gain to `hold / lim` rather than muting to `0.0`.
+    #[test]
+    fn soft_inf_does_not_mute_channel() {
+        let lim = 0.51;
+        let hold = lim * InputBound::DEFAULT_HOLD_RATIO;
+        let mut bs = BoundState::new(InputBound::Soft {
+            hold,
+            hold_samples: 8,
+            release_samples: 64,
+        });
+        let mut limited = 0u64;
+        let rel = 1.0 - 1.0 / 64.0;
+        let y_inf = bs.soft_sample(f64::INFINITY, lim, hold, 8, rel, &mut limited);
+        assert_eq!(y_inf, hold);
+        let y_next = bs.soft_sample(0.2, lim, hold, 8, rel, &mut limited);
+        assert!((y_next - 0.2 * (hold / lim)).abs() < 1e-12);
+        assert_eq!(limited, 1);
     }
 
     /// The reset run is the same time at DSD256 and above, and unchanged below.

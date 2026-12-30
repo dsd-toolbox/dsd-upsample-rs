@@ -129,7 +129,7 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 2] = [
+const MODULATORS: [Entry; 3] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb",
@@ -146,6 +146,14 @@ const MODULATORS: [Entry; 2] = [
         figures: "docs/quality.md",
         gate_exception: None,
     },
+    Entry {
+        kind: Kind::Modulator,
+        name: "crfb-dsd64-h144",
+        description: "DSD64 only: CRFB order 7, audio-band zeros 0 to 20 kHz, H_inf 1.44; the order option does not apply",
+        source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
+        figures: "docs/quality.md",
+        gate_exception: None,
+    },
 ];
 
 /// A selectable modulator: one per entry of [`modulators`], in the same order.
@@ -157,17 +165,24 @@ pub enum ModulatorKind {
     Crfb,
     /// Second-order modulator.
     SecondOrder,
+    /// DSD64-only CRFB order 7 with audio-band zeros (0 to 20 kHz) and H_inf 1.44.
+    CrfbDsd64H144,
 }
 
 impl ModulatorKind {
     /// Every kind, the default first; the same order as [`modulators`].
-    pub const ALL: [ModulatorKind; 2] = [ModulatorKind::Crfb, ModulatorKind::SecondOrder];
+    pub const ALL: [ModulatorKind; 3] = [
+        ModulatorKind::Crfb,
+        ModulatorKind::SecondOrder,
+        ModulatorKind::CrfbDsd64H144,
+    ];
 
     /// The registry name.
     pub fn name(self) -> &'static str {
         match self {
             ModulatorKind::Crfb => "crfb",
             ModulatorKind::SecondOrder => "second-order",
+            ModulatorKind::CrfbDsd64H144 => "crfb-dsd64-h144",
         }
     }
 

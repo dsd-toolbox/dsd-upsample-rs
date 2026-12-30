@@ -387,6 +387,10 @@ mod tests {
     /// A file that appears while the signal is written stays with `no_overwrite`, and no temporary
     /// file is left; without it the file is replaced.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "miri unsupported operation: `fsync` is only supported on file-backed file descriptors (sync_dir calls sync_all on a directory fd)"
+    )]
     fn a_file_that_appears_while_writing_is_kept_with_no_overwrite() {
         let t = tempfile::Builder::new()
             .prefix("dsdup-appears-")

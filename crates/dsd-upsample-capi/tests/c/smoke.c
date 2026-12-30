@@ -242,6 +242,15 @@ int main(int argc, char **argv) {
             memset(r.modulator_name, 0, sizeof r.modulator_name);
             memcpy(r.modulator_name, ent, strlen(ent));
             r.modulator = 99; /* ignored: the name wins */
+            if (strcmp(ent, "crfb-dsd64-h144") == 0) {
+                CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) ==
+                      DSDUP_ERR_INVALID_ARGUMENT);
+                memset(r.modulator_name, 0, sizeof r.modulator_name);
+                r.modulator = (uint32_t)i;
+                CHECK(dsdup_convert_file(argv[1], b, &r, NULL, NULL, NULL) ==
+                      DSDUP_ERR_INVALID_ARGUMENT);
+                continue;
+            }
             CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_OK);
             memset(r.modulator_name, 0, sizeof r.modulator_name);
             r.modulator = (uint32_t)i;

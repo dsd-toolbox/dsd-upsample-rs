@@ -51,12 +51,13 @@ pub(crate) struct Args {
 pub(crate) const OS_OPTIONS: [&str; 4] = ["out-dir", "suffix", "preset", "room"];
 
 /// Options of a conversion that take a value (`--tag` among them).
-pub(crate) const CONVERT_VALUES: [&str; 14] = [
+pub(crate) const CONVERT_VALUES: [&str; 15] = [
     "rate",
     "order",
     "gain",
     "cutoff",
     "limit",
+    "bound",
     "format",
     "tag",
     "out-dir",
@@ -421,6 +422,18 @@ pub(crate) fn options_with(a: &Args, preset: Option<&Preset>) -> Result<Options,
     } else {
         o.input_limit = preset.and_then(|p| p.limit);
     }
+    if let Some(b) = a.get("bound") {
+        let Output::Dsd { mult } = o.output else {
+            return Err(usage("--bound applies to DSD output only"));
+        };
+        let lim = o.input_limit.unwrap_or(dsd_upsample::DEFAULT_INPUT_LIMIT);
+        o.input_bound = match b {
+            "clip" => dsd_upsample::modulator::InputBound::Clip,
+            "hard" => dsd_upsample::modulator::InputBound::default_hard(mult, lim),
+            "soft" => dsd_upsample::modulator::InputBound::default_soft(mult, lim),
+            _ => return Err(usage(format!("bad --bound {b}: clip, hard or soft"))),
+        };
+    }
     if !a.rooms().is_empty() && matches!(o.output, Output::Pcm(_)) {
         return Err(usage("--room applies to DSD output only"));
     }
@@ -582,5 +595,69 @@ mod tests {
         assert!(msg(options_with(&a, None).unwrap_err()).contains("bad --limit abc"));
         let a = split(&os(&["x", "--rate", "128", "--filter", "steep"]), false).unwrap();
         assert!(options_with(&a, None).is_err());
+    }
+
+    #[test]
+    fn bound_option_parses_and_validates() {
+        let a = split(&os(&["x", "--rate", "64"]), false).unwrap();
+        assert_eq!(
+            options_with(&a, None).unwrap().input_bound,
+            dsd_upsample::modulator::InputBound::Clip
+        );
+        let a = split(&os(&["x", "--rate", "64", "--bound", "hard"]), false).unwrap();
+        assert_eq!(
+            options_with(&a, None).unwrap().input_bound,
+            dsd_upsample::modulator::InputBound::default_hard(
+                64,
+                dsd_upsample::DEFAULT_INPUT_LIMIT
+            )
+        );
+        let a = split(&os(&["x", "--rate", "64", "--bound", "soft"]), false).unwrap();
+        assert_eq!(
+            options_with(&a, None).unwrap().input_bound,
+            dsd_upsample::modulator::InputBound::default_soft(
+                64,
+                dsd_upsample::DEFAULT_INPUT_LIMIT
+            )
+        );
+        let a = split(&os(&["x", "--rate", "64", "--bound", "nope"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("bad --bound nope"));
+        let a = split(&os(&["x", "--rate", "pcm88", "--bound", "soft"]), false).unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err()).contains("DSD output only"));
+        let a = split(
+            &os(&[
+                "x",
+                "--rate",
+                "64",
+                "--modulator",
+                "crfb-dsd64-h144",
+                "--bound",
+                "soft",
+            ]),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            options_with(&a, None).unwrap().input_bound,
+            dsd_upsample::modulator::InputBound::default_soft(
+                64,
+                dsd_upsample::DEFAULT_INPUT_LIMIT
+            )
+        );
+        let a = split(
+            &os(&[
+                "x",
+                "--rate",
+                "64",
+                "--modulator",
+                "second-order",
+                "--bound",
+                "soft",
+            ]),
+            false,
+        )
+        .unwrap();
+        assert!(msg(options_with(&a, None).unwrap_err())
+            .contains("crfb and crfb-dsd64-h144 modulators only"));
     }
 }

@@ -152,12 +152,14 @@ converted one adds:
 
 Each conversion prints its speed as a multiple of real time and, per channel, three counts:
 
-- **limited:** samples that were too loud for the converter and were cut down to its input limit. At the
+- **limited:** samples that were too loud for the converter and were cut down to its input limit (with
+  `--bound hard` or `soft`, also samples that were lowered for a moment after a loud one). At the
   default gain this takes a PCM true peak more than 6.17 dB above full scale, a DC offset in the source, or a
   raised `--gain`. A lower `--gain` avoids it.
 - **clipped** and **resets:** the modulator, the part that turns the audio into the one-bit DSD stream,
-  overloaded. No accepted setting did this on the test signals
-  ([Measured quality](quality.md#dsd512-and-dsd1024)).
+  overloaded. With the default modulator no accepted setting did this on the test signals
+  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144` can overload on input over full scale
+  ([Modulators](#modulators)).
 
 When any sample was limited, a line gives the count and the share for the file, and batch mode ends with the
 total over all files. When 1 % or more of a channel's samples were limited, a warning names the likely cause:
@@ -204,6 +206,10 @@ The modulator is the part that turns the audio into the one-bit DSD stream. `--m
   noise-shaping stages. Keep the default, 6.
 - `second-order`: two integrators. It has far more noise in the audio band (THD+N of a 1 kHz tone at DSD512:
   −107.6 dB against −177.1 dB for `crfb`) and ignores `--order`.
+- `crfb-dsd64-h144`: for DSD64 output only, of order 7; it ignores `--order`. It has less noise in the audio band
+  than the default (dynamic range 132 dB against 108 dB). It stayed stable on input within full scale. Input over
+  full scale at 176.4 kHz and above can overload it: add `--bound soft`, which lowers the gain for a moment
+  instead of cutting the peaks off ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
 
 `--list-modulators` prints the names.
 

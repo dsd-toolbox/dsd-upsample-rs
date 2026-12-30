@@ -132,13 +132,19 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
 
 - **Settings:** one struct, `dsdup_settings`, filled with the defaults by `dsdup_settings_init`. Its fields are
   the options of the command: output rate, order, gain, input limit, cutoff, filter (`DSDUP_FILTER_LINEAR`,
-  `_MINIMUM`, `_APODIZING`, `_LONG`), modulator (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`, or a
-  name in `modulator_name`, which wins when it is not empty), dither, threads and no overwrite.
+  `_MINIMUM`, `_APODIZING`, `_LONG`), modulator (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`, or a name in `modulator_name`, which wins when it is not empty), dither,
+  threads and no overwrite. There is no field for the command's `--bound` yet: the C interface always uses
+  `clip`. `DSDUP_MODULATOR_CRFB_DSD64_H144` is for DSD64 output only, and input over full scale at 176.4 kHz and
+  above can overload it: check `clipped` and `resets` in the counters of the report or of
+  `dsdup_stream_counters` ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
 - **A whole file:** `dsdup_convert_file`, with an optional progress callback that can cancel and an optional
   report. The output goes to a hidden temporary file next to it and is renamed on success. An error or a
   cancel leaves no partial file. An existing output is replaced by the complete new one, unless `no_overwrite`
   is set. The command sets it unless `--overwrite` is given (since 0.4.2). Set it too when your output names come
-  from a user or a wildcard.
+  from a user or a wildcard. A file that appears during the conversion is then kept as well
+  (`DSDUP_ERR_EXISTS`). Only on a file system with neither hard links nor a rename that refuses to replace does a
+  tiny window remain, between the last check and the rename.
 - **Salvage mode:** `dsdup_convert_file_salvage` converts a damaged input up to its last good data. It fills an
   array of `dsdup_gap` and returns `DSDUP_DAMAGED` (10) when there are gaps. That is not an error: the output is
   written.

@@ -20,7 +20,7 @@
 
 use crate::filters::{Decimator as OwnDecimator, Interpolator, Resampler, IDLE};
 use crate::io::{open_input, unknown_input, DsdInfo, DsdWrite, Input};
-use crate::modulator::{Counters, Modulator, SecondOrder};
+use crate::modulator::{Counters, InputBound, Modulator, SecondOrder};
 use crate::preset::FilterPreset;
 use crate::registry::{BitModulator, ModulatorKind, RateFilter};
 use crate::resample_table;
@@ -98,12 +98,17 @@ pub struct Options {
     pub filter: FilterPreset,
     /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
     /// output byte-identical to releases before this field. DSD output only. The
-    /// second-order modulator ignores [`Options::order`].
+    /// `second-order` and `crfb-dsd64-h144` modulators ignore [`Options::order`];
+    /// `crfb-dsd64-h144` supports DSD64 output only.
     pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
     /// Modulator input limit, as a fraction of 100 % modulation; `None` = the default.
     pub input_limit: Option<f64>,
+    /// How input exceeding the limit is held before the CRFB loop (default: [`InputBound::Clip`],
+    /// hard clip to `±limit`). Legal input within `±limit` produces identical bytes under every
+    /// mode.
+    pub input_bound: InputBound,
     /// Process channels on separate threads.
     pub threads: bool,
     /// Salvage mode (file conversions only, [`convert_file_to`] and its siblings): an input
@@ -138,6 +143,7 @@ impl Options {
             modulator: ModulatorKind::Crfb,
             dither: false,
             input_limit: None,
+            input_bound: InputBound::Clip,
             threads: true,
             salvage: false,
             room: None,
@@ -334,10 +340,13 @@ pub struct FileOutput {
 /// the output's name, and an existing output is replaced only by a complete one. A process
 /// that is killed outright can leave the temporary file behind.
 ///
-/// With [`FileOutput::no_overwrite`], the finished file is hard-linked to the output's
-/// name, which fails if a file of that name appeared during the conversion (no race). On
-/// file systems without hard links (FAT, exFAT, some network shares) the name is claimed
-/// with an exclusive create and then replaced by a rename.
+/// With [`FileOutput::no_overwrite`], the finished file is put in place without replacing a
+/// file that appeared during the conversion: an atomic no-replace rename (`renameat2` with
+/// `RENAME_NOREPLACE` on Linux, `renameatx_np` with `RENAME_EXCL` on macOS) or a hard link on
+/// Unix, and a hard link or a move without the replace flag on Windows. On a file system that
+/// supports none of those, the name is claimed with an exclusive create, the empty file's
+/// identity is checked right before the rename (refusing if it was changed or replaced), and
+/// then it is renamed over; a tiny window remains between the check and the rename.
 ///
 /// `progress` is initialised with the output samples per channel and set to the samples
 /// written after every chunk (DSD output) or block (PCM output); once `cancel` is set the
@@ -848,28 +857,18 @@ fn name_if_full(output: &Path, e: Error) -> Error {
 }
 
 /// Moves the finished file to `output`: a rename that replaces any existing file, or, with
-/// `no_overwrite`, a link that fails if `output` exists. On an error the temporary file is
-/// removed.
+/// `no_overwrite`, a no-replace move or hard link that fails if `output` exists. On an error
+/// the temporary file is removed.
 ///
-/// `std::fs` does this and not `TempPath::persist`, which on Windows fails on paths of 260
-/// characters or more (tempfile issue 444).
+/// Overwriting uses `std::fs::rename` and not `TempPath::persist`, which on Windows fails on
+/// paths of 260 characters or more (tempfile issue 444).
 pub(crate) fn commit(
     mut temp: tempfile::TempPath,
     output: &Path,
     no_overwrite: bool,
 ) -> Result<()> {
     if no_overwrite {
-        match std::fs::hard_link(&temp, output) {
-            // The temporary name is removed on drop.
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                return Err(cannot_write(output, &e).into())
-            }
-            Err(_) => {
-                claim_then_rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
-                temp.disable_cleanup(true);
-            }
-        }
+        commit_no_overwrite(temp, output)?;
     } else {
         std::fs::rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
         temp.disable_cleanup(true);
@@ -878,23 +877,105 @@ pub(crate) fn commit(
     Ok(())
 }
 
-/// Moves `tmp` to `output` only if `output` does not exist, without hard links: claims the
-/// name with an exclusive create (which fails if it exists), then renames over the empty
-/// claim. Another process could replace the claim between the two steps; the rename then
-/// replaces that file, which is the closest a portable program gets.
+/// Moves `temp` to `output` without replacing an existing file.
+///
+/// On Unix, tries `persist_noclobber` first (`renameat2` with `RENAME_NOREPLACE` on Linux,
+/// `renameatx_np` with `RENAME_EXCL` on macOS, falling back to a hard link), then a direct
+/// `hard_link` (in case a file system returns `EOPNOTSUPP` to the rename). On Windows, tries
+/// `hard_link` first because `tempfile`'s `persist_noclobber` fails on paths of 260 characters
+/// or more (tempfile issue 444), then `persist_noclobber` (`MoveFileExW` without
+/// `MOVEFILE_REPLACE_EXISTING`). Where neither succeeds, falls back to [`claim_then_rename`].
+fn commit_no_overwrite(temp: tempfile::TempPath, output: &Path) -> Result<()> {
+    #[cfg(unix)]
+    let temp = match persist_no_replace(temp, output) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(cannot_write(output, &e.error).into());
+        }
+        Err(e) => e.path,
+    };
+    let mut temp = match std::fs::hard_link(&temp, output) {
+        // The temporary name is removed on drop.
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(cannot_write(output, &e).into());
+        }
+        Err(_) => temp,
+    };
+    #[cfg(not(unix))]
+    let mut temp = match persist_no_replace(temp, output) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(cannot_write(output, &e.error).into());
+        }
+        Err(e) => e.path,
+    };
+    claim_then_rename(&temp, output).map_err(|e| cannot_write(output, &e))?;
+    temp.disable_cleanup(true);
+    Ok(())
+}
+
+/// Moves `temp` to `output` with an atomic rename that refuses an existing name (Linux
+/// `renameat2(RENAME_NOREPLACE)`, macOS `renameatx_np(RENAME_EXCL)`, Windows `MoveFileExW`
+/// without replace), through `tempfile`.
+fn persist_no_replace(
+    temp: tempfile::TempPath,
+    output: &Path,
+) -> std::result::Result<(), tempfile::PathPersistError> {
+    temp.persist_noclobber(output)
+}
+
+/// Moves `tmp` to `output` only if `output` does not exist, without hard links or a
+/// no-replace rename: claims the name with an exclusive create (which fails if it exists),
+/// verifies right before the rename that the path still names that same empty file, and
+/// renames over it. A tiny window remains between the identity check and the rename.
 fn claim_then_rename(tmp: &Path, output: &Path) -> std::io::Result<()> {
-    drop(File::create_new(output)?);
+    claim_then_rename_with(tmp, output, || {})
+}
+
+fn claim_then_rename_with(
+    tmp: &Path,
+    output: &Path,
+    between: impl FnOnce(),
+) -> std::io::Result<()> {
+    let claim = File::create_new(output)?;
+    let ours = same_file::Handle::from_file(claim)?;
+    between();
+    if !is_same_empty_file(&ours, output) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "output changed before rename",
+        ));
+    }
+    // On Windows, drop our open handle before renaming over it; on Unix, keeping it open
+    // prevents the inode from being reused until after the rename.
+    #[cfg(not(unix))]
+    drop(ours);
     if let Err(e) = std::fs::rename(tmp, output) {
-        // Remove the claim, unless someone replaced it meanwhile.
-        if output
+        // Remove the claim, unless someone changed or replaced it meanwhile.
+        #[cfg(unix)]
+        let remove = is_same_empty_file(&ours, output);
+        #[cfg(not(unix))]
+        let remove = output
             .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == 0)
-        {
+            .is_ok_and(|m| m.is_file() && m.len() == 0);
+        if remove {
             let _ = std::fs::remove_file(output);
         }
         return Err(e);
     }
     Ok(())
+}
+
+/// True only if `output` is a regular (non-symlink), empty file with the same identity as `ours`.
+fn is_same_empty_file(ours: &same_file::Handle, output: &Path) -> bool {
+    let Ok(meta) = output.symlink_metadata() else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() != 0 {
+        return false;
+    }
+    same_file::Handle::from_path(output).is_ok_and(|current| &current == ours)
 }
 
 /// Makes a rename in `file`'s directory durable where the platform allows (best effort).
@@ -938,6 +1019,21 @@ fn check_filter(opts: &Options) -> Result<()> {
             "modulator {}: modulators apply to DSD output",
             opts.modulator
         )));
+    }
+    if opts.input_bound != InputBound::Clip && matches!(opts.output, Output::Pcm(_)) {
+        return Err(Error::InvalidArgument(
+            "input bound applies to DSD output only".into(),
+        ));
+    }
+    if opts.input_bound != InputBound::Clip
+        && !matches!(
+            opts.modulator,
+            ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144
+        )
+    {
+        return Err(Error::InvalidArgument(
+            "input bound applies to the crfb and crfb-dsd64-h144 modulators only".into(),
+        ));
     }
     if opts.filter == FilterPreset::Linear {
         return Ok(());
@@ -983,15 +1079,34 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
             "input limit must be in (0, 1]".into(),
         ));
     }
+    if opts.modulator == ModulatorKind::CrfbDsd64H144 && mult != 64 {
+        return Err(Error::InvalidArgument(
+            "modulator crfb-dsd64-h144 supports DSD64 output only".into(),
+        ));
+    }
+    match opts.input_bound {
+        InputBound::Hard { hold, .. } | InputBound::Soft { hold, .. }
+            if !hold.is_finite() || !(hold > 0.0 && hold <= limit) =>
+        {
+            return Err(Error::InvalidArgument(
+                "input bound hold level must be in (0, limit]".into(),
+            ));
+        }
+        _ => {}
+    }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
-    // The order does not apply to the second-order modulator: the table is the default's.
-    let order = if opts.modulator == ModulatorKind::Crfb {
-        opts.order
+    // The order does not apply to second-order or crfb-dsd64-h144.
+    let table = if opts.modulator == ModulatorKind::CrfbDsd64H144 {
+        &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144
     } else {
-        default_order(opts.output)
+        let order = if opts.modulator == ModulatorKind::Crfb {
+            opts.order
+        } else {
+            default_order(opts.output)
+        };
+        tables::modulator(mult, order, false)
+            .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?
     };
-    let table = tables::modulator(mult, order, false)
-        .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?;
     Ok((gain, mult, table, limit))
 }
 
@@ -1422,13 +1537,21 @@ pub(crate) fn build_range(
         });
         mods.push(ModStage {
             modulator: match opts.modulator {
-                ModulatorKind::Crfb => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144 => Shaper::Crfb(
+                    Modulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
                 ModulatorKind::SecondOrder => {
                     Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
                 }
                 // `ModulatorKind` is `#[non_exhaustive]` in `dsd-dsp`: a kind added there
                 // needs an arm here, so an unknown one falls back to the default.
-                _ => Shaper::Crfb(Modulator::new(table, limit).for_rate(mult)),
+                _ => Shaper::Crfb(
+                    Modulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
             },
             packer: Packer {
                 skip: delay,
@@ -2008,6 +2131,108 @@ mod file_tests {
         assert!(!tmp.exists());
     }
 
+    /// The claim fallback refuses to rename if the empty claim file is replaced, written to,
+    /// swapped for a symlink, or removed before the rename.
+    #[test]
+    fn claim_then_rename_refuses_changed_claim() {
+        let (_guard, d) = scratch("claim-race");
+        let (tmp, out) = (d.join("t.part"), d.join("t.dsf"));
+        std::fs::write(&tmp, b"new").unwrap();
+
+        // Replaced with a different empty file.
+        let other = d.join("other");
+        std::fs::write(&other, b"").unwrap();
+        let other_id = same_file::Handle::from_path(&other).unwrap();
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::rename(&other, &out).unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(same_file::Handle::from_path(&out).unwrap(), other_id);
+        assert_eq!(std::fs::read(&out).unwrap(), b"");
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+        std::fs::remove_file(&out).unwrap();
+
+        // Replaced with a non-empty file.
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::write(&other, b"theirs").unwrap();
+            std::fs::rename(&other, &out).unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&out).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+        std::fs::remove_file(&out).unwrap();
+
+        // Same file written to between claim and rename.
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::write(&out, b"appended").unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&out).unwrap(), b"appended");
+        std::fs::remove_file(&out).unwrap();
+
+        // Removed before rename.
+        let e = claim_then_rename_with(&tmp, &out, || {
+            std::fs::remove_file(&out).unwrap();
+        })
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(!out.exists());
+        assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+
+        // Replaced with a dangling symlink on Unix.
+        #[cfg(unix)]
+        {
+            let e = claim_then_rename_with(&tmp, &out, || {
+                std::fs::remove_file(&out).unwrap();
+                std::os::unix::fs::symlink(d.join("missing"), &out).unwrap();
+            })
+            .unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+            assert!(out.symlink_metadata().unwrap().file_type().is_symlink());
+            assert_eq!(std::fs::read(&tmp).unwrap(), b"new");
+        }
+    }
+
+    /// The atomic no-replace rename refuses an existing file or dangling symlink, keeps it
+    /// untouched, cleans up the temporary file on drop, and moves into a free name.
+    #[test]
+    fn persist_no_replace_never_replaces() {
+        let (_guard, d) = scratch("noreplace");
+        let out = d.join("t.dsf");
+        let finished = |bytes: &[u8]| {
+            let (f, t) = temp_in(&out).unwrap().into_parts();
+            drop(f);
+            std::fs::write(&t, bytes).unwrap();
+            t
+        };
+
+        std::fs::write(&out, b"old").unwrap();
+        let e = persist_no_replace(finished(b"new"), &out).unwrap_err();
+        assert_eq!(e.error.kind(), std::io::ErrorKind::AlreadyExists);
+        drop(e.path);
+        assert_eq!(std::fs::read(&out).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        std::fs::remove_file(&out).unwrap();
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(d.join("missing"), &out).unwrap();
+            let e = persist_no_replace(finished(b"new"), &out).unwrap_err();
+            assert_eq!(e.error.kind(), std::io::ErrorKind::AlreadyExists);
+            drop(e.path);
+            assert!(out.symlink_metadata().unwrap().file_type().is_symlink());
+            assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+            std::fs::remove_file(&out).unwrap();
+        }
+
+        persist_no_replace(finished(b"new"), &out).unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"new");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+    }
+
     /// A full disk names the output and keeps its kind; an error that may be the input's stays as it is.
     #[test]
     fn a_full_disk_names_the_output() {
@@ -2028,6 +2253,10 @@ mod file_tests {
     /// of 260 characters; with no_overwrite an existing output stays and the temporary file
     /// goes.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "miri unsupported operation: `fsync` is only supported on file-backed file descriptors (sync_dir calls sync_all on a directory fd)"
+    )]
     fn commit_moves_the_file_and_leaves_nothing_behind() {
         let (_guard, d) = scratch("commit");
         let deep = (0..6).fold(d, |p, i| p.join(format!("{i}{}", "x".repeat(59))));
@@ -2114,6 +2343,121 @@ mod gate {
         assert_eq!(
             Options::new(Output::Dsd { mult: 64 }).modulator,
             ModulatorKind::Crfb
+        );
+    }
+
+    #[test]
+    fn crfb_dsd64_h144_is_dsd64_only_and_ignores_order() {
+        for mult in [64, 128, 256, 512, 1024] {
+            let mut o = Options::new(Output::Dsd { mult });
+            o.modulator = ModulatorKind::CrfbDsd64H144;
+            o.order = 8;
+            if mult == 64 {
+                assert!(o.validate().is_ok(), "DSD64 must accept crfb-dsd64-h144");
+            } else {
+                let err = o.validate().unwrap_err().to_string();
+                assert!(
+                    err.contains("crfb-dsd64-h144") && err.contains("DSD64"),
+                    "DSD{mult}: {err}"
+                );
+            }
+        }
+        let mut p = Options::new(Output::Pcm(PcmRate::Hz352800));
+        p.modulator = ModulatorKind::CrfbDsd64H144;
+        assert!(p.validate().is_err());
+
+        // Same output regardless of order, and distinct from the default crfb order 6.
+        let x: Vec<f64> = (0..4410)
+            .map(|i| 0.25 * (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
+            .collect();
+        let run_one = |m: ModulatorKind, order: usize| {
+            let mut o = Options::new(Output::Dsd { mult: 64 });
+            o.modulator = m;
+            o.order = order;
+            let mut s = crate::Stream::new(InputFormat::Pcm { rate: 44_100 }, 1, &o).unwrap();
+            let mut out = Vec::new();
+            let mut sink = |c: &[Vec<u8>]| {
+                out.extend_from_slice(&c[0]);
+                Ok(())
+            };
+            s.push_pcm(&[&x], &mut sink).unwrap();
+            s.finish(&mut sink).unwrap();
+            out
+        };
+        let a = run_one(ModulatorKind::CrfbDsd64H144, 5);
+        let b = run_one(ModulatorKind::CrfbDsd64H144, 8);
+        let d = run_one(ModulatorKind::Crfb, 6);
+        assert_eq!(a, b);
+        assert_ne!(a, d);
+    }
+
+    #[test]
+    fn crfb_dsd64_h144_accepts_bounds_and_applies_soft_on_hot_176k() {
+        for bound in [
+            InputBound::default_soft(64, DEFAULT_INPUT_LIMIT),
+            InputBound::default_hard(64, DEFAULT_INPUT_LIMIT),
+        ] {
+            let mut o = Options::new(Output::Dsd { mult: 64 });
+            o.modulator = ModulatorKind::CrfbDsd64H144;
+            o.input_bound = bound;
+            assert!(
+                o.validate().is_ok(),
+                "{bound:?} must validate on crfb-dsd64-h144"
+            );
+
+            let mut s = Options::new(Output::Dsd { mult: 64 });
+            s.modulator = ModulatorKind::SecondOrder;
+            s.input_bound = bound;
+            let err = s.validate().unwrap_err().to_string();
+            assert!(
+                err.contains("crfb and crfb-dsd64-h144 modulators only"),
+                "second-order with {bound:?}: {err}"
+            );
+        }
+
+        // Peak 2.0 random ±signs at 176.4 kHz (SplitMix64): overloads with clip, stays at
+        // 0 clipped states and 0 resets with soft.
+        let fs = 176_400;
+        let n = fs; // 1.0 s
+        let mut state: u64 = 0xD5D6_4144_0000_0001;
+        let x: Vec<f64> = (0..n)
+            .map(|_| {
+                state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = state;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                z ^= z >> 31;
+                if (z >> 63) == 0 {
+                    2.0
+                } else {
+                    -2.0
+                }
+            })
+            .collect();
+        let run_bound = |bound: InputBound| {
+            let mut o = Options::new(Output::Dsd { mult: 64 });
+            o.modulator = ModulatorKind::CrfbDsd64H144;
+            o.input_bound = bound;
+            let mut s = crate::Stream::new(InputFormat::Pcm { rate: fs as u32 }, 1, &o).unwrap();
+            let mut sink = |_: &[Vec<u8>]| Ok(());
+            s.push_pcm(&[&x], &mut sink).unwrap();
+            s.finish(&mut sink).unwrap();
+            s.counters()[0]
+        };
+        let with_clip = run_bound(InputBound::Clip);
+        assert!(
+            with_clip.clipped > 0 || with_clip.resets > 0,
+            "expected overload with clip on peak 2.0 176.4 kHz random signs, got {with_clip:?}"
+        );
+        let with_soft = run_bound(InputBound::default_soft(64, DEFAULT_INPUT_LIMIT));
+        assert!(
+            with_soft.limited > 0,
+            "expected soft bound to limit peak 2.0 input"
+        );
+        assert_eq!(
+            (with_soft.clipped, with_soft.resets),
+            (0, 0),
+            "expected no overload with soft bound, got {with_soft:?}"
         );
     }
 }

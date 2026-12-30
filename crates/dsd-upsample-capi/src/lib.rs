@@ -65,6 +65,7 @@ pub const DSDUP_FILTER_LONG: u32 = 3;
 /// in the same order.
 pub const DSDUP_MODULATOR_CRFB: u32 = 0;
 pub const DSDUP_MODULATOR_SECOND_ORDER: u32 = 1;
+pub const DSDUP_MODULATOR_CRFB_DSD64_H144: u32 = 2;
 
 pub const DSDUP_MAX_CHANNELS: usize = 6;
 
@@ -361,6 +362,7 @@ fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
         match s.modulator {
             DSDUP_MODULATOR_CRFB => ModulatorKind::Crfb,
             DSDUP_MODULATOR_SECOND_ORDER => ModulatorKind::SecondOrder,
+            DSDUP_MODULATOR_CRFB_DSD64_H144 => ModulatorKind::CrfbDsd64H144,
             v => {
                 return Err(invalid(format!(
                     "modulator {v}: not a DSDUP_MODULATOR_* value"
@@ -1662,6 +1664,8 @@ mod tests {
         assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::Crfb));
         s.modulator = DSDUP_MODULATOR_SECOND_ORDER;
         assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::SecondOrder));
+        s.modulator = DSDUP_MODULATOR_CRFB_DSD64_H144;
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::CrfbDsd64H144));
         for (i, k) in ModulatorKind::ALL.iter().enumerate() {
             s.modulator = i as u32;
             assert!(options_of(&s).is_ok_and(|o| o.modulator == *k));
@@ -1692,6 +1696,8 @@ mod tests {
         s.modulator_name = [0; MODULATOR_NAME_LEN];
         s.modulator = DSDUP_MODULATOR_SECOND_ORDER;
         assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::SecondOrder));
+        s.modulator = DSDUP_MODULATOR_CRFB_DSD64_H144;
+        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::CrfbDsd64H144));
     }
 
     /// `band`: 0 (the default) is accepted; 1 (reserved) and anything else are refused.

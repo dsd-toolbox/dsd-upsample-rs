@@ -26,8 +26,9 @@
 //! audio band.
 
 use dsd_upsample::io::DsdWrite;
+use dsd_upsample::modulator::InputBound;
 use dsd_upsample::testsignal::{self, Sine};
-use dsd_upsample::{accepted_orders, Band, InputFormat, Options, Output, Stream};
+use dsd_upsample::{accepted_orders, Band, InputFormat, ModulatorKind, Options, Output, Stream};
 
 /// Seconds per signal: 1.5 in release builds, long enough for many periods of every signal and
 /// several steps, and 0.2 in debug builds. `STABILITY_SECONDS` (0.2 to 60) sets another length:
@@ -182,11 +183,13 @@ type Counts = Vec<(String, u64, u64, u64)>;
 
 /// One conversion: up to six signals as the channels of one stream.
 struct Job {
+    modulator: ModulatorKind,
     band: Band,
     order: usize,
     mult: u32,
     fs: u32,
     gain_db: Option<f64>,
+    bound: InputBound,
     sigs: Group,
 }
 
@@ -222,8 +225,10 @@ fn holds() -> Vec<(String, Vec<f64>)> {
 /// signal.
 fn run(j: &Job) -> Counts {
     let mut o = Options::new(Output::Dsd { mult: j.mult });
+    o.modulator = j.modulator;
     o.band = j.band;
     o.order = j.order;
+    o.input_bound = j.bound;
     if let Some(g) = j.gain_db {
         o.gain_db = g;
     }
@@ -293,8 +298,8 @@ fn check(jobs: &[Job], what: &str, rule: Limited) {
                 rule == Limited::NoneOnLegal && limited > 0 && !beyond_true_peak(&name);
             if resets > 0 || clipped > 0 || limited_legal {
                 bad.push(format!(
-                    "DSD{} {:?} order {} from {} Hz, {name}: limited {limited} clipped {clipped} resets {resets}",
-                    j.mult, j.band, j.order, j.fs
+                    "DSD{} {} {:?} order {} bound {:?} from {} Hz, {name}: limited {limited} clipped {clipped} resets {resets}",
+                    j.mult, j.modulator, j.band, j.order, j.bound, j.fs
                 ));
             }
         }
@@ -329,11 +334,13 @@ fn jobs_for(
     groups
         .iter()
         .map(|(fs, sigs)| Job {
+            modulator: ModulatorKind::Crfb,
             band,
             order,
             mult,
             fs: *fs,
             gain_db,
+            bound: InputBound::Clip,
             sigs: sigs.clone(),
         })
         .collect()
@@ -358,11 +365,13 @@ fn all_combinations(gain_db: Option<f64>, holds_only: bool) -> Vec<Job> {
             continue;
         }
         jobs.push(Job {
+            modulator: ModulatorKind::Crfb,
             band,
             order,
             mult,
             fs: 88_200,
             gain_db: Some(0.0),
+            bound: InputBound::Clip,
             sigs: holds.clone(),
         });
     }
@@ -414,6 +423,53 @@ fn hot_input_is_limited_without_overload() {
         jobs.extend(jobs_for(&groups, o.band, o.order, mult, Some(3.0)));
     }
     check(&jobs, "hot", Limited::Allowed);
+}
+
+/// Optional `crfb-dsd64-h144` modulator at DSD64 with default `clip` bound: legal input at
+/// the default gain (-6 dB), sines at 0 dB SACD, and the louder -3 dB setting.
+#[test]
+fn crfb_dsd64_h144_within_full_scale_never_overloads_with_clip() {
+    let groups = groups();
+    let h144_jobs = |gain_db: Option<f64>, bound: InputBound| -> Vec<Job> {
+        groups
+            .iter()
+            .map(|(fs, sigs)| Job {
+                modulator: ModulatorKind::CrfbDsd64H144,
+                band: Band::Audio,
+                order: 7,
+                mult: 64,
+                fs: *fs,
+                gain_db,
+                bound,
+                sigs: sigs.clone(),
+            })
+            .collect()
+    };
+    let holds_job = vec![Job {
+        modulator: ModulatorKind::CrfbDsd64H144,
+        band: Band::Audio,
+        order: 7,
+        mult: 64,
+        fs: 88_200,
+        gain_db: Some(0.0),
+        bound: InputBound::Clip,
+        sigs: Group::new(holds()),
+    }];
+    check(
+        &h144_jobs(None, InputBound::Clip),
+        "crfb-dsd64-h144 legal (clip)",
+        Limited::NoneOnLegal,
+    );
+    check(
+        &holds_job,
+        "crfb-dsd64-h144 0 dB SACD (clip)",
+        Limited::Allowed,
+    );
+    check(
+        &h144_jobs(Some(-3.0), InputBound::Clip),
+        "crfb-dsd64-h144 louder -3 dB (clip)",
+        Limited::Allowed,
+    );
 }
 
 /// Collects one channel of DSD bytes.
