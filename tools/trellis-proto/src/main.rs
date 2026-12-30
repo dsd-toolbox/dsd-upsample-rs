@@ -21,6 +21,8 @@
 //!         [--limit 0.51] [--reset-run 64] [--bits OUT] --gen KIND --amp A [--fn F] [--fn2 F2]
 //!         [--seed S] --n N
 //! ```
+//! `--pred a1,...,a8 --alpha W` adds W times the squared error of a linear prediction of the new bit from
+//! the last eight: bit patterns the predictor expects are cheap whatever the input is.
 //! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 8) or the plain loop in a
 //! form made for speed; the plain one has no reset.
 //!
@@ -80,6 +82,21 @@ struct Path {
 /// left the linear loop wins only when every path did.
 const CLIP_PENALTY: f64 = 1e3;
 
+/// The prediction term of the cost for every pattern of the last nine bits (the newest in bit 0):
+/// `alpha * (v[n] - sum a[i] v[n-1-i])^2`.
+fn pred_table(a: &[f64; 8], alpha: f64) -> [f64; 512] {
+    let mut t = [0.0; 512];
+    for (h, e) in t.iter_mut().enumerate() {
+        let v = |i: usize| if (h >> i) & 1 == 1 { 1.0 } else { -1.0 };
+        let mut p = v(0);
+        for (i, c) in a.iter().enumerate() {
+            p -= c * v(i + 1);
+        }
+        *e = alpha * p * p;
+    }
+    t
+}
+
 /// The soft input bound of `modulator.rs` for finite input: hold 0.8 of the limit for 1 ms at
 /// DSD64, then release with a time constant of 10 ms.
 struct Soft {
@@ -126,11 +143,13 @@ struct Stats {
 /// `--cost qerr --surv pattern` for fixed order N and K survivors, for the speed figures: survivor
 /// `s` ends in the bits of `s`, so there is no list and no sorting, and K states are updated per
 /// sample instead of 2K. As long as no state clips the bits are those of the general loop.
+#[allow(clippy::too_many_arguments)]
 fn pattern_loop<const N: usize, const K: usize>(
     coef: &Coef,
     delay: u32,
     clip: f64,
     reset_run: u32,
+    pred: &[f64; 512],
     input: &mut dyn FnMut() -> Option<f64>,
     emit: &mut dyn FnMut(bool),
 ) -> Stats {
@@ -153,8 +172,9 @@ fn pattern_loop<const N: usize, const K: usize>(
         for s in 0..K {
             let v = if s & 1 == 1 { 1.0 } else { -1.0 };
             let (q0, q1) = (s >> 1, (s >> 1) | (K >> 1));
-            let c0 = cost[q0] + (y[q0] - v) * (y[q0] - v);
-            let c1 = cost[q1] + (y[q1] - v) * (y[q1] - v);
+            let term = |q: usize| pred[((hist[q] << 1) | (s as u64 & 1)) as usize & 511];
+            let c0 = cost[q0] + (y[q0] - v) * (y[q0] - v) + term(q0);
+            let c1 = cost[q1] + (y[q1] - v) * (y[q1] - v) + term(q1);
             let (q, e) = if c1 < c0 { (q1, c1) } else { (q0, c0) };
             nx[s] = step(&c, &x[q], u, v);
             let mut hit = false;
@@ -400,6 +420,13 @@ fn main() {
             w[i] = t.parse().unwrap();
         }
     }
+    let mut pa = [0.0f64; 8];
+    if let Some(s) = arg(&args, "--pred") {
+        for (i, t) in s.split(',').enumerate() {
+            pa[i] = t.parse().unwrap();
+        }
+    }
+    let pred = pred_table(&pa, num(&args, "--alpha", 0.0));
     let mut gen = Gen {
         kind: arg(&args, "--gen").unwrap_or("dc").to_string(),
         amp: num(&args, "--amp", 0.3),
@@ -462,12 +489,12 @@ fn main() {
             ($n:literal) => {
                 match (mode.as_str(), k) {
                     ("plain", _) => plain_loop::<$n>(&coef, clip, &mut input, &mut emit),
-                    (_, 4) => {
-                        pattern_loop::<$n, 4>(&coef, delay, clip, reset_run, &mut input, &mut emit)
-                    }
-                    (_, 8) => {
-                        pattern_loop::<$n, 8>(&coef, delay, clip, reset_run, &mut input, &mut emit)
-                    }
+                    (_, 4) => pattern_loop::<$n, 4>(
+                        &coef, delay, clip, reset_run, &pred, &mut input, &mut emit,
+                    ),
+                    (_, 8) => pattern_loop::<$n, 8>(
+                        &coef, delay, clip, reset_run, &pred, &mut input, &mut emit,
+                    ),
                     _ => panic!("--fast has K = 4 and 8 only"),
                 }
             };
@@ -552,7 +579,9 @@ fn main() {
                     e += w[i] * nx[i] * nx[i];
                 }
                 if qerr {
-                    e = (y - v) * (y - v) + if cl { CLIP_PENALTY } else { 0.0 };
+                    e = (y - v) * (y - v)
+                        + pred[((p.hist << 1) | bit) as usize & 511]
+                        + if cl { CLIP_PENALTY } else { 0.0 };
                 }
                 cand.push(Path {
                     x: nx,
