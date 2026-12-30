@@ -157,9 +157,9 @@ Each conversion prints its speed as a multiple of real time and, per channel, th
   default gain this takes a PCM true peak more than 6.17 dB above full scale, a DC offset in the source, or a
   raised `--gain`. A lower `--gain` avoids it.
 - **clipped** and **resets:** the modulator, the part that turns the audio into the one-bit DSD stream,
-  overloaded. With the default modulator no accepted setting did this on the test signals
-  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144` can overload on input over full scale
-  ([Modulators](#modulators)).
+  overloaded. With the defaults this did not happen on the test signals
+  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144` with `--bound clip` can overload on input
+  over full scale ([Modulators](#modulators)).
 
 When any sample was limited, a line gives the count and the share for the file, and batch mode ends with the
 total over all files. When 1 % or more of a channel's samples were limited, a warning names the likely cause:
@@ -202,14 +202,19 @@ are in [Measured quality](quality.md#filter-presets). `--list-filters` prints th
 
 The modulator is the part that turns the audio into the one-bit DSD stream. `--modulator NAME` chooses it:
 
-- `crfb` (the default): order 5 to 8 with `--order` (5 to 7 at DSD128). The order is the number of
+- `crfb` (the default at every rate but DSD64): order 5 to 8 with `--order` (5 to 7 at DSD128). The order is the number of
   noise-shaping stages. Keep the default, 6.
 - `second-order`: two integrators. It has far more noise in the audio band (THD+N of a 1 kHz tone at DSD512:
   −107.6 dB against −177.1 dB for `crfb`) and ignores `--order`.
-- `crfb-dsd64-h144`: for DSD64 output only, of order 7; it ignores `--order`. It has less noise in the audio band
-  than the default (dynamic range 132 dB against 108 dB). It stayed stable on input within full scale. Input over
-  full scale at 176.4 kHz and above can overload it: add `--bound soft`, which lowers the gain for a moment
-  instead of cutting the peaks off ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
+- `crfb-dsd64-h144` (the default at DSD64): for DSD64 output only, of order 7; it ignores `--order`. It has less
+  noise in the audio band than `crfb` of order 6 (dynamic range 132 dB against 108 dB). Input over full scale at a
+  high sample rate can overload it. So, from input above 48 kHz, samples above the limit are not cut off:
+  the gain goes down for a moment (`--bound soft`). At the default gain only true peaks above +6 dBTP
+  do that. With a raised `--gain`, loud music can come out about 2 dB quieter, or more, while it lasts; `--bound clip` keeps
+  the level ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
+
+At DSD64, `--order 6` gives the output of version 0.4.2 and earlier. Without `--modulator`, an `--order` or
+`--limit`, also one in a preset, selects `crfb`.
 
 `--list-modulators` prints the names.
 

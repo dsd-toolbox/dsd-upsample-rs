@@ -130,7 +130,8 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
 
 ## Functions
 
-- **Settings:** one struct, `dsdup_settings`, filled with the defaults by `dsdup_settings_init`. Its fields are
+- **Settings:** one struct, `dsdup_settings`, filled with the defaults by `dsdup_settings_init` (order 6 at every rate;
+  the command has another default at DSD64). Its fields are
   the options of the command: output rate, order, gain, input limit, cutoff, filter (`DSDUP_FILTER_LINEAR`,
   `_MINIMUM`, `_APODIZING`, `_LONG`), modulator (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
   `DSDUP_MODULATOR_CRFB_DSD64_H144`, or a name in `modulator_name`, which wins when it is not empty), dither,

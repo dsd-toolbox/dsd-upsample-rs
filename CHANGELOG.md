@@ -6,12 +6,23 @@ All notable changes to this project are listed here. The format follows
 
 ## Unreleased
 
+### Changed
+- **The command's default for `--rate 64` is now the modulator `crfb-dsd64-h144`**, so DSD64 files made without
+  `--order`, `--limit` or `--modulator` have other bytes than before. Against the old default, order 6, from 44.1 and
+  48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 125.7 instead of 109 dB, dynamic range (A-weighted) about
+  128.5 instead of 111.5 dB, noise floor (A-weighted) about −141.7 instead of −117.2 dBFS, noise from 20 to 50 kHz about 12 dB lower.
+  The noise above 100 kHz is about 2.7 dB higher (as high as that of SoX-DSD's `sdm-8`), and the conversion takes about
+  3 to 13 % more time. `--order 6` gives the bytes of the old default. An `--order` or `--limit` on the command
+  line or in a preset keeps `crfb`, as before. The other output rates do not change, nor do the defaults
+  of the library and of the C interface (order 6).
+- `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
+  full scale. From 44.1 and 48 kHz input it stays `clip`.
+
 ### Added
 - Optional DSD64 modulator registry entry `crfb-dsd64-h144` (`ModulatorKind::CrfbDsd64H144`,
   `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
   H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).
-  Default (`crfb`, order 6, H_inf 1.36) and gate limits are unchanged. Refused outside DSD64;
-  accepts `--bound` (`Options::input_bound`), and requires `--bound soft` to avoid clipped states
+  Refused outside DSD64; accepts `--bound` (`Options::input_bound`), and requires the soft bound to avoid clipped states
   and resets on over-full-scale wideband input at 176.4–384 kHz (the C interface has no input
   bound setting yet and always uses `clip`).
 - Selectable input bound before the CRFB loop (`dsd_dsp::modulator::InputBound`,

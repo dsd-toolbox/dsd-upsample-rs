@@ -125,7 +125,8 @@ pub struct Options {
 }
 
 impl Options {
-    /// Defaults for an output: order 6 (see [`default_order`]) in the audio band, -6 dB
+    /// Defaults for an output: order 6 (see [`default_order`]; the command line tool has another
+    /// default at DSD64, see docs/library.md) in the audio band, -6 dB
     /// ([`DEFAULT_GAIN_DB`]) for DSD and 0 dB for PCM, the default input limit and
     /// decimator.
     pub fn new(output: Output) -> Options {
