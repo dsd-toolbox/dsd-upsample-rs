@@ -9,6 +9,8 @@ In short:
   before the first measurement. The one that every variant failed is stability under the harshest signals.
 - **Look-ahead that keeps the 8 cheapest paths gives 5 dB and stands overload much better,** but a file that starts with
   silence gets 2.7 dB more noise from 20 to 100 kHz. The limit was 1 dB, so it is not an option of the converter.
+- **A second trial, in the converter itself, came to the same end.** Silence after music is quieter with look-ahead on
+  average, but in about one case of three it is up to 2.7 dB louder.
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
 - **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
@@ -232,6 +234,64 @@ the one for silence (+2.7 dB, 1 dB allowed). The converter adds no dither by def
 zeros, as here. The limit stays as it was written. A new trial should say beforehand which silence counts: at
 the start of a file or after music.
 
+## Experiment 3: the 8 cheapest paths in the converter itself
+
+Experiment 2 ended with the question which silence counts. The limits were set anew before this trial, and the search went into
+the converter's own code: the modulator of `crfb-dsd64-h144`, 8 cheapest paths, delay 62, 64-bit, always behind the soft input
+bound. Measured on 30 December 2026 through the whole converter from 64-bit float files. The reference is `crfb-dsd64-h144`
+with the soft bound. This code is not in a release.
+
+**Limits**
+
+1. At least 3 dB better in the audio band or from 20 to 50 kHz.
+2. With a signal, and in silence after a signal: noise from 20 to 100 kHz at most 1 dB above the reference.
+3. Silence from the start: never louder than the reference in silence after a signal.
+4. The stability tests pass with no limit changed, and the switch between silence and signal is free of steps.
+
+**With a signal it is better.** From the bit stream; audioproof is at the default gain, from 44.1 kHz, with its own input files
+written as 64-bit float.
+
+| Figure | `crfb-dsd64-h144` | 8 cheapest paths |
+|---|--:|--:|
+| SINAD, 1 kHz at 0 / −6 dB SACD | 137.3 / 131.5 dB | 142.7 / 137.6 dB |
+| Noise 20 to 50 kHz, 1 kHz at 0 dB SACD | −58.3 dBFS | −63.5 dBFS |
+| Noise 20 to 100 kHz, 1 kHz at 0 dB SACD | −25.4 dBFS | −28.2 dBFS |
+| Noise 100 kHz to 1 MHz, 1 kHz at 0 dB SACD | −0.6 dBFS | −0.1 dBFS |
+| Noise 20 to 100 kHz, two pieces of music | −25.9 to −26.4 dBFS | −29.1 to −29.3 dBFS |
+| 19 and 20 kHz at −6 dB SACD, line at 18 kHz | −156.4 dBFS | −165.6 dBFS |
+| Strongest idle line, silence and small DC | −154.2 dBFS | −163.6 dBFS |
+| audioproof: THD+N, 1 kHz at 0 dB SACD | −125.7 dB | −132.1 dB |
+| audioproof: dynamic range to 20 kHz | 132.4 dB | 133.9 dB |
+| **audioproof: dynamic range to 100 kHz (tone at −60 dB SACD)** | 19.2 dB | **16.7 dB** |
+| Time of the whole converter for 1 s of one channel | 0.043 s | 0.743 s |
+
+The analysis itself reads 267.8 dB SINAD for a tone that was never modulated.
+
+**In silence it depends on how the signal ended.** Zeros after 48 tones (100 Hz to 12 kHz, −30 to 0 dB SACD, cut at different
+points of the cycle) and after 24 cuts of two pieces of music; noise from 20 to 100 kHz in dBFS:
+
+| | `crfb-dsd64-h144` | 8 cheapest paths |
+|---|--:|--:|
+| Zeros from the start | −38.2 | −35.5 |
+| After a tone: loudest / median | −23.8 / −27.8 | −26.4 / −30.2 |
+| After music: loudest / median | −23.8 / −28.0 | −26.4 / −30.2 |
+| Endings where look-ahead is more than 1 dB louder | | 17 of 48 tones, 9 of 24 cuts of music |
+
+The plain loop falls into a quiet pattern (near −38) after some endings and stays in a loud one (near −24) after others.
+Look-ahead does the same between −35 and −26. Where the plain loop finds its quiet pattern, look-ahead is 1.4 to 2.7 dB louder;
+elsewhere it is up to 2.9 dB quieter. Experiment 2 had tried one way to end a tone, and only the loud kind showed.
+
+**The other limits**
+
+- No clipped state and no reset with the signals of `crates/dsd-upsample/tests/stability.rs`, 1.5 s each, at the default gain, 3 dB and 9 dB
+  louder, and with tones at 0 dB SACD. The 60 s set was not run, because limit 2 had already failed.
+- No step at a switch: with music between silences and digital black in the middle, the error in the audio band within 50 ms of each
+  hard cut was at most −137.4 dBFS (reference: −131.4), less than elsewhere in the music (−122.4).
+
+**Verdict: not an option of the converter.** Limit 1 is met by a wide margin. Limit 2 is missed by up to 2.7 dB in silence after
+about one signal in three, and by 2.5 dB in audioproof with a tone at −60 dB SACD. On the average of all endings look-ahead would meet it (2.1 dB
+less noise), but the limit did not say average, and it is not changed after the result.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
@@ -242,6 +302,7 @@ the start of a file or after music.
 | Look-ahead as the only protection against overload | fewer resets, never none | this page |
 | A prediction term in the cost of look-ahead, for power at a quarter and at half of the rate | more noise from 20 to 100 kHz in silence at every weight | this page |
 | Look-ahead with a weighted quantiser error | more noise from 20 to 100 kHz, in both directions | this page |
+| The 8 cheapest paths behind the soft bound, in the converter itself | 5 dB better in the audio band; up to 2.7 dB more noise from 20 to 100 kHz in silence after about one signal in three; 17 times the time | this page |
 | 80-bit arithmetic in the modulator | no gain up to DSD512 | this page |
 
 ## Next steps, by gain for the effort
