@@ -31,10 +31,21 @@ No limit is set for the noise figures. Whether a difference is good enough is de
 ## With your own recordings
 
 1. Write a list like [`wanted-own.json`](wanted-own.json): for each passage what it tests, parts of the path that
-   the recording must contain, the measure, and the length in seconds.
+   the recording must contain, the measure, and the length in seconds. The keys are in the next table.
 2. Let the tool choose the passages:
-   `passages.py choose WANTED.json --music FOLDER --out LIST.json`. It reads FLAC, WAV and DSF.
+   `passages.py choose WANTED.json --music FOLDER --out LIST.json`. It reads FLAC, WAV and DSF, no SACD images.
+   Exit status 2: at least one wish has no recording; the message says how many files hold each of its words.
 3. Measure: `passages.py run LIST.json --music FOLDER ...`, as above.
+
+| Key | Meaning |
+|---|---|
+| `match` | Words the path must hold, all of them. A list inside the list: any one of these is enough. Case, accents and punctuation do not count, whole words do |
+| `not` | Words the path must not hold, for example `live` |
+| `rate` | Only files with this sample rate in Hz: tells apart versions of an album |
+| `part` | `[from, to]` in seconds: choose inside this part of the recording. Below zero counts from the end, `null` is the end |
+
+A result with the project's own list is complete only when `choose` ends with 0 and both `--rate 64` and
+`--rate 128` were run: passages from an SACD are measured at DSD128 only.
 
 The music folder is only read. A passage is cut into a temporary folder (`--tmp`) and removed after it is
 measured. The results hold figures and the list of passages (file, start, length), and no audio.
@@ -45,9 +56,11 @@ measured. The results hold figures and the list of passages (file, start, length
 |---|---|
 | `bass` | the highest mean level from 20 to 80 Hz |
 | `treble` | the highest mean level above 10 kHz |
+| `loud` | the highest mean level |
 | `quiet` | the lowest mean level, with at most a tenth of digital black |
 | `step` | the largest rise from the 10 s before a moment to the 3 s after it |
 | `black` | exact zeros before, between and after the first and the last seconds of the recording: a gap between two songs, made with a known length. PCM only |
+| `fade` | as `loud`; then the last two thirds are faded evenly to −120 dB and end in exact zeros. A recording has the noise of its room, a computed fade has none. PCM only |
 
 ## What is measured
 
@@ -62,13 +75,14 @@ With two channels, the worse one counts. Half a second at each end is not judged
 | Worst 50 ms | the same for the worst 50 ms: a reset or a step shows here |
 | Quiet parts | error up to 20 kHz, and output from 20 to 50 and 50 to 100 kHz, in the quietest tenth of the passage |
 | Digital black | the same where the source is exactly zero, from 0.2 s after the last sound |
+| Source there | what the source itself holds in the quiet parts from 20 to 50 and 50 to 100 kHz, as far as its sample rate goes |
 | Peak | the highest peak of the output below 20 kHz |
 | Limited, Clipped, Resets | the converter's own counters |
 
 Good to know:
 
 - From 20 to 100 kHz the figures hold the output as it is, with any music in that band. The difference between
-  two builds is not affected as long as the noise is louder than the music there.
+  two builds is not affected as long as the noise is louder than the music there: compare with "Source there".
 - The comparison itself adds an error of about −150 dBFS (`passages.py selftest` prints it). The filter of the
   converter is part of the error, so compare builds that use the same `--filter`.
 - A DSD64 source is converted to DSD128 and higher only. At `--rate 64` its passages are left out, and the table

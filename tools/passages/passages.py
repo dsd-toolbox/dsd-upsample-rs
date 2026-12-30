@@ -12,6 +12,7 @@ stays is figures (results.json, results.md) and the list of passages. Method and
 Needs NumPy, SciPy and soundfile.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -45,6 +46,7 @@ EDGE_S = 0.5  # not judged at each end: the filters start and stop there
 AFTER_BLACK_S = 0.2  # digital black counts from this long after the last sound
 MEASURE_S = 0.05
 FADE_S = 0.01
+HIGH = ((20000, 50000), (50000, 100000))
 
 
 # --- reading -------------------------------------------------------------------------------------------------
@@ -83,11 +85,25 @@ def is_dsd(path):
     return path.lower().endswith(".dsf")
 
 
+@contextlib.contextmanager
+def pcm(path):
+    """A FLAC or WAV file. Opened here and not by libsndfile, which says only "System error" when that fails."""
+    import soundfile
+    with open(path, "rb") as raw, soundfile.SoundFile(raw) as f:
+        yield f
+
+
+def sample_rate(path):
+    if is_dsd(path):
+        return dsf_info(path)["rate"]
+    with pcm(path) as f:
+        return f.samplerate
+
+
 def chunks(path, seconds=60):
     """(samples x channels, rate) pieces of a recording, full scale 1.0 (DSD: 0 dB SACD = 1.0, read at 88.2 kHz)."""
     if not is_dsd(path):
-        import soundfile
-        with soundfile.SoundFile(path) as f:
+        with pcm(path) as f:
             for x in f.blocks(seconds * f.samplerate, dtype="float64", always_2d=True):
                 yield x, f.samplerate
         return
@@ -129,8 +145,7 @@ def cut(src, p, dst):
         dst += ".dsf"
         write_dsf(dst, dsf_bytes(src, info, p["start_s"], p["length_s"]), info)
         return dst
-    import soundfile
-    with soundfile.SoundFile(src) as f:
+    with pcm(src) as f:
         fs, total = f.samplerate, f.frames
 
         def part(start, seconds):
@@ -148,6 +163,11 @@ def cut(src, p, dst):
             x = np.concatenate([gap, part(0, half), gap, part(total - round(half * fs), half), gap])
         else:
             x = part(round(p["start_s"] * fs), p["length_s"])
+        if p["measure"] == "fade":
+            points = [plan.fade_gain_db(i / 9000) for i in range(9001)]
+            last = points.index(None)
+            at = np.arange(len(x)) * 9000 / len(x)
+            x *= np.where(at < last, 10 ** (np.interp(at, np.arange(last), points[:last]) / 20), 0)[:, None]
     if len(x) < 5 * fs:
         raise ValueError("starts after the end of the recording, or less than 5 s are left")
     dst += ".wav"
@@ -203,12 +223,12 @@ def per_block(x, fs):
     return np.mean(x[:m * n].reshape(m, n) ** 2, axis=1)
 
 
-def band_blocks(y, bands):
-    """Mean square of each band in each 50 ms block of the reference decode."""
-    n = round(MEASURE_S * FS)
+def band_blocks(y, bands, fs=FS):
+    """Mean square of each band in each 50 ms block of `y`."""
+    n = round(MEASURE_S * fs)
     m = len(y) // n
     w = analyse.window("bh7", n)
-    f = np.fft.rfftfreq(n, 1 / FS)
+    f = np.fft.rfftfreq(n, 1 / fs)
     out = np.empty((len(bands), m))
     for a in range(0, m, 256):
         p = np.abs(np.fft.rfft(y[a * n:min(m, a + 256) * n].reshape(-1, n) * w, axis=1)) ** 2 * 2 / (n * np.sum(w ** 2))
@@ -217,8 +237,9 @@ def band_blocks(y, bands):
     return out
 
 
-def judge(source, zero, y):
+def judge(source, zero, y, source_high=None):
     """Figures of one channel. `source` and `y` at FS, `zero`: 1 per 50 ms block that is digital black.
+    `source_high`: the HIGH bands of the source, one mean square per 50 ms; NaN where its rate has no such band.
 
     Every level is at the input: divided by the gain the converter applied, and dBFS of the source."""
     ref, got = audible(source), audible(y)
@@ -228,7 +249,7 @@ def judge(source, zero, y):
     fit, gain, delay = align(got[:n], ref[:n])
     err = per_block(got[:n] - fit, LOW) / gain ** 2
     level = per_block(ref[:n], LOW)
-    high = band_blocks(y, ((20000, 50000), (50000, 100000))) / gain ** 2
+    high = band_blocks(y, HIGH) / gain ** 2
     m = min(len(err), len(level), high.shape[1])
     edge = round(EDGE_S / MEASURE_S)
     inside = np.zeros(m, bool)
@@ -247,6 +268,11 @@ def judge(source, zero, y):
         if mask.sum() >= 10:
             out[f"{name}_audible_db"] = plan.db(err[mask].mean())
             out[f"{name}_20_50k_db"], out[f"{name}_50_100k_db"] = (plan.db(h[mask].mean()) for h in high[:, :m])
+    if source_high is not None:
+        quiet = np.flatnonzero(sound & (level <= limit))
+        for name, h in zip(("20_50k", "50_100k"), source_high[:, quiet[quiet < source_high.shape[1]]]):
+            if len(h) and not np.isnan(h).any():
+                out[f"source_{name}_db"] = plan.db(h.mean())
     k = round(EDGE_S * LOW)
     out["peak_dbsacd"] = analyse.true_peak(got[k:n - k], LOW)["true_peak_dbfs"] - 20 * np.log10(SACD_REF)
     return out
@@ -281,10 +307,14 @@ def measure(p, music, base, new, rate, tmp):
                 info = dsf_info(piece)
                 source = [decode.decode_bits(dsdio.read_dsd(piece, c)[0], info["rate"], FS) / SACD_REF
                           for c in range(info["channels"])]
+                high = [band_blocks(s, HIGH) for s in source]
                 zero = np.zeros(0)
             else:
                 x, fs = dsdio.read_wav(piece)
                 source = [to_ref_rate(x[:, c], fs) for c in range(x.shape[1])]
+                high = [band_blocks(x[:, c], HIGH, fs) for c in range(x.shape[1])]
+                for h in high:
+                    h[[lo >= fs / 2 for lo, _ in HIGH]] = np.nan
                 size = round(MEASURE_S * fs)
                 zero = ~np.any(x[:len(x) // size * size].reshape(len(x) // size, -1), axis=1)
             for name, cmd in (("base", base), ("new", new)):
@@ -293,7 +323,7 @@ def measure(p, music, base, new, rate, tmp):
                 chans = []
                 for c, s in enumerate(source):
                     bits, r = dsdio.read_dsd(dsf, c)
-                    chans.append(judge(s, zero, decode.decode_bits(bits, r, FS)))
+                    chans.append(judge(s, zero, decode.decode_bits(bits, r, FS), high[c]))
                 os.remove(dsf)
                 out[name] = {**worst(chans), **counters}
         return out
@@ -371,13 +401,22 @@ def try_levels(path):
         return f"{type(e).__name__}: {e}"
 
 
+def right_rate(wish, path):
+    """True without a "rate" in the wish, and for a file that cannot be read: try_levels then says why."""
+    try:
+        return "rate" not in wish or sample_rate(path) == wish["rate"]
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def cmd_choose(a):
     outside(a.out, a.music)
     with open(a.list) as f:
         wanted = json.load(f)["wanted"]
-    files = sorted(os.path.relpath(os.path.join(d, n), a.music) for d, _, names in os.walk(a.music) for n in names
-                   if n.lower().endswith((".flac", ".wav", ".dsf")))
-    match = {w["id"]: [p for p in files if all(m.lower() in p.lower() for m in w["match"])] for w in wanted}
+    every = sorted(os.path.relpath(os.path.join(d, n), a.music) for d, _, names in os.walk(a.music) for n in names)
+    files = [p for p in every if p.lower().endswith((".flac", ".wav", ".dsf"))]
+    match = {w["id"]: [p for p in files if plan.matches(p, w) and right_rate(w, os.path.join(a.music, p))]
+             for w in wanted}
     needed = sorted({p for ps in match.values() for p in ps})
     with ProcessPoolExecutor(a.jobs) as ex:
         known = dict(zip(needed, ex.map(try_levels, [os.path.join(a.music, p) for p in needed])))
@@ -388,23 +427,24 @@ def cmd_choose(a):
             try:
                 if isinstance(known[p], str):
                     raise ValueError(known[p])
-                if w["measure"] == "black" and is_dsd(p):
+                if w["measure"] in plan.PCM_ONLY and is_dsd(p):
                     raise ValueError("DSD has no digital black")
-                start, level = plan.choose(w["measure"], known[p], w["length_s"])
+                start, level = plan.choose_in(w["measure"], known[p], w["length_s"], w.get("part"))
             except ValueError as e:
                 print(f"{w['id']}: {p}: {e}", file=sys.stderr)
                 continue
             if best is None or plan.better(w["measure"], level, best[2]):
                 best = (p, start, level)
         if best is None:
-            print(f"{w['id']}: no usable recording matches {w['match']}", file=sys.stderr)
+            print(f"{w['id']}: no usable recording; {plan.why_no_match(w, every)}"
+                  + (f"; wanted: {w['rate']} Hz" if "rate" in w else ""), file=sys.stderr)
             status = 2
             continue
         p, start, level = best
         chosen.append({"id": w["id"], "tests": w["tests"], "album": os.path.basename(os.path.dirname(p)),
                        "song": os.path.splitext(os.path.basename(p))[0], "path": p, "measure": w["measure"],
                        "start_s": round(start, 1), "length_s": w["length_s"], "level_db": round(level, 1)})
-        print(f"{w['id']}: {p} from {start:.1f} s, {w['measure']} {level:.1f} dB")
+        print(f"{w['id']}: from {start:.1f} s, {w['measure']} {level:.1f} dB")
     with open(a.out, "w") as f:
         json.dump({"passages": chosen}, f, indent=1, ensure_ascii=False)
         f.write("\n")
@@ -480,6 +520,10 @@ def cmd_selftest(_):
         check(f"{fs} Hz: noise of -100 dB in digital black", r["black_audible_db"], -100, 0.5)
         check(f"{fs} Hz: 30 kHz tone of -60 dB in digital black", r["black_20_50k_db"], -60, 0.1)
         check(f"{fs} Hz: 30 kHz tone of -60 dB in quiet parts", r["quiet_20_50k_db"], -60, 0.1)
+        if fs > 60000:
+            x3 = x2 + 1e-3 * np.sin(2 * np.pi * 30000 * t)
+            r = judge(to_ref_rate(x2, fs), z, y2, band_blocks(x3, HIGH, fs))
+            check(f"{fs} Hz: 30 kHz tone of -60 dB in the source", r["source_20_50k_db"], -60, 0.1)
     # bright music through a filter like the converter's, flat to 20 kHz and not beyond: no error of the modulator
     x = 0.1 * rng.standard_normal(8 * 44100)
     numtaps, beta = signal.kaiserord(165, 2050 / (FS / 2))
