@@ -47,6 +47,10 @@ Markdown files under `docs/` skips the Rust jobs, unless it touches `docs/option
 `docs/measurements.md` or a page in `docs/quality/`, which tests and scripts read. These checks do not run on
 GitHub: on a pull request there you see only the CodeQL scan.
 
+**After a merge**, on every push to `main`, the same checks run again on our machines, except the short Miri run
+and the 60 seconds of fuzzing: their longer forms run every night. GitHub runs format, clippy, the build and the
+debug tests (`check`), and the documentation build, script tests and workflow lint (`lint`).
+
 **Every night**, on GitHub's machines:
 
 - the tests in debug and release on Linux x86_64, Linux arm64, macOS 15 (arm64) and Windows Server 2025;
