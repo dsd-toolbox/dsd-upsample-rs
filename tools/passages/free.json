@@ -1,0 +1,114 @@
+{
+ "passages": [
+  {
+   "id": "orchestra-quiet-to-loud",
+   "tests": "The largest rise of an orchestra",
+   "album": "orchestra",
+   "song": "grieg-death-of-aase",
+   "path": "orchestra/grieg-death-of-aase.flac",
+   "measure": "step",
+   "start_s": 195.8,
+   "length_s": 45,
+   "level_db": 10.0
+  },
+  {
+   "id": "orchestra-quiet",
+   "tests": "The quietest orchestra",
+   "album": "orchestra",
+   "song": "grieg-death-of-aase",
+   "path": "orchestra/grieg-death-of-aase.flac",
+   "measure": "quiet",
+   "start_s": 228.7,
+   "length_s": 45,
+   "level_db": -36.8
+  },
+  {
+   "id": "orchestra-bass",
+   "tests": "Low strings and timpani",
+   "album": "orchestra",
+   "song": "grieg-mountain-king",
+   "path": "orchestra/grieg-mountain-king.flac",
+   "measure": "bass",
+   "start_s": 100.6,
+   "length_s": 45,
+   "level_db": -21.6
+  },
+  {
+   "id": "piano-quiet",
+   "tests": "Quiet solo piano",
+   "album": "piano",
+   "song": "bach-goldberg-aria-da-capo",
+   "path": "piano/bach-goldberg-aria-da-capo.flac",
+   "measure": "quiet",
+   "start_s": 0.0,
+   "length_s": 45,
+   "level_db": -29.8
+  },
+  {
+   "id": "electronic-bass",
+   "tests": "Deep steady electronic bass",
+   "album": "electronic",
+   "song": "bassdown",
+   "path": "electronic/bassdown.flac",
+   "measure": "bass",
+   "start_s": 47.8,
+   "length_s": 45,
+   "level_db": -7.3
+  },
+  {
+   "id": "jazz-cymbals",
+   "tests": "Cymbals and brass",
+   "album": "jazz",
+   "song": "nfamoudou-boudougou-09",
+   "path": "jazz/nfamoudou-boudougou-09.flac",
+   "measure": "treble",
+   "start_s": 226.1,
+   "length_s": 45,
+   "level_db": -19.1
+  },
+  {
+   "id": "rock-treble",
+   "tests": "Loud, bright rock",
+   "album": "rock",
+   "song": "unrestrained",
+   "path": "rock/unrestrained.flac",
+   "measure": "treble",
+   "start_s": 29.8,
+   "length_s": 45,
+   "level_db": -26.2
+  },
+  {
+   "id": "metal-bass",
+   "tests": "Distorted guitar, bass and drums",
+   "album": "rock",
+   "song": "from-hell",
+   "path": "rock/from-hell.flac",
+   "measure": "bass",
+   "start_s": 93.4,
+   "length_s": 45,
+   "level_db": -9.7
+  },
+  {
+   "id": "gaps-loud",
+   "tests": "Digital black before, between and after loud songs",
+   "album": "rock",
+   "song": "from-hell",
+   "path": "rock/from-hell.flac",
+   "measure": "black",
+   "start_s": 0.0,
+   "length_s": 45,
+   "level_db": -6.9
+  },
+  {
+   "id": "gaps-quiet",
+   "tests": "Digital black before, between and after quiet songs",
+   "album": "piano",
+   "song": "bach-goldberg-aria-da-capo",
+   "path": "piano/bach-goldberg-aria-da-capo.flac",
+   "measure": "black",
+   "start_s": 0.0,
+   "length_s": 45,
+   "level_db": -28.6
+  }
+ ]
+}

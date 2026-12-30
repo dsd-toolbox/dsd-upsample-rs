@@ -1,0 +1,16 @@
+{
+ "wanted": [
+  {"id": "heartbeat-to-loud", "tests": "Near silence into a loud entry", "match": ["dark side", ".flac"], "measure": "step", "length_s": 60},
+  {"id": "long-fade", "tests": "The quietest half minute: heart beat, long fade", "match": ["dark side", ".flac"], "measure": "quiet", "length_s": 30},
+  {"id": "long-fade-sacd", "tests": "The same from the SACD", "match": ["dark side", ".dsf"], "measure": "quiet", "length_s": 30},
+  {"id": "rock-bass", "tests": "Heavy bass, hard transients", "match": ["elephant", ".flac"], "measure": "bass", "length_s": 45},
+  {"id": "rock-treble", "tests": "Distorted guitar, bright", "match": ["elephant", ".flac"], "measure": "treble", "length_s": 45},
+  {"id": "rock-bass-sacd", "tests": "Heavy bass from the SACD", "match": ["elephant", ".dsf"], "measure": "bass", "length_s": 45},
+  {"id": "electronic-bass", "tests": "Deep steady electronic bass", "match": ["mezzanine", ".flac"], "measure": "bass", "length_s": 45},
+  {"id": "orchestra-quiet-to-loud", "tests": "Quiet orchestra to full tutti", "match": ["fischer", "concerto"], "measure": "step", "length_s": 60},
+  {"id": "orchestra-quiet", "tests": "The quietest orchestra", "match": ["fischer", "concerto"], "measure": "quiet", "length_s": 60},
+  {"id": "piano-decay", "tests": "Solo piano with decay into silence", "match": ["brendel", "mozart"], "measure": "quiet", "length_s": 45},
+  {"id": "violin-decay", "tests": "Solo violin with decay into silence", "match": ["kremer", "bach"], "measure": "quiet", "length_s": 45},
+  {"id": "gaps", "tests": "Digital black before, between and after songs", "match": ["dark side", ".flac"], "measure": "black", "length_s": 45}
+ ]
+}

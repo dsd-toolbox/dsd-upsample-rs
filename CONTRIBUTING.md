@@ -119,7 +119,9 @@ together):
 
 ## Measure the quality
 
-[Measured quality](docs/quality.md#measure-it-yourself) has the commands. A change that moves a measured
+[Measured quality](docs/quality.md#measure-it-yourself) has the commands. Measure a
+change of a modulator on [passages of real music](tools/passages/README.md) as well, with the build of `main` as
+the reference, and put the table in the pull request. A change that moves a measured
 figure by more than 0.1 dB fails the comparison with the previous release, unless
 [`suites/upconverter.toml`](suites/upconverter.toml) records the decision that explains it (an entry
 `[[quality.explained]]` with the version, the figures, the expected range and a link to the decision).
