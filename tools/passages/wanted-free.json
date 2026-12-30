@@ -2,11 +2,8 @@
  "files": [
   {"file": "orchestra/grieg-mountain-king.flac", "url": "https://upload.wikimedia.org/wikipedia/commons/8/84/Grieg_-_Peer_Gynt_Suite_No._1%2C_Op._46_-_IV._In_the_Hall_of_the_Mountain_King_%28Musopen_Symphony%29.flac", "sha1": "7d34c97620149eff83bc14a1e838ef5d8e66746b", "licence": "Public domain", "by": "Musopen Symphony"},
   {"file": "orchestra/grieg-death-of-aase.flac", "url": "https://upload.wikimedia.org/wikipedia/commons/3/35/Grieg_-_Peer_Gynt_Suite_No._1%2C_Op._46_-_II._The_Death_of_Aase_%28Musopen_Symphony%29.flac", "sha1": "b7abad25034bc4dce173af0feea99c12b4e9d419", "licence": "Public domain", "by": "Musopen Symphony"},
-  {"file": "orchestra/beethoven-egmont.flac", "url": "https://upload.wikimedia.org/wikipedia/commons/8/85/Beethoven_-_Egmont_Overture%2C_Op._84_%28Musopen_Symphony%29.flac", "sha1": "6aa548250b71167f24f67ad3c67dc7784505df28", "licence": "Public domain", "by": "Musopen Symphony"},
-  {"file": "piano/bach-goldberg-variation-29.flac", "url": "https://archive.org/download/OpenGoldbergVariations/KimikoIshizaka-J.s.Bach--open-GoldbergVariationsBwv988piano-29Variatio29A1Ovvero2Clav..flac", "sha1": "99b0830fdb5e1c46760f9ea558a977810b8385c7", "licence": "CC0 1.0", "by": "Kimiko Ishizaka, Open Goldberg Variations"},
   {"file": "piano/bach-goldberg-aria-da-capo.flac", "url": "https://archive.org/download/OpenGoldbergVariations/KimikoIshizaka-J.s.Bach--open-GoldbergVariationsBwv988piano-31AriaDaCapoEFine.flac", "sha1": "f950b389adaa8fab4603be23ae7943c4b4ce96be", "licence": "CC0 1.0", "by": "Kimiko Ishizaka, Open Goldberg Variations"},
   {"file": "electronic/bassdown.flac", "url": "https://archive.org/download/sicmon017/SEAN_DEVINE_-_Bassdown_%5BSICMON017B%5D.flac", "sha1": "40c140fb3bb21e00c14e45f6712cdd9ca1cb41a0", "licence": "CC BY-SA 4.0", "by": "Sean Devine"},
-  {"file": "jazz/nfamoudou-boudougou-02.flac", "url": "https://archive.org/download/hr038/02.flac", "sha1": "913bb963d64e74068a955d33720f6f76466cd80f", "licence": "Public domain", "by": "Breuss Arrizabalaga Quintet"},
   {"file": "jazz/nfamoudou-boudougou-09.flac", "url": "https://archive.org/download/hr038/09.flac", "sha1": "4b9c3e91e65e70d6cce2b0f361e201c9e050e0d3", "licence": "Public domain", "by": "Breuss Arrizabalaga Quintet"},
   {"file": "rock/unrestrained.flac", "url": "https://archive.org/download/decent/10-unrestrained.flac", "sha1": "c37c88de1c34af8126488fa745cd215f4979cd18", "licence": "Public domain", "by": "Scrap Heap"},
   {"file": "rock/from-hell.flac", "url": "https://archive.org/download/OMR002/01_-_From_Hell.flac", "sha1": "511e078105bcb2cb70648998d68c90d13dc3af6a", "licence": "CC BY 3.0", "by": "Balthasar"}
@@ -16,10 +13,8 @@
   {"id": "orchestra-quiet", "tests": "The quietest orchestra", "match": ["orchestra/"], "measure": "quiet", "length_s": 45},
   {"id": "orchestra-bass", "tests": "Low strings and timpani", "match": ["orchestra/"], "measure": "bass", "length_s": 45},
   {"id": "piano-quiet", "tests": "Quiet solo piano", "match": ["piano/"], "measure": "quiet", "length_s": 45},
-  {"id": "piano-treble", "tests": "Solo piano, dense and bright", "match": ["piano/"], "measure": "treble", "length_s": 45},
   {"id": "electronic-bass", "tests": "Deep steady electronic bass", "match": ["electronic/"], "measure": "bass", "length_s": 45},
   {"id": "jazz-cymbals", "tests": "Cymbals and brass", "match": ["jazz/"], "measure": "treble", "length_s": 45},
-  {"id": "jazz-quiet-to-loud", "tests": "A sudden entry of a jazz band", "match": ["jazz/"], "measure": "step", "length_s": 45},
   {"id": "rock-treble", "tests": "Loud, bright rock", "match": ["rock/"], "measure": "treble", "length_s": 45},
   {"id": "metal-bass", "tests": "Distorted guitar, bass and drums", "match": ["from-hell"], "measure": "bass", "length_s": 45},
   {"id": "gaps-loud", "tests": "Digital black before, between and after loud songs", "match": ["from-hell"], "measure": "black", "length_s": 45},

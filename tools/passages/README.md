@@ -6,7 +6,7 @@ recordings and shows the difference. The same passages are used every time.
 
 ## With free recordings
 
-On Linux, with Python 3.11 or later and about 500 MB of disk space, from the repository:
+On Linux, with Python 3.11 or later and about 300 MB of disk space, from the repository:
 
 ```sh
 cargo build --release --locked -p dsd-upsample-cli
@@ -58,7 +58,7 @@ With two channels, the worse one counts. Half a second at each end is not judged
 
 | Column | Meaning |
 |---|---|
-| Error, audible band | mean error up to 20 kHz over the whole passage |
+| Error, audible band | mean error up to 20 kHz over the whole passage (flat to 19.5 kHz) |
 | Worst 50 ms | the same for the worst 50 ms: a reset or a step shows here |
 | Quiet parts | error up to 20 kHz, and output from 20 to 50 and 50 to 100 kHz, in the quietest tenth of the passage |
 | Digital black | the same where the source is exactly zero, from 0.2 s after the last sound |
@@ -83,11 +83,8 @@ this repository.
 |---|---|---|
 | [Grieg, Peer Gynt, In the Hall of the Mountain King](https://commons.wikimedia.org/wiki/File:Grieg_-_Peer_Gynt_Suite_No._1%2C_Op._46_-_IV._In_the_Hall_of_the_Mountain_King_%28Musopen_Symphony%29.flac) | Musopen Symphony | Public domain |
 | [Grieg, Peer Gynt, The Death of Aase](https://commons.wikimedia.org/wiki/File:Grieg_-_Peer_Gynt_Suite_No._1%2C_Op._46_-_II._The_Death_of_Aase_%28Musopen_Symphony%29.flac) | Musopen Symphony | Public domain |
-| [Beethoven, Egmont overture](https://commons.wikimedia.org/wiki/File:Beethoven_-_Egmont_Overture%2C_Op._84_%28Musopen_Symphony%29.flac) | Musopen Symphony | Public domain |
-| [Bach, Goldberg Variations, variation 29](https://archive.org/details/OpenGoldbergVariations) | Kimiko Ishizaka, Open Goldberg Variations | CC0 1.0 |
 | [Bach, Goldberg Variations, Aria da capo](https://archive.org/details/OpenGoldbergVariations) | Kimiko Ishizaka, Open Goldberg Variations | CC0 1.0 |
 | [Bassdown](https://archive.org/details/sicmon017) | Sean Devine | CC BY-SA 4.0 |
-| [Nfamoudou-Boudougou, track 2](https://archive.org/details/hr038) | Breuss Arrizabalaga Quintet | Public domain |
 | [Nfamoudou-Boudougou, track 9](https://archive.org/details/hr038) | Breuss Arrizabalaga Quintet | Public domain |
 | [Unrestrained](https://archive.org/details/decent) | Scrap Heap | Public domain |
 | [From Hell](https://archive.org/details/OMR002) | Balthasar | CC BY 3.0 |

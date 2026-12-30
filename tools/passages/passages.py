@@ -29,7 +29,7 @@ import urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
-from scipy import signal
+from scipy import fft, signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "measure")]
@@ -169,10 +169,13 @@ def to_ref_rate(x, fs):
 
 
 def audible(y):
-    """FS to LOW with everything above 20 kHz removed (from 21 kHz on, below -150 dB)."""
-    numtaps, beta = signal.kaiserord(155, 1000 / (FS / 2))
-    h = signal.firwin(numtaps | 1, 20500, fs=FS, window=("kaiser", beta))
-    return signal.resample_poly(y, 1, FS // LOW, window=h)
+    """FS to LOW, flat to 19.5 kHz and nothing from 20 kHz on: above that the converter's own filter falls off,
+    and bright music there would read as an error of the modulator."""
+    r = FS // LOW
+    n = fft.next_fast_len(len(y) // r + 4096, real=True)
+    f = np.arange(n // 2 + 1) * (LOW / n)
+    keep = 0.5 + 0.5 * np.cos(np.pi * np.clip((f - 19500) / 500, 0, 1))
+    return fft.irfft(fft.rfft(y, n * r)[:n // 2 + 1] * keep, n)[:len(y) // r] / r
 
 
 def align(y, ref):
@@ -220,6 +223,8 @@ def judge(source, zero, y):
     Every level is at the input: divided by the gain the converter applied, and dBFS of the source."""
     ref, got = audible(source), audible(y)
     n = min(len(ref), len(got))
+    if not np.any(source):
+        raise ValueError("a channel of the passage has no sound")
     fit, gain, delay = align(got[:n], ref[:n])
     err = per_block(got[:n] - fit, LOW) / gain ** 2
     level = per_block(ref[:n], LOW)
@@ -273,8 +278,9 @@ def measure(p, music, base, new, rate, tmp):
         with tempfile.TemporaryDirectory(dir=tmp, prefix="passage-") as d:
             piece = cut(src, p, os.path.join(d, "in"))
             if is_dsd(piece):
-                raw, fs = [dsdio.read_dsd(piece, c)[0] for c in range(dsf_info(piece)["channels"])], None
-                source = [decode.decode_bits(b, dsf_info(piece)["rate"], FS) / SACD_REF for b in raw]
+                info = dsf_info(piece)
+                source = [decode.decode_bits(dsdio.read_dsd(piece, c)[0], info["rate"], FS) / SACD_REF
+                          for c in range(info["channels"])]
                 zero = np.zeros(0)
             else:
                 x, fs = dsdio.read_wav(piece)
@@ -312,13 +318,13 @@ def sha1(path):
     return h.hexdigest()
 
 
-def fetch_one(f, music, tries=4):
+def fetch_one(f, music, tries=5):
     """Download one file unless it is there already; a server that says "too many requests" is given time."""
     dst = os.path.join(music, f["file"])
     if os.path.exists(dst) and sha1(dst) == f["sha1"]:
         return
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    req = urllib.request.Request(f["url"], headers={"User-Agent": "dsd-upsample-passages/1.0"})
+    req = urllib.request.Request(f["url"], headers={"User-Agent": "passage-fetch/1.0"})
     for left in reversed(range(tries)):
         try:
             with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as w:
@@ -328,7 +334,7 @@ def fetch_one(f, music, tries=4):
             if e.code not in (429, 503) or not left:
                 raise
             wait = e.headers.get("Retry-After", "")
-            time.sleep(min(int(wait), 60) if wait.isdigit() else 15)
+            time.sleep(min(int(wait), 120) if wait.isdigit() else 30)
     if sha1(dst + ".part") != f["sha1"]:
         os.remove(dst + ".part")
         raise ValueError("the download is not the file the list names")
@@ -473,6 +479,13 @@ def cmd_selftest(_):
         check(f"{fs} Hz: noise of -100 dB in digital black", r["black_audible_db"], -100, 0.5)
         check(f"{fs} Hz: 30 kHz tone of -60 dB in digital black", r["black_20_50k_db"], -60, 0.1)
         check(f"{fs} Hz: 30 kHz tone of -60 dB in quiet parts", r["quiet_20_50k_db"], -60, 0.1)
+    # bright music through a filter like the converter's, flat to 20 kHz and not beyond: no error of the modulator
+    x = 0.1 * rng.standard_normal(8 * 44100)
+    numtaps, beta = signal.kaiserord(165, 2050 / (FS / 2))
+    y = 0.25 * signal.resample_poly(x, 8, 1, window=signal.firwin(numtaps | 1, 21025, fs=FS, window=("kaiser", beta)))
+    r = judge(to_ref_rate(x, 44100), np.zeros(160, bool), y)
+    print(f"     white noise through a filter that ends at 20 kHz: floor of the comparison {r['error_worst_db']:.1f} dB")
+    bad += r["error_worst_db"] > -140
     print("selftest:", "FAILED" if bad else "passed")
     return 1 if bad else 0
 
@@ -487,7 +500,7 @@ def main():
             continue
         s.add_argument("list")
         s.add_argument("--music", required=True, help="folder of the recordings")
-        s.add_argument("--jobs", type=int, default=3, help="passages or files at a time; about 3 GB each at DSD64")
+        s.add_argument("--jobs", type=int, default=3, help="passages or files at a time; about 2 GB each at DSD64")
         if name != "fetch":
             s.add_argument("--out", required=True)
         if name == "run":
