@@ -9,7 +9,7 @@
   {"file": "rock/from-hell.flac", "url": "https://archive.org/download/OMR002/01_-_From_Hell.flac", "sha1": "511e078105bcb2cb70648998d68c90d13dc3af6a", "licence": "CC BY 3.0", "by": "Balthasar"}
  ],
  "wanted": [
-  {"id": "orchestra-quiet-to-loud", "tests": "Quiet orchestra to full tutti", "match": ["orchestra/"], "measure": "step", "length_s": 45},
+  {"id": "orchestra-quiet-to-loud", "tests": "The largest rise of an orchestra", "match": ["orchestra/"], "measure": "step", "length_s": 45},
   {"id": "orchestra-quiet", "tests": "The quietest orchestra", "match": ["orchestra/"], "measure": "quiet", "length_s": 45},
   {"id": "orchestra-bass", "tests": "Low strings and timpani", "match": ["orchestra/"], "measure": "bass", "length_s": 45},
   {"id": "piano-quiet", "tests": "Quiet solo piano", "match": ["piano/"], "measure": "quiet", "length_s": 45},

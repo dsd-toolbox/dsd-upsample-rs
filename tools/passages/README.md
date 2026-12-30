@@ -89,4 +89,4 @@ this repository.
 | [Unrestrained](https://archive.org/details/decent) | Scrap Heap | Public domain |
 | [From Hell](https://archive.org/details/OMR002) | Balthasar | CC BY 3.0 |
 
-There is no solo violin and no DSD recording among them.
+There is no solo violin, no DSD recording and no full orchestra that enters suddenly among them.
