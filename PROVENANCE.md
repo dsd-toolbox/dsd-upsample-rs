@@ -39,6 +39,7 @@ Source and licence of every borrowed idea, design method or table.
 | DSF/DFF/WAV I/O, DSD64 decimator | `dsd2pcm` crate (sibling repo, MIT OR Apache-2.0), itself ported from scarletbook-pcm 0.7.0 (MIT OR Apache-2.0) | MIT OR Apache-2.0 | Dependency |
 | SHA-256 for the golden-hash tests | `sha2` crate (RustCrypto) | MIT OR Apache-2.0 | Dev-dependency (tests only) |
 | Offline table generation and measurement scripts | NumPy (BSD-3-Clause), SciPy (BSD-3-Clause), [python-deltasigma](https://github.com/ggventurini/python-deltasigma) (BSD-2-Clause), Matplotlib (Matplotlib licence, PSF-based), pinned in `tools/requirements.txt` | As listed | `tools/` only; never linked into the library |
+| Look-ahead with the squared quantiser error as cost and one survivor per pattern of the last bits (evaluated, not used) | Yohaku Craft, [issue 24](https://github.com/dsd-toolbox/dsd-upsample-rs/issues/24) of this project (prototype MIT OR Apache-2.0); our own Rust code | Method only | `tools/trellis-proto`, `docs/research/quality-directions.md` |
 
 No GPL or LGPL code, tables or coefficients are used. SoX source was not consulted for the
 library's design. SoX-DSD (GPL-2.0-or-later) is only run as a separate binary to provide

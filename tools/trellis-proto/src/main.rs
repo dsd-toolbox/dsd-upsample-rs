@@ -9,11 +9,21 @@
 //! cheapest path is output and survivors that disagree with it are dropped. K = 1 with D = 0
 //! is not the plain loop (it still picks the cheaper of two bits): `--mode plain` is.
 //!
+//! `--cost qerr` (issue 25 on GitHub) adds up the squared quantiser error (y - v)^2 instead of the states,
+//! and `--surv pattern` keeps one survivor per pattern of the last log2(K) bits instead of the K
+//! cheapest. Both follow the description Yohaku Craft published in dsd-upsample-rs issue 24 on
+//! GitHub (cost and survivor rule; the code here is our own). `--bound soft` is the soft input bound of
+//! `modulator.rs`.
+//!
 //! ```text
 //! trellis --coef FILE --mode plain|trellis [--k K] [--delay D] [--rho R] [--clip 1.5]
+//!         [--cost state|qerr] [--surv best|pattern] [--bound clip|soft]
 //!         [--limit 0.51] [--reset-run 64] [--bits OUT] --gen KIND --amp A [--fn F] [--fn2 F2]
 //!         [--seed S] --n N
 //! ```
+//! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 8) or the plain loop in a
+//! form made for speed; the plain one has no reset.
+//!
 //! KIND: dc, sine, square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
 //! sample), white (uniform noise held for `fn` samples). FILE has `n` then the arrays a, g, b,
 //! c (one per line, whitespace separated), as written by `tools/modulator/trellis.py`.
@@ -64,6 +74,179 @@ struct Path {
     cost: f64,
     hist: u64,
     clipped: bool,
+}
+
+/// Added to the cost of a path whose states were clipped (`--cost qerr`), so that a path that
+/// left the linear loop wins only when every path did.
+const CLIP_PENALTY: f64 = 1e3;
+
+/// The soft input bound of `modulator.rs` for finite input: hold 0.8 of the limit for 1 ms at
+/// DSD64, then release with a time constant of 10 ms.
+struct Soft {
+    gain: f64,
+    left: u32,
+}
+
+impl Soft {
+    fn next(&mut self, u: f64, lim: f64, limited: &mut u64) -> f64 {
+        let (hold, m) = (0.8 * lim, u.abs());
+        if self.gain == 1.0 && m <= lim {
+            return u;
+        }
+        if m > lim {
+            self.gain = self.gain.min(hold / m);
+            self.left = 2822;
+            *limited += 1;
+            return u * self.gain;
+        }
+        if self.left > 0 {
+            self.left -= 1;
+            if m * self.gain > hold {
+                self.gain = hold / m;
+                *limited += 1;
+            }
+            return u * self.gain;
+        }
+        self.gain = 1.0 - (1.0 - self.gain) * (1.0 - 1.0 / 28224.0);
+        if self.gain >= 1.0 - 1e-9 {
+            self.gain = 1.0;
+        }
+        u * self.gain
+    }
+}
+
+/// What the loops report.
+#[derive(Default)]
+struct Stats {
+    clipped: u64,
+    resets: u64,
+    xmax: [f64; MAXN],
+}
+
+/// `--cost qerr --surv pattern` for fixed order N and K survivors, for the speed figures: survivor
+/// `s` ends in the bits of `s`, so there is no list and no sorting, and K states are updated per
+/// sample instead of 2K. As long as no state clips the bits are those of the general loop.
+fn pattern_loop<const N: usize, const K: usize>(
+    coef: &Coef,
+    delay: u32,
+    clip: f64,
+    reset_run: u32,
+    input: &mut dyn FnMut() -> Option<f64>,
+    emit: &mut dyn FnMut(bool),
+) -> Stats {
+    const DEAD: f64 = 1e30;
+    let mut st = Stats::default();
+    let (mut x, mut nx) = ([[0.0f64; MAXN]; K], [[0.0f64; MAXN]; K]);
+    let (mut hist, mut cost) = ([0u64; K], [DEAD; K]);
+    cost[0] = 0.0;
+    let (mut t, mut run, mut best) = (0u64, 0u32, 0usize);
+    let c = Coef {
+        n: N,
+        ..coef.clone()
+    };
+    while let Some(u) = input() {
+        let mut y = [0.0f64; K];
+        for q in 0..K {
+            y[q] = c.c[N - 1] * x[q][N - 1] + c.b[N] * u;
+        }
+        let (mut nhist, mut ncost, mut cl) = ([0u64; K], [DEAD; K], [false; K]);
+        for s in 0..K {
+            let v = if s & 1 == 1 { 1.0 } else { -1.0 };
+            let (q0, q1) = (s >> 1, (s >> 1) | (K >> 1));
+            let c0 = cost[q0] + (y[q0] - v) * (y[q0] - v);
+            let c1 = cost[q1] + (y[q1] - v) * (y[q1] - v);
+            let (q, e) = if c1 < c0 { (q1, c1) } else { (q0, c0) };
+            nx[s] = step(&c, &x[q], u, v);
+            let mut hit = false;
+            for z in nx[s].iter_mut().take(N) {
+                if z.abs() > clip {
+                    *z = clip.copysign(*z);
+                    hit = true;
+                }
+            }
+            cl[s] = hit;
+            ncost[s] = if hit { e + CLIP_PENALTY } else { e };
+            nhist[s] = (hist[q] << 1) | (s as u64 & 1);
+        }
+        std::mem::swap(&mut x, &mut nx);
+        hist = nhist;
+        best = 0;
+        for s in 1..K {
+            if ncost[s] < ncost[best] {
+                best = s;
+            }
+        }
+        let low = ncost[best];
+        for s in 0..K {
+            cost[s] = if ncost[s] < DEAD {
+                ncost[s] - low
+            } else {
+                DEAD
+            };
+        }
+        if t >= u64::from(delay) {
+            let bit = (hist[best] >> delay) & 1;
+            emit(bit == 1);
+            for s in 0..K {
+                if (hist[s] >> delay) & 1 != bit {
+                    cost[s] = DEAD;
+                }
+            }
+        }
+        for i in 0..N {
+            st.xmax[i] = st.xmax[i].max(x[best][i].abs());
+        }
+        if cl[best] {
+            st.clipped += 1;
+            run += 1;
+            if run >= reset_run {
+                st.resets += 1;
+                run = 0;
+                let h = hist[best];
+                x = [[0.0; MAXN]; K];
+                hist = [h; K];
+                cost = [DEAD; K];
+                cost[0] = 0.0;
+            }
+        } else {
+            run = 0;
+        }
+        t += 1;
+    }
+    for j in (0..t.min(u64::from(delay))).rev() {
+        emit((hist[best] >> j) & 1 == 1);
+    }
+    st
+}
+
+/// The plain loop for fixed order N, the yardstick of [`pattern_loop`]'s time.
+fn plain_loop<const N: usize>(
+    coef: &Coef,
+    clip: f64,
+    input: &mut dyn FnMut() -> Option<f64>,
+    emit: &mut dyn FnMut(bool),
+) -> Stats {
+    let mut st = Stats::default();
+    let c = Coef {
+        n: N,
+        ..coef.clone()
+    };
+    let mut x = [0.0f64; MAXN];
+    while let Some(u) = input() {
+        let bit = c.c[N - 1] * x[N - 1] + c.b[N] * u >= 0.0;
+        x = step(&c, &x, u, if bit { 1.0 } else { -1.0 });
+        let mut hit = false;
+        for (z, m) in x.iter_mut().zip(st.xmax.iter_mut()).take(N) {
+            *m = m.max(z.abs());
+            if z.abs() > clip {
+                *z = clip.copysign(*z);
+                hit = true;
+            }
+        }
+        st.clipped += u64::from(hit);
+        emit(bit);
+    }
+    st
 }
 
 struct Rng(u64);
@@ -195,6 +378,22 @@ fn main() {
     let reset_run: u32 = num(&args, "--reset-run", 64);
     let total: usize = num(&args, "--n", 1 << 20);
     assert!(k >= 1 && k <= MAXK && delay <= 62 && n <= MAXN);
+    let qerr = match arg(&args, "--cost").unwrap_or("state") {
+        "state" => false,
+        "qerr" => true,
+        v => panic!("bad --cost {v}"),
+    };
+    let pattern = match arg(&args, "--surv").unwrap_or("best") {
+        "best" => false,
+        "pattern" => true,
+        v => panic!("bad --surv {v}"),
+    };
+    let mut soft = match arg(&args, "--bound").unwrap_or("clip") {
+        "clip" => None,
+        "soft" => Some(Soft { gain: 1.0, left: 0 }),
+        v => panic!("bad --bound {v}"),
+    };
+    assert!(!pattern || k.is_power_of_two());
     let mut w = [1.0f64; MAXN];
     if let Some(s) = arg(&args, "--w") {
         for (i, t) in s.split(',').enumerate() {
@@ -236,9 +435,68 @@ fn main() {
     let mut plain_x = [0.0f64; MAXN];
     let mut emitted = 0usize;
 
+    if args.iter().any(|a| a == "--fast") {
+        assert!(mode == "plain" || (qerr && pattern));
+        let mut left = total;
+        let mut input = || {
+            left = left.checked_sub(1)?;
+            let u = gen.next();
+            Some(if let Some(b) = soft.as_mut() {
+                b.next(u, limit, &mut limited)
+            } else if u.abs() <= limit {
+                u
+            } else {
+                limited += 1;
+                limit.copysign(u)
+            })
+        };
+        let keep = want_bits.is_some();
+        let mut ones = 0u64;
+        let mut emit = |b: bool| {
+            ones += u64::from(b);
+            if keep {
+                bits.push(u8::from(b));
+            }
+        };
+        macro_rules! go {
+            ($n:literal) => {
+                match (mode.as_str(), k) {
+                    ("plain", _) => plain_loop::<$n>(&coef, clip, &mut input, &mut emit),
+                    (_, 4) => {
+                        pattern_loop::<$n, 4>(&coef, delay, clip, reset_run, &mut input, &mut emit)
+                    }
+                    (_, 8) => {
+                        pattern_loop::<$n, 8>(&coef, delay, clip, reset_run, &mut input, &mut emit)
+                    }
+                    _ => panic!("--fast has K = 4 and 8 only"),
+                }
+            };
+        }
+        let st = match n {
+            5 => go!(5),
+            6 => go!(6),
+            7 => go!(7),
+            _ => go!(8),
+        };
+        let ns = t0.elapsed().as_secs_f64() / total as f64 * 1e9;
+        if let Some(p) = want_bits {
+            std::fs::File::create(p).unwrap().write_all(&bits).unwrap();
+        }
+        let xm: Vec<String> = st.xmax[..n].iter().map(|v| format!("{v:e}")).collect();
+        println!(
+            "{{\"mode\":\"{mode}\",\"k\":{k},\"delay\":{delay},\"n\":{total},\"ones\":{ones},\"limited\":{limited},\"clipped\":{},\"resets\":{},\"ns_per_sample\":{ns:.2},\"xmax\":[{}]}}",
+            st.clipped,
+            st.resets,
+            xm.join(",")
+        );
+        return;
+    }
+
     for t in 0..total {
         let u0 = gen.next();
-        let u = if u0.abs() <= limit {
+        let u = if let Some(b) = soft.as_mut() {
+            b.next(u0, limit, &mut limited)
+        } else if u0.abs() <= limit {
             u0
         } else {
             limited += 1;
@@ -280,6 +538,7 @@ fn main() {
 
         cand.clear();
         for p in paths.iter() {
+            let y = coef.c[n - 1] * p.x[n - 1] + coef.b[n] * u;
             for bit in 0..2u64 {
                 let v = if bit == 1 { 1.0 } else { -1.0 };
                 let mut nx = step(&coef, &p.x, u, v);
@@ -292,12 +551,32 @@ fn main() {
                     }
                     e += w[i] * nx[i] * nx[i];
                 }
+                if qerr {
+                    e = (y - v) * (y - v) + if cl { CLIP_PENALTY } else { 0.0 };
+                }
                 cand.push(Path {
                     x: nx,
                     cost: rho * p.cost + e,
                     hist: (p.hist << 1) | bit,
                     clipped: cl,
                 });
+            }
+        }
+        if pattern {
+            // One survivor per pattern of the last log2(K) bits: the cheapest with that pattern.
+            let mask = k as u64 - 1;
+            let mut i = 0;
+            while i < cand.len() {
+                let (h, c) = (cand[i].hist & mask, cand[i].cost);
+                let beaten = cand
+                    .iter()
+                    .enumerate()
+                    .any(|(j, q)| q.hist & mask == h && (q.cost < c || (q.cost == c && j < i)));
+                if beaten {
+                    cand.swap_remove(i);
+                } else {
+                    i += 1;
+                }
             }
         }
         // Keep the K cheapest (insertion selection; K is small).
@@ -363,7 +642,7 @@ fn main() {
     if let Some(p) = want_bits {
         std::fs::File::create(p).unwrap().write_all(&bits).unwrap();
     }
-    let xm: Vec<String> = xmax[..n].iter().map(|v| format!("{v:.4}")).collect();
+    let xm: Vec<String> = xmax[..n].iter().map(|v| format!("{v:e}")).collect();
     println!(
         "{{\"mode\":\"{mode}\",\"k\":{k},\"delay\":{delay},\"rho\":{rho},\"n\":{total},\"limited\":{limited},\"clipped\":{clipped},\"resets\":{resets},\"ns_per_sample\":{:.2},\"xmax\":[{}]}}",
         secs / total as f64 * 1e9,
