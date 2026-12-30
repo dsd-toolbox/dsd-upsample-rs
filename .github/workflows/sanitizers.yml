@@ -1,7 +1,7 @@
 # ThreadSanitizer on the CLI batch workers, on a nightly schedule, by hand, and on v* tags.
 # Never runs on push to main or on pull requests. The AddressSanitizer leak loop of 100
 # iterations stays in ci.yml (it took about two minutes, so it is not split). The candidate
-# gate still runs the longer leak loop. See docs/ci.md.
+# gate still runs the longer leak loop. See CONTRIBUTING.md.
 name: Sanitizers
 on:
   push:

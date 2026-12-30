@@ -1,4 +1,4 @@
-[dsd-upsample-rs](../../README.md) › [Documentation](../README.md) › Icon
+[dsd-upsample-rs](../../README.md) › Icon
 
 # Icon
 
@@ -19,6 +19,5 @@ keep the file names, so links to them keep working.
 ## See also
 
 - [README](../../README.md)
-- [Documentation](../README.md)
 
 Part of the [DSD Toolbox](https://github.com/dsd-toolbox/dsd-toolbox).

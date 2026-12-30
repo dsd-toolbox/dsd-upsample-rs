@@ -127,7 +127,7 @@ fn stream_matches_whole_file_pcm() {
 
 /// Non-finite samples are limited (to 0) and the modulator keeps running. Each one spreads
 /// over the filters' span first, so the limited stretch is longer through the 48 kHz-family
-/// resampler (397 taps) than from 44.1 kHz: docs/resampler-design.md quotes these lengths.
+/// resampler (397 taps) than from 44.1 kHz: docs/resampler-design.md at tag v0.3.0 quotes these lengths.
 #[test]
 fn non_finite_pcm_is_limited_not_stuck() {
     let o = Options::new(Output::Dsd { mult: 128 });

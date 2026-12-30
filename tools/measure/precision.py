@@ -10,7 +10,7 @@ by the ``flat`` field (the error power in the lower and upper half of the band, 
            (i16, i24, i32, f32, f64) and reports the error against the float64 signal; checks
            that an f64 WAV round-trips bit for bit. A format whose in-band floor is above
            ``--target`` (default -235 dBFS, the DSD512 prediction of
-           docs/research/dsd512-dsd1024-spike.md) limits the measurement: use f64 sources.
+           docs/research/dsd512-dsd1024-spike.md at tag v0.3.0) limits the measurement: use f64 sources.
   decoder  Decodes a seeded pseudo-random bit stream at ``--rate`` with ``decode.py``
            (float64) and compares it with the same filter summed in 80-bit extended
            precision (``numpy.longdouble``, 64-bit mantissa where the platform has it), over

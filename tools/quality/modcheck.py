@@ -5,7 +5,7 @@
     modcheck.py CLI --out DIR                 the gate: every shipped order from PCM, order 6 from DSD64, gate form
     modcheck.py CLI --out DIR --full          the release validation: full form, five rates, meter floor
     modcheck.py CLI --out DIR --case NAME     one case (repeatable; --list prints the names)
-    modcheck.py --out DIR --tables            the tables of docs/quality/dsd512-1024.md, from a --full run
+    modcheck.py --out DIR --tables            the tables from PCM of a --full run (docs/quality.md has a part)
 
 The limits are audioproof's own (its docs/high-rates.md); nothing is judged here with limits of our
 own, except one thing modcheck cannot know: a control. The `second-order` modulator is far
@@ -48,7 +48,7 @@ CASES = {
 # Limits a shipped order is known to miss, with the figure it may not fall below: (case, rate, figure): floor.
 # Order 5 at DSD512 has more noise between 50 and 100 kHz than audioproof's limit of 114 dB allows: measured
 # 109.0 dB on 24 December 2026, at the default gain and read at the level of the input (114.7 dB with --gain 0). It is documented where users choose an order
-# (docs/quality/dsd512-1024.md, docs/options.md, --help). Nothing else may miss.
+# (docs/quality.md, docs/options.md, --help). Nothing else may miss.
 KNOWN_MISSES = {("order5-pcm", "DSD512", "dr_100k_db"): 108.9}
 
 

@@ -79,7 +79,7 @@ pub const MAX_DSD_LEVEL_DB: f64 = 3.1;
 
 /// Order of the modulator of DSD test tones up to 0 dB SACD: 7, accepted at every rate
 /// (clean on every legal signal of the stability study), with a 1 kHz SINAD of 125.7,
-/// 170.3 and 214.4 dB at DSD64, DSD128 and DSD256 (docs/modulator-design.md).
+/// 170.3 and 214.4 dB at DSD64, DSD128 and DSD256 (docs/modulator-design.md at tag v0.3.0).
 const TONE_ORDER: usize = 7;
 
 /// State bounds of the second-order modulator used above 0 dB SACD. On tones up to

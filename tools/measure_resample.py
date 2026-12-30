@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Measurements of the 48 kHz-family resampler for docs/measurements.md and
-docs/resampler-design.md: the same test signals from a 48 kHz-family source and from its
+"""Measurements of the 48 kHz-family resampler (docs/quality.md has the
+summary; docs/resampler-design.md at tag v0.3.0 the full tables): the same test signals from a 48 kHz-family source and from its
 44.1 kHz-family partner, converted by the CLI and decoded with the reference decoder of
 tools/measure/.
 

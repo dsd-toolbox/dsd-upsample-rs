@@ -8,54 +8,16 @@
 [![crates.io](https://img.shields.io/crates/v/dsd-upsample.svg)](https://crates.io/crates/dsd-upsample)
 [![docs.rs](https://img.shields.io/docsrs/dsd-upsample)](https://docs.rs/dsd-upsample)
 
-dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or DSD1024 (and
-PCM to DSD64), for listeners who like upsampled DSD as files rather than real-time processing.
-The library also converts block by block for players (`Stream` in Rust, `dsdup_stream_*` in C),
-with the same bytes as a file conversion; whether that keeps up with playback depends on the
-output rate and the processor ([speed](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md#speed)).
-At DSD512 and DSD1024 the default (order 6) and orders 7 and 8 meet the fixed limits of audioproof's check for these
-rates; order 5 misses one at DSD512 at the default gain, the dynamic range up to 100 kHz (109 dB, limit 114). At the level of the
-input, the default order has −180 dBFS of noise in the audio band at both rates, and 1 kHz THD+N of −177 dB at DSD512 and
-−173 dB at DSD1024 ([measured figures](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality/dsd512-1024.md)).
-At DSD1024 two figures are worse than at DSD256, both inside the limits: the largest tone with a very quiet
-input, and the dynamic range after a full-scale burst (2.6 dB lower). Few devices play these rates
-([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
-It also supports filter presets (`--filter`), saved settings presets (`--preset`), room
-correction (`--room`), selectable modulators (`--modulator`: `crfb`, `second-order` and `crfb-dsd64-h144`), and
-salvage mode for damaged input (`--salvage`).
-The output is
-designed to be byte-identical across platforms and thread counts within a release, and its
-noise, distortion and overload behaviour are measured and published with the commands to
-reproduce them.
+dsd-upsample converts DSF, DFF, WAV and FLAC files to DSD128, DSD256, DSD512 or DSD1024, and PCM files to
+DSD64. It is for listeners who want upsampled DSD as files, made once, and not computed while the music plays.
+It is a command for Linux, macOS and Windows, a Rust library and a C library.
 
-## Platforms
-
-| System | How | Guide |
-|---|---|---|
-| Linux, x86_64 and aarch64 | Release archives (`.tar.gz`, glibc 2.17 or later from 0.3.1 on, 2.34 for 0.3.0; the aarch64 archive is added to the release by a separate workflow) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Linux](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/linux.md) |
-| macOS 11 or later on Apple Silicon, 10.12 or later on Intel (Intel: built, not run in our tests) | Universal release archive (`.zip`, signed and notarised) with the CLI and the C library; `cargo install dsd-upsample-cli` | [macOS](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/macos.md) |
-| Windows 11, x64 | Release `.zip` (not code-signed yet, named `-unsigned`) with the CLI and the C library; `cargo install dsd-upsample-cli` | [Windows](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/windows.md) |
-| Any of these, as a library | Rust crates `dsd-upsample` and `dsd-dsp` (its DSP core); C library `libdsd_upsample` (pkg-config file on Linux x86_64 and aarch64) | [Packages](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/packages.md) · [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md) |
-
-CI checks the output against golden hashes on Linux x86_64 on every change, and on Linux aarch64,
-macOS 15 (arm64) and Windows x64 (Windows Server 2025) every night, and every release build
-runs the full test suite on its runner before it is packaged.
-Which of those checks run before a merge, and which run after, is [written up here](docs/ci.md). The
-Intel half of the macOS archive is built but not run in our tests, and Windows 10 is not
-tested. Windows on ARM is not supported; it comes in a later release, once tested on
-ARM64 Windows. The crates are source and may build elsewhere, but this release makes no claims
-for other systems.
+Within one release, the same input and settings give the same output file on every system. The measured noise,
+distortion and overload figures are published, with the commands that repeat them ([Measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md)).
 
 ## Quick start
 
-With Rust 1.85 or later. With Rust from rustup, `cargo install` puts the command on your `PATH`.
-With a distribution's Rust (for example Fedora's `cargo` package), first run this line once and
-open a new terminal. Paste it as it is: `$HOME` and `$PATH` are read by the shell, not
-placeholders to fill in. It is for bash; for zsh, write `~/.zshrc` in place of `~/.bashrc`.
-
-```sh
-echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.bashrc
-```
+With Rust 1.85 or later (the command needs 1.85; the library alone builds with 1.83):
 
 ```sh
 cargo install dsd-upsample-cli
@@ -63,26 +25,68 @@ dsd-upsample gen tone.dsf --rate 64 --freq 1000 --level -6 --seconds 5
 dsd-upsample tone.dsf tone256.dsf --rate 256
 ```
 
-The second line writes a DSD64 test tone and the third converts it to DSD256; the converter
-prints its speed and the overload counters. Prebuilt archives are on the
-[releases page](https://github.com/dsd-toolbox/dsd-upsample-rs/releases); every way to install is
-in the [install guides](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/README.md).
+The second line writes a DSD64 test tone, and the third converts it to DSD256 and prints a report:
 
-PCM input can be at 44.1, 88.2, 176.4 or 352.8 kHz, or at 48, 96, 192 or 384 kHz, which the
-converter resamples by 147/160 first, below the measurable noise of its output
-([how](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#48-khz-family-input)).
+```
+2822400 Hz -> 11289600 Hz: 5.00 s of audio in 0.74 s, 6.77x real time
+  channel 0: limited 0 clipped 0 resets 0
+  channel 1: limited 0 clipped 0 resets 0
+```
+
+To convert your own music, a file or a whole folder, follow
+[Convert your music](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#convert-your-music).
+
+At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
+This is by design: the headroom keeps loud music from being limited. Turn the volume up by 6 dB on your player
+or amplifier.
+
+You do not need Rust: take an archive from the
+[latest release](https://github.com/dsd-toolbox/dsd-upsample-rs/releases/latest). [Install](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install.md)
+has the steps for each system, and what to do when `dsd-upsample` is not found after `cargo install`.
+
+## What it does
+
+- **Input:** DSF and DFF at DSD64, DSD128 and DSD256; WAV and FLAC at 44.1, 88.2, 176.4 and 352.8 kHz, and at
+  48, 96, 192 and 384 kHz.
+- **Output:** DSF or DFF at DSD128 to DSD1024 (DSD64 from PCM), or 24-bit WAV from DSD64. Few devices play
+  DSD512 and DSD1024, and the files are large
+  ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#dsd512-and-dsd1024)).
+- **Many files at a time** with `--out-dir`, with progress as JSON lines for other programs.
+- **A choice of filter** (`--filter`: linear phase, minimum phase, apodizing, long) and of modulator order
+  (`--order` 5 to 8; the default is 6). At DSD512, order 5 misses one of the quality limits, the dynamic range
+  up to 100 kHz: 109 dB at the default gain, limit 114 dB
+  ([measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md#dsd512-and-dsd1024)).
+  `--modulator` chooses another modulator, one of them for DSD64 output only
+  ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#modulators)).
+- **Room correction** (`--room`): a correction filter from REW, Acourate or rePhase is applied before the
+  conversion.
+- **Damaged files** (`--salvage`): converts what can be read from a file that ends early.
+- **As a library:** the Rust crate `dsd-upsample` and the C library `libdsd_upsample`. Both also convert block
+  by block, for players, with the same bytes as a file conversion.
+
+## Systems
+
+| System | Install |
+|---|---|
+| Linux x86_64 and aarch64 (glibc 2.17 or later) | `cargo install`, or a release archive |
+| macOS 11 or later on Apple silicon, 10.12 or later on Intel | `cargo install`, or the release archive (signed and notarised) |
+| Windows 11, x64 | `cargo install`, or the release zip (not code-signed yet) |
+
+The tests run on Linux x86_64 with every change, and every night on Linux x86_64 and arm64, macOS 15 (arm64)
+and Windows Server 2025. Each release archive is tested on the machine that builds it. The Intel build for
+macOS is built but not run, and Windows 10 is not tested
+([details](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install.md#what-is-tested)).
 
 ## Documentation
 
-- [Documentation index](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/README.md)
-- [Install](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install/README.md): Linux, macOS, Windows, packages
-- [User guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md): converting files, batch mode, JSON progress, filter presets, modulators, room correction, salvage mode, troubleshooting
-- [Options](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/options.md): every command-line option
+- [Install](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/install.md): every system, release archives, the C library
+- [User guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md): convert one file or many, filters, room correction, DSD512 and
+  DSD1024, damaged input, troubleshooting
+- [Options](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/options.md): every option of the command
+- [Library](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/library.md): the Rust crate, with examples
 - [C interface](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/c-api.md)
-- [Design](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/design.md): the processing chain and determinism
-- [Measurements](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements.md): noise floor, distortion, IMD, idle tones, overload, speed
-- [Releases](https://github.com/dsd-toolbox/dsd-upsample-rs/releases) and [release process](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/release.md)
-- [Contributing](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/AGENTS.md)
+- [Measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md): noise, distortion, speed, memory, how it works, known limits
+- [Contributing](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/CONTRIBUTING.md) and [changelog](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/CHANGELOG.md)
 
 ## Licence and credits
 
@@ -95,7 +99,7 @@ Apache-2.0 licence, is dual-licensed as above, without any additional terms or c
 **Documentation, measurement data and creative assets** are licensed under [CC BY
 4.0](https://creativecommons.org/licenses/by/4.0/)
 ([LICENSES/CC-BY-4.0.txt](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/LICENSES/CC-BY-4.0.txt)): every README (this one included), the pages
-under `docs/` (the measurement pages included), the icons and the measurement charts under
+under `docs/` (the measured-quality page included), the icons and the measurement charts under
 `docs/assets/`, the measurement data and signal definitions published with them
 (`tools/measure/multitone32.json`, `tools/modulator/state_scale.json`), and the READMEs under
 `tools/`. Code examples and commands in these files may also be used under the code licence.
@@ -113,7 +117,7 @@ Credits:
   [python-deltasigma](https://github.com/ggventurini/python-deltasigma) (BSD-2-Clause), a port of R. Schreier's
   [Delta-Sigma Toolbox](https://www.mathworks.com/matlabcentral/fileexchange/19-delta-sigma-toolbox); the structure follows Schreier and Temes,
   [*Understanding Delta-Sigma Data Converters*](https://doi.org/10.1109/9780470546772).
-- The [DSD measurements](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/measurements-dsd.md) follow the method of
+- The measurements of 24 November 2026 in [Measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md) follow the method of
   [Archimago](https://archimago.blogspot.com/)'s DSD articles
   ([2021-10](https://archimago.blogspot.com/2021/10/measurements-look-at-dsd-and-using-sox.html),
   [2022-06](https://archimago.blogspot.com/2022/06/notes-on-dac-dsd-1-bit-pdm-measurements.html)),

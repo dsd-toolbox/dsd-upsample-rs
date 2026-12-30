@@ -1,65 +1,137 @@
-[dsd-upsample-rs](../README.md) › [Documentation](README.md) › User guide
-
 # User guide
 
-How to convert files with the `dsd-upsample` command, one at a time or in batches, and what
-its report means. Installing is in the [install guides](install/README.md); every option is
-in [options](options.md).
+How to convert files with the `dsd-upsample` command, one at a time or in batches, and what its report means.
+To install it, see [Install](install.md). Every option is in [Options](options.md).
+
+## Convert your music
+
+This section is for a first conversion of your own files. The rest of the page has the details.
+
+1. **Install the command.** Take the archive for your system from the latest release, as [Install](install.md)
+   shows. You need Rust only for `cargo install`.
+2. **Open a terminal and go to the folder with your music.** Put a path with spaces in quotes.
+   - Linux: open a terminal, then `cd "/home/alice/Music/My Album"`, with your own folder.
+   - macOS: open Terminal (in Applications, Utilities), then `cd "/Users/alice/Music/My Album"`, with your own
+     folder. Not run by us.
+   - Windows: open PowerShell from the Start menu, then `cd "C:\Music\My Album"`, with your own folder. Not run
+     by us.
+3. **Convert one file** to DSD256, into a new folder `first-try`. Type your file's name in place of
+   `01 - First song.flac`:
+
+   ```sh
+   mkdir first-try
+   dsd-upsample "01 - First song.flac" "first-try/01 - First song.dsf" --rate 256
+   ```
+
+4. **Convert the whole folder** into another new folder, `dsd256`. On Linux and macOS:
+
+   ```sh
+   mkdir dsd256
+   dsd-upsample *.dsf *.flac --out-dir dsd256 --rate 256
+   ```
+
+   Name only the kinds of file that the folder holds (`*.dsf`, `*.flac`, `*.wav`, `*.dff`): a pattern that
+   matches no file is reported as a failed file, and the others still convert. On Windows the command does not
+   expand `*` itself, and PowerShell does not do it for a program, so let PowerShell list the files (not run by
+   us):
+
+   ```powershell
+   mkdir dsd256
+   dsd-upsample (Get-ChildItem *.dsf, *.flac).FullName --out-dir dsd256 --rate 256
+   ```
+
+   *You should see* one report per file, then a line such as `2 of 2 files converted`. Each output has the name
+   of its input, with `.dsf`. Files in subfolders are not converted, and a folder given as an input is
+   refused: run the command once in each folder. Keep the outputs in a folder of their own, as here: a
+   converted file that lies beside the inputs is converted again by the next `*.dsf`.
+
+What to know before you convert a library:
+
+- **The result is quieter, by design.** At the default settings the output is 6 dB quieter than the source.
+  The room this leaves keeps loud music from being cut off. Turn the volume up by 6 dB on your player or amplifier.
+  Nothing is wrong with the file.
+- **Check that your DAC and player accept the rate** as DSD. If they do not, choose a lower `--rate`.
+- **Size.** DSD256 in stereo takes 169 MB for each minute: about 680 MB for a track of 4 minutes and about
+  10 GB for an album of 60 minutes. That is many times the size of the FLAC files.
+- **Time.** Measured on 24 November 2026 on an Intel Core i9-13900H, one stereo file converted to DSD256 at 8.6
+  times playing speed: about 30 seconds for a track of 4 minutes and about 7 minutes for an album of 60 minutes,
+  one file after the other. A slower or busy computer takes longer; the report of your first file shows your
+  own speed ("x real time"). With `--out-dir` several files convert at a time, so a folder is faster.
+- **Tags.** The tag of a DSF input is copied to DSF output. The tags and the cover picture of a FLAC or WAV
+  input are not copied; tag the new files with your tag editor.
+- **Options to leave alone.** `--order`, `--filter`, `--modulator`, `--limit`, `--cutoff`, `--dither` and
+  `--single-thread` all have defaults that fit. You need only `--rate`, and `--out-dir` for a folder.
+- **Louder files.** `--gain -3` or `--gain 0` gives a louder file. The report then counts the samples that
+  were too loud and had to be limited; if the counts are not 0, go back to the default.
 
 ## Inputs and outputs
 
-- **Inputs:** DSF and DFF (DSDIFF) at DSD64, DSD128 and DSD256; WAV or FLAC at 44.1, 88.2,
-  176.4 or 352.8 kHz, or at 48, 96, 192 or 384 kHz (see
-  [48 kHz-family input](#48-khz-family-input)).
-- **Outputs:** DSD64 (PCM input only), DSD128, DSD256, DSD512 or DSD1024 as DSF or DFF; 24-bit
-  PCM WAV at 88.2, 176.4 or 352.8 kHz from DSD64. See [DSD512 and DSD1024](#dsd512-and-dsd1024)
-  before you choose the two highest rates.
-- The output format follows OUT's extension (`.dsf`, `.dff`, `.wav`), or `--format`.
-- **Channel layouts:** the channel count is kept. A WAV or FLAC input with a channel mask, or a
-  DSF input with a channel type, passes its layout on to DSF output. A 4-channel 3.1 layout
-  (front left, front right, centre, LFE) is written as DSF channel type 5 and, in DFF output,
-  with the channel IDs MLFT, MRGT, C and LFE; other layouts are written by channel count.
+- **Inputs:** DSF and DFF (DSDIFF) at DSD64, DSD128 and DSD256. WAV and FLAC at 44.1, 88.2, 176.4 or 352.8 kHz,
+  or at 48, 96, 192 or 384 kHz (see [48 kHz-family input](#48-khz-family-input)).
+- **Outputs:** DSD128, DSD256, DSD512 or DSD1024 as DSF or DFF, and DSD64 from PCM input. Also 24-bit PCM WAV at
+  88.2, 176.4 or 352.8 kHz from DSD64 input. Read [DSD512 and DSD1024](#dsd512-and-dsd1024) before you choose
+  the two highest rates.
+- The output rate need not be higher than the input rate: DSD256 input also converts to DSD128 or DSD256.
+- The output format follows the output file's extension (`.dsf`, `.dff`, `.wav`), or `--format`.
+- **Channels:** the channel count is kept. A channel layout in a WAV, FLAC or DSF input is passed on to DSF
+  output.
 
 ## Convert a file
 
-Give the input, the output and the rate. This writes a DSD64 test tone and converts it to
-DSD256:
+Give the input, the output and the rate. These two commands write a DSD64 test tone and convert it to DSD256:
 
 ```sh
 dsd-upsample gen tone.dsf --rate 64 --freq 1000 --level -6 --seconds 5
 dsd-upsample tone.dsf tone256.dsf --rate 256
 ```
 
-While it runs, the converter writes to a temporary file next to the output,
-a hidden `.dsd-upsample-XXXXXX.part` file, and renames it to the output's name when
-it has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed:
-no half-written file is left under the output's name, and an existing output (with
-`--overwrite`) is replaced only by a complete one. SIGTERM and (on Unix) SIGHUP cancel the same way. No "stopping" line is
-printed on the first signal; a second signal quits at once with status 130 and may leave the
-temporary file.
+The second command prints a report:
 
-The defaults (order 6; gain -6 dB; input limit 0.51) suit most material; the
-[measurements](measurements.md) show what changing them does. The output is 6 dB quieter
-than the reference level: PCM full scale lands at −6 dB SACD (25 % modulation; a gain of
-0 dB would put it at 0 dB SACD, 50 %), and DSD input comes out 6 dB lower than it went
-in. That headroom is what keeps loud material from being limited (PCM true peaks up to
-+6 dBTP, DSD up to 100 % modulation); turn the volume up by 6 dB to compare with the
-source. `--gain -3` or `--gain 0` gives a louder file, and
-the report then counts the samples that were limited. `--tag KEY=VALUE` writes
-ID3v2 tags into DSF output.
+```
+2822400 Hz -> 11289600 Hz: 5.00 s of audio in 0.74 s, 6.77x real time
+  channel 0: limited 0 clipped 0 resets 0
+  channel 1: limited 0 clipped 0 resets 0
+```
+
+The speed depends on your machine. [The report](#the-report) explains the counts.
+
+**The output is quieter than the source.** At the default settings the output is 6 dB quieter than the source: full scale of a PCM file becomes −6 dB SACD, and DSD input comes out 6 dB lower than it went in.
+(0 dB SACD is the reference level of Super Audio CD, 50 % of the highest level DSD can hold; −6 dB SACD is
+25 %.) This headroom keeps loud material from being limited: PCM whose true peak, the highest level between
+two samples, is up to +6 dB above full scale, and DSD up to 100 % modulation. Turn the volume up by 6 dB on
+your player or amplifier to compare with the source. `--gain -3` or `--gain 0` gives a louder file, and the
+report then counts the samples that were limited.
+
+While it runs, the converter writes to a hidden temporary file next to the output, named
+`.dsd-upsample-XXXXXX.part` with other characters in place of the Xs. It renames the file when the conversion
+has finished. If the conversion fails or you press Ctrl-C, the temporary file is removed. So no half-written file appears under the output's name, and an
+existing output (with `--overwrite`) is replaced only by a complete one. A second Ctrl-C quits at once with
+status 130 and may leave the temporary file.
+
+`--tag KEY=VALUE` writes ID3v2 tags into DSF output. Without it, the tag of a DSF input is copied. Tags and
+pictures of FLAC and WAV input are not copied.
 
 ## Convert many files
 
-`--out-dir DIR` converts every input to `DIR/<name><suffix>.<format>`, `--jobs N` files at a
-time (default: CPU threads / 4). DIR must exist: create it first (`mkdir DIR`). Inputs whose outputs would collide, or overwrite an input,
-are refused before anything starts. Ctrl-C stops the files in progress (removing their
-temporary files) and starts no more.
+`--out-dir` converts every input into one folder:
+
+```sh
+mkdir out
+dsd-upsample tone.dsf tone256.dsf --out-dir out --rate 128
+```
+
+Each output is named after its input, with the extension of the output format (`out/tone.dsf`,
+`out/tone256.dsf`). `--suffix TEXT` adds text between the name and the extension. `--jobs N` sets how many
+files convert at a time (default: the number of CPU threads divided by 4). The folder must exist. Inputs whose
+outputs would have the same name, or would replace an input, are refused before anything starts. So is the whole
+command when one of the outputs exists already, unless you add `--overwrite`. Ctrl-C stops
+the files in progress, removes their temporary files and starts no more.
 
 ## Follow progress from another program
 
-`--json` (with `--out-dir`) prints one JSON object per line on stdout: a progress event
-(input, percent) every 5 % and a done event per file. The done event has `input`, `output`
-and `ok`; a failed file adds `error`, a converted one adds:
+`--json` (with `--out-dir`) prints one JSON object per line on stdout: a progress event (input, percent) every
+5 %, and a done event per file. The done event has `input`, `output` and `ok`. A failed file adds `error`; a
+converted one adds:
 
 | Field | Meaning |
 |---|---|
@@ -69,92 +141,77 @@ and `ok`; a failed file adds `error`, a converted one adds:
 | `resets` | Modulator resets, all channels together |
 | `clamped` | PCM output: samples clamped to 24 bits, all channels together (0 for DSD output) |
 | `damaged` | Only with `--salvage`: whether the input had gaps |
-| `gaps` | Only with `--salvage`: list of `{position, length, reason}` entries |
-| `warning` | Only when present: the warning the report prints (see below) |
+| `gaps` | Only with `--salvage`: a list of `{position, length, reason}` entries |
+| `warning` | Only when present: the warning that the report prints |
 
 ```json
 {"event":"done","input":"in.dsf","output":"out/in.dsf","ok":true,"samples":564480,"limited":0,"clipped":0,"resets":0,"clamped":0}
 ```
 
+## The report
+
+Each conversion prints its speed as a multiple of real time and, per channel, three counts:
+
+- **limited:** samples that were too loud for the converter and were cut down to its input limit (with
+  `--bound hard` or `soft`, also samples that were lowered for a moment after a loud one). At the
+  default gain this takes a PCM true peak more than 6.17 dB above full scale, a DC offset in the source, or a
+  raised `--gain`. A lower `--gain` avoids it.
+- **clipped** and **resets:** the modulator, the part that turns the audio into the one-bit DSD stream,
+  overloaded. With the default modulator no accepted setting did this on the test signals
+  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144` can overload on input over full scale
+  ([Modulators](#modulators)).
+
+When any sample was limited, a line gives the count and the share for the file, and batch mode ends with the
+total over all files. When 1 % or more of a channel's samples were limited, a warning names the likely cause:
+a DC offset in the source, or a source too loud for the input limit. The warning changes nothing in the output.
+
 ## 48 kHz-family input
 
-WAV or FLAC at 48, 96, 192 or 384 kHz converts like any other input. The converter first
-changes the rate by 147/160 to 44.1, 88.2, 176.4 or 352.8 kHz with a synchronous polyphase
-filter (linear phase, flat to 20 kHz at 48 kHz input and to 40, 80 or 160 kHz at the
-higher rates, stopband 244.6 dB below the signal at the new rate's Nyquist frequency and
-256 dB below from the input's), then
-runs the chain it uses for that rate. The output has `input samples x output rate / input
-rate` samples, rounded down, and starts at the same instant as the input. The rate change
-adds no measurable noise or distortion, and with the default threads no measurable time:
-[measurements](measurements.md#48-khz-family-input) and
-[resampler design](resampler-design.md).
+WAV or FLAC at 48, 96, 192 or 384 kHz converts like any other input. The converter first changes the rate by
+exactly 147/160 to 44.1, 88.2, 176.4 or 352.8 kHz, with a linear-phase filter that is flat to 20 kHz at 48 kHz
+input, and then runs the chain for that rate. The output has `input samples × output rate / input rate`
+samples, rounded down, and starts at the same instant as the input. The rate change adds no measurable noise or
+distortion ([figures](quality.md#48-khz-family-input)).
 
 ## Filter presets
 
-`--filter NAME` chooses the filter that shapes the audio band. The default, `linear`, is the
-filter set every earlier release used, and the output with it is byte-identical to them. The
-other three are fixed tables designed offline (`tools/gen_filters.py`, Kaiser window method, minimum
-phase by the cepstral method, BSD-licensed tools only), so every platform and SIMD level
-gives the same bytes. A preset applies to DSD output only and cannot be combined with `--cutoff`.
+`--filter NAME` chooses the filter that shapes the audio band. It applies to DSD output only and cannot be
+combined with `--cutoff`.
 
 | Name | What it is | Use it when |
 |---|---|---|
-| `linear` | Linear phase, flat to 20 kHz, stop from 22.05 kHz (at 44.1 kHz input), 140 dB. The default | you want the filter that every earlier release gave |
-| `minimum` | The same magnitude response with minimum phase: no ringing before an edge, more after it, and a group delay that rises towards 20 kHz | you dislike pre-ringing and accept more ringing after it |
-| `apodizing` | Linear phase, flat to 0.4 x the source rate (17.6 kHz at 44.1 kHz), 6 dB down at 19.8 kHz, stop from 22.05 kHz | the source came through a steep filter of its own (most CD material) and you want its ringing damped, at the cost of the top octave |
-| `long` | Linear phase, 21.8 kHz to 22.05 kHz transition at 44.1 kHz: a much steeper edge, about eight times the taps | you want the flattest band and the sharpest edge, and accept a delay of about 18 ms and more ringing |
+| `linear` | Linear phase, flat to 20 kHz, stop band from 22.05 kHz (at 44.1 kHz input). The default | you have no reason to choose another |
+| `minimum` | The same magnitude response with minimum phase: no ringing before an edge, more after it, and a delay that rises towards 20 kHz | you dislike pre-ringing and accept more ringing after an edge |
+| `apodizing` | Linear phase, flat to 17.6 kHz and 6 dB down at 19.8 kHz (at 44.1 kHz input) | the source came through a steep filter of its own, as most CD material did, and you want its ringing damped at the cost of the top of the band |
+| `long` | Linear phase with a much steeper edge (21.8 to 22.05 kHz at 44.1 kHz input) and about eight times the taps | you want the flattest band and the sharpest edge, and accept more ringing |
 
-Where a preset acts, and what it leaves alone:
+Where a preset acts:
 
-- **PCM input at 44.1, 88.2 or 176.4 kHz:** the first x2 stage, which is the input's own
-  reconstruction filter, with the edges in the table (at 88.2 and 176.4 kHz they scale with the
-  rate). PCM at 352.8 kHz has no such stage and comes out the same for every preset.
-- **PCM input at 48 kHz-family rates:** the 147/160 resampler stays linear phase, and the preset
-  acts on the x2 stage after it. A minimum-phase preset therefore removes the ringing of that
-  stage, not the resampler's own.
-- **DSD input:** the decimator to 352.8 kHz (at DSD64, DSD128 and DSD256). `minimum` and
-  `linear` have the same edges (flat to 30 kHz, stop from 70 kHz); `apodizing` is flat to 20 kHz
-  with the same stop edge; `long` has its stop edge at 40 kHz.
-- **Everything above** (the half-band stages, the modulator) is the same for every preset.
-- **Delay:** the output starts at the same instant as the input for every preset. The minimum-phase
-  stage's delay is removed to the nearest sample of the stage's rate (at most 5.7 us at 44.1 kHz
-  input), and its delay at higher audio frequencies is longer, as for any minimum-phase filter.
+- **PCM input at 44.1, 88.2 or 176.4 kHz:** on the first ×2 stage, which is the reconstruction filter of the
+  input. At 88.2 and 176.4 kHz the edges in the table scale with the rate. PCM at 352.8 kHz has no such stage
+  and comes out the same for every preset.
+- **PCM input at 48, 96, 192 or 384 kHz:** on the ×2 stage after the rate change. The rate change itself stays
+  linear phase.
+- **DSD input:** on the filter that takes the DSD down to 352.8 kHz. `linear` and `minimum` are flat to
+  30 kHz, `apodizing` to 20 kHz; `long` stops from 40 kHz instead of 70 kHz.
 
-The designs, measured on a dense FFT of each table (pass band, stop band, group delay, and the
-step response of each x2 stage), are in [Filter presets](quality/filter-presets.md).
-
-What they cost: the filters run before the modulator, which dominates the run time at DSD256 and
-above, so any difference between presets shows mostly at DSD128 and below and in PCM input at
-higher rates. `long` has about eight times the taps of the others, so it is the one to expect a
-difference from. Run time per preset has not been measured yet; [speed](measurements.md#speed) has
-the figures for the default filter.
-
-From Rust, set `Options::filter` to a `FilterPreset`; from C, `dsdup_settings.filter` to
-`DSDUP_FILTER_LINEAR`, `DSDUP_FILTER_MINIMUM`, `DSDUP_FILTER_APODIZING` or `DSDUP_FILTER_LONG`
-([C API](c-api.md)). `--list-filters` prints the registered filters.
+The output starts at the same instant as the input for every preset. The measured figures of the four filters
+are in [Measured quality](quality.md#filter-presets). `--list-filters` prints the names.
 
 ## Modulators
 
-`--modulator NAME` chooses the sigma-delta modulator for DSD output (`--list-modulators` prints
-the registered names and descriptions):
+The modulator is the part that turns the audio into the one-bit DSD stream. `--modulator NAME` chooses it:
 
-- `crfb` (default): cascade of resonators with distributed feedback, order 5 to 8 (5 to 7 at
-  DSD128). Output is byte-identical to earlier releases.
-- `second-order`: two integrators, noise transfer function (1 − z⁻¹)²; ignores `--order`, has
-  more in-band noise than `crfb`.
-- `crfb-dsd64-h144`: DSD64 only, CRFB order 7 with audio-band zeros (0–20 kHz) and H_inf 1.44;
-  ignores `--order`. Passes the within-full-scale stability checks (`-6 dB`, 0 dB SACD sines,
-  and `-3 dB`) with the default `clip` bound, with no clipped states and no resets; requires
-  `--bound soft` (`Options::input_bound`) to avoid clipped states and resets on over-full-scale
-  wideband input at 176.4–384 kHz. The C interface has no input bound setting yet and always uses
-  `clip`.
+- `crfb` (the default): order 5 to 8 with `--order` (5 to 7 at DSD128). The order is the number of
+  noise-shaping stages. Keep the default, 6.
+- `second-order`: two integrators. It has far more noise in the audio band (THD+N of a 1 kHz tone at DSD512:
+  −107.6 dB against −177.1 dB for `crfb`) and ignores `--order`.
+- `crfb-dsd64-h144`: for DSD64 output only, of order 7; it ignores `--order`. It has less noise in the audio band
+  than the default (dynamic range 132 dB against 108 dB). It stayed stable on input within full scale. Input over
+  full scale at 176.4 kHz and above can overload it: add `--bound soft`, which lowers the gain for a moment
+  instead of cutting the peaks off ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
 
-Figures and stability checks for each registered modulator are in
-[Modulators](quality/modulators.md). From Rust, set `Options::modulator` to a `ModulatorKind`;
-from C, set `dsdup_settings.modulator` (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
-`DSDUP_MODULATOR_CRFB_DSD64_H144`)
-or `dsdup_settings.modulator_name` (a NUL-terminated registry name, which takes precedence when
-non-empty; [C API](c-api.md)).
+`--list-modulators` prints the names.
 
 ## Saved settings (presets)
 
@@ -169,14 +226,16 @@ gain = -6
 limit = 0.51
 ```
 
-Every key is optional: `rate` (as `--rate`), `filter`, `order`, `gain` and `limit`. Lines starting
-with `#` and empty lines are ignored; a key that appears twice, an unknown key or a bad value is
-a usage error (exit status 2) that names the line. The file is plain text of at most 4096 bytes
-and is never run. An option on the command line overrides the file, and without `--rate` the
-preset's rate is used.
+Every key is optional: `rate` (as `--rate`), `filter`, `order`, `gain` and `limit`. Lines that start with `#`
+and empty lines are ignored. A key that appears twice, an unknown key or a bad value is a usage error (exit
+status 2) that names the line. The file is plain text of at most 4096 bytes and is never run. An option on the
+command line overrides the file, and with a preset `--rate` is optional:
 
-`--preset NAME` takes a built-in preset instead (a file called like a built-in one is reached as
-`./NAME`):
+```sh
+dsd-upsample tone.dsf tone-min.dsf --preset my-minimum.preset
+```
+
+`--preset NAME` takes a built-in preset. A file with the name of a built-in preset is reached as `./NAME`.
 
 | Name | Rate | Filter |
 |---|---|---|
@@ -188,85 +247,40 @@ preset's rate is used.
 
 ## Room correction
 
-`--room FILE` applies a room-correction filter to the music before the modulator, so that the
-DSD file you listen to already carries the correction. DSD output only (`--room` with PCM output
-is a usage error). Without `--room` the output is byte-identical to a conversion that never had
-the option.
+`--room FILE` applies a room-correction filter to the music before the modulator, so that the DSD file already
+carries the correction. It is for DSD output only.
 
-**Export a filter from REW.** Measure and make the filter in REW as usual, then in the filter
-window choose *Export filter impulse response as WAV*. Pick the sample rate the filter was made
-for (see below), a bit depth of 24 or 32 (float) and, for stereo, either one file per channel or
-a two-channel file. Acourate and rePhase export an impulse response in the same form
-(WAV or FLAC, mono or multichannel).
+**Export a filter from REW.** Make the filter in REW as usual, then in the filter window choose *Export filter
+impulse response as WAV*. Pick the sample rate (see Rate below), a bit depth of 24 or 32 (float) and, for
+stereo, either one file per channel or a two-channel file. Acourate and rePhase export an impulse response in
+the same form (WAV or FLAC, mono or multichannel).
 
-```
-dsd-upsample --rate 256 --room left.wav --room right.wav music.flac music.dsf
-dsd-upsample --rate 256 --room stereo-filter.wav music.flac music.dsf
+```sh
+dsd-upsample music.flac music.dsf --rate 256 --room left.wav --room right.wav
+dsd-upsample music.flac music.dsf --rate 256 --room stereo-filter.wav
 ```
 
-- **Channels.** One mono file is applied to every channel; one file with one channel per channel
-  of the music, or one `--room` per channel in channel order, applies each its own filter.
-  At most 6 channels and 131072 taps (3 s at 44.1 kHz).
-- **Rate.** The filter must be made for 44.1, 88.2, 176.4 or 352.8 kHz, at or above the rate of
-  the input (48 kHz family: after its resampling to the 44.1 kHz family), and is applied at that
-  rate. DSF and DFF input is 352.8 kHz PCM inside the converter, so it needs a filter made for
-  352.8 kHz. A filter at any other rate is refused with a message; nothing is resampled silently.
-- **Delay.** The filter's delay (the position of its largest value; with several channels the
-  smallest, so the time alignment between channels stays as the filters set it) is removed, so
-  the output stays in time with the input. This suits linear-phase and mixed-phase filters; it
-  is a plain delay trim, not a phase correction.
-- **Headroom.** A filter that adds gain is not scaled down for you. The start of the run prints
-  the filter's peak gain; lower `--gain` by that much if you want it unlimited. Samples above
-  the limit are limited and counted in the report, as with `--gain`.
-- **Identical everywhere.** The convolution is the library's own, in double precision with a
-  fixed order of operations and no fused multiply-add, so the same input and filter give the
-  same bytes on x86 and ARM, on every platform.
-
-**Cost.** Measured on one machine (AMD Ryzen 9 5950X, 10 threads), 176.4 kHz stereo input to
-DSD256, 20 s of audio, a 65536-tap filter on one channel: 6.6× real time without `--room`,
-5.6× with a filter at 176.4 kHz and 2.8× with a filter at 352.8 kHz. The cost grows with the
-filter's rate, because a filter at a higher rate has more taps to run per second.
-`tools/speed/room_speed.sh` repeats the measurement.
-
-From Rust, set `Options::room` to `Some(Arc::new(room))` with a `Room` from `Room::from_file`,
-`Room::from_files` or `Room::new`; from C, use `dsdup_room_load` or `dsdup_room_from_taps` and
-`dsdup_convert_file_room` or `dsdup_stream_new_room` ([C API](c-api.md)).
-
-## Report and speed
-
-Each conversion prints its speed as a multiple of real time and, per channel, how many input
-samples were limited, how many samples had clipped modulator states and how many resets
-occurred. Whenever any sample was limited, however few, a line gives the count and the share
-for the file (`limited: 7884 of 8288870400 samples (9.5e-5 %) were above the input limit;
-a lower --gain avoids it`), and batch mode ends with the total over all files and how many
-files it concerns. When 1 % or more of a channel's samples were limited, it also prints a warning
-with the likely cause: a DC offset in the source (an input mean of 0.1 of full scale or more,
-named with its value and channel; some releases carry one) or a source too loud for the
-input limit. The warning changes nothing in the output; a lower `--gain` reduces the
-limiting. Each channel runs on two threads (front end and modulator); the modulator sets the
-pace: a stereo file converts to DSD256 at about 8.6 × real time with the default threads (2 ch / 4
-threads) on an Intel Core i9-13900H ([speed](measurements.md#speed) has the conditions), so batch
-mode is what uses a large machine.
+- **Channels.** One mono file is applied to every channel. One file with as many channels as the music, or one
+  `--room` per channel in channel order, gives each channel its own filter. At most 6 channels and 131072 taps.
+- **Rate.** The filter must be made for 44.1, 88.2, 176.4 or 352.8 kHz, at or above the rate of the input. For
+  48 kHz-family input that is the rate after its change to the 44.1 kHz family. DSF and DFF input needs a
+  filter made for 352.8 kHz. A filter at any other rate is refused; nothing is resampled silently.
+- **Delay.** The filter's delay (the position of its largest value) is removed, so the output stays in time
+  with the input. This is a plain delay trim, not a phase correction.
+- **Headroom.** A filter that adds gain is not scaled down for you. The start of the run prints the filter's
+  peak gain; lower `--gain` by that much. Samples above the limit are limited and counted in the report.
+- **Speed.** A long filter at a high rate slows the conversion ([figures](quality.md#speed)).
 
 ## DSD512 and DSD1024
 
-**Quality:** orders 6 (the default), 7 and 8 meet all limits of audioproof's check for DSD512 and DSD1024 modulators, and
-order 5 all but one: at DSD512 and the default gain its dynamic range up to 100 kHz is 109 dB, and the limit is 114
-([report](quality/dsd512-1024.md)). With the defaults, from PCM, read at the level of the input:
+`--rate 512` writes DSD512 (22.5792 MHz) and `--rate 1024` writes DSD1024 (45.1584 MHz), from every input the
+converter accepts. As input the converter reads DSD64, DSD128 and DSD256 only. Three things differ from the
+lower rates:
 
-| | DSD256 | DSD512 | DSD1024 |
-|---|--:|--:|--:|
-| Noise 20 Hz to 20 kHz, dBFS | −170.8 | −179.8 | −180.5 |
-| Noise 20 Hz to 100 kHz, dBFS | −89.8 | −128.8 | −167.2 |
-| THD+N, 1 kHz at 0 dB SACD input, dB | −167.2 | −177.1 | −173.1 |
-
-The `second-order` modulator does not meet them. The gain over DSD256 is above the audio band; in the band all three are far below any source.
-
-`--rate 512` writes DSD512 (22.5792 MHz) and `--rate 1024` writes DSD1024 (45.1584 MHz), from
-every input the converter accepts. Three things differ from the lower rates:
-
-- **Files are large.** The audio takes the output rate divided by 8 in bytes per second and
-  channel:
+- **Few devices play them.** Check that your player and your DAC accept the rate as native DSD before you
+  convert a library. DSD over PCM (DoP), a way to send DSD to a DAC inside a PCM stream, needs PCM rates at these DSD rates that
+  typical hardware does not have.
+- **Files are large:**
 
   | Output | Stereo, per minute | 6 channels, per minute | Stereo audio reaches 4 GiB after |
   |---|--:|--:|--:|
@@ -274,102 +288,88 @@ every input the converter accepts. Three things differ from the lower rates:
   | DSD512 | 339 MB | 1.02 GB | 12.7 min |
   | DSD1024 | 677 MB | 2.03 GB | 6.3 min |
 
-  DSF and DFF hold files over 4 GiB, and the converter writes them, one file per input as at
-  every rate. Some players read no file over 4 GiB, and a FAT32 drive cannot store one, so the
-  converter prints a warning when the audio of an output is larger than that.
-- **Conversion is slower.** Measured on a Ryzen 9 5950X (30 s stereo, release build,
-  [measurements](measurements.md#baseline-at-dsd512-and-dsd1024)): with default threads
-  (2 ch / 4 threads), DSD512 runs at 5.31× real time (DSD64 DSF input) / 5.13× (176.4 kHz PCM)
-  and DSD1024 at 2.72× / 2.66×; with `--single-thread` (2 ch / 1 thread), DSD512 runs at
-  2.11× / 2.14× and DSD1024 at 1.09× / 1.09×.
-- **Few devices play them.** Check that your player and DAC accept the rate as native DSD
-  before you convert a library; DSD over PCM (DoP) at these rates needs PCM carrier rates that
-  typical hardware does not have ([design note, players and DACs](dsd512-1024-design.md#players-and-dacs)).
+  DSF and DFF hold files over 4 GiB, and the converter writes them. Some players read no file over 4 GiB, and a
+  FAT32 drive cannot store one, so the converter prints a warning when the audio of an output is larger.
+- **Conversion is slower.** On an AMD Ryzen 9 5950X, a stereo file converts to DSD512 at about 5 times real
+  time and to DSD1024 at about 2.7 times ([conditions](quality.md#speed)).
 
-The settings are the same as at the other rates: order 6 by default, orders 5 to 8 accepted,
-gain −6 dB.
-DSD512 and DSD1024 are output rates only; as input the converter reads DSD64, DSD128 and
-DSD256.
+**What you gain.** Measured on 23 December 2026 at the default settings and read at the level of the input,
+the noise from 20 Hz to 20 kHz is −170.8 dBFS at DSD256, −179.8 at DSD512 and −180.5 at DSD1024. Up to 100 kHz
+it is −89.8, −128.8 and −167.2 dBFS. So the gain over DSD256 is above the audio band; inside the band all three
+are far below the noise of any source ([Measured quality](quality.md#dsd512-and-dsd1024)).
+
+**Which order.** Keep the default, order 6, or use 7 or 8. Order 5 misses one limit of the quality check at
+DSD512: at the default gain its dynamic range up to 100 kHz is 109 dB, and the limit is 114 dB. At DSD1024
+order 5 meets every limit.
+
+## PCM output
+
+`--rate pcm88`, `pcm176` or `pcm352` converts DSD64 to a 24-bit WAV file. The default gain is 0 dB. An output
+larger than 4 GiB is written as RF64, which is the form of WAV for large files; smaller files are plain WAV.
 
 ## Memory
 
-Each conversion holds a bounded queue of audio blocks between its threads. In a one-hour batch
-run under a heap profiler, heaptrack (two stereo DSD64, DSD128 and DSD256 files at a time, to
-DSD128) the live heap peaked at 40 to 49 MiB, and nothing grew with the number of files.
-Multichannel files need about twice that: two files at a time from a mix that includes 5- and
-6-channel files peaked at 99 to 104 MiB, measured with an exact counting allocator. A DSF
-input's metadata tag (ID3) is copied to DSF output (unless `--tag` replaces it) and is held in
-memory twice while the file converts; a tag larger than 16 MiB is not carried over.
+A conversion holds a fixed amount of audio between its threads, so memory does not grow with the length of a
+file. A stereo conversion to DSD256 peaks at about 45 to 55 MiB, to DSD512 at about 75 to 105 MiB; six channels
+need about three times that ([table](quality.md#memory-and-long-runs)). A tag of a DSF input that is larger
+than 16 MiB is not copied.
 
 ## Damaged input: salvage mode
 
-By default a damaged input is refused with an error. With `--salvage` the converter gets all
-the audio it can from a file that ends early (an interrupted copy or download):
+By default a damaged input is refused with an error. With `--salvage` the converter gets all the audio it can
+from a file that ends early, for example after an interrupted copy:
 
-- the file is converted up to its last good data, and the output ends there;
-- every gap is reported on stderr (position and length in input samples and seconds, and the
-  reason, `truncated` or `corrupt`), and with `--json` the `done` event carries `damaged` and `gaps`;
-- the exit status is 3 ("converted, with damage") when any file had a gap, instead of 0; a
-  file that could not be converted at all is still status 1 and wins in a batch;
-- a whole file converts exactly as without `--salvage`;
-- with `--salvage-note` and DSF output, a damaged file's tag also gets a `salvage` note (a user
-  text frame: number of gaps, samples missing per channel, the first gap). The note is added to
-  the `--tag` values, or written alone; a tag carried over from a DSF input is kept as it is,
-  without the note. Library: `FileOutput::salvage_note`.
+- The file is converted up to its last good data, and the output ends there.
+- Every gap is reported on stderr with its position, its length and its reason (`truncated` or `corrupt`).
+  With `--json`, the done event carries `damaged` and `gaps`.
+- The exit status is 3 when any file had a gap. A file that could not be converted at all still gives
+  status 1.
+- A whole file converts exactly as without `--salvage`.
+- With `--salvage-note` and DSF output, the tag of a damaged file also gets a `salvage` note with the number
+  of gaps, the samples missing per channel and the first gap. A tag copied from a DSF input is kept as it is,
+  without the note.
 
-What is covered: DSF, DFF, WAV and FLAC files that end before the length they declare, and FLAC files with damaged frames in the
-middle. A DSF
-file is cut at the last whole block (4096 bytes per channel, about 93 ms of DSD64); DFF, WAV and
-FLAC lose less than 256 DSD bytes or 64 PCM frames at the end. A FLAC frame
-that fails its checks (header or frame checksum) is skipped: the converter looks for the next
-frame that passes its checks, resumes there and fills the lost stretch with silence of exactly
-the lost length, so everything after the damage is kept and the timing is right. The gap is
-reported as `corrupt`; a damaged end of the file is `truncated`. A good frame next to damage
-may be given up with it. DSF, DFF and WAV carry no checksums, so damage inside their audio
-cannot be detected and the file converts as it is. Salvage is not in the plug-ins:
-there the host decodes the input.
-
-C programs use `dsdup_convert_file_salvage` ([C API](c-api.md)); Rust code sets
-`Options::salvage`.
+Salvage handles DSF, DFF, WAV and FLAC files that end before the length they declare, and FLAC files with
+damaged frames in the middle. A DSF file is cut at its last whole block (about 93 ms of DSD64); the others lose
+less than 256 DSD bytes or 64 PCM frames at the end. A FLAC frame that fails its checksum becomes silence of
+the same length, so everything after the damage is kept and the timing stays right. A good frame next to the
+damage may be lost with it. DSF, DFF and WAV have no checksums, so damage inside their audio is not found, and
+the file converts as it is.
 
 ## Troubleshooting
 
+- **`dsd-upsample` is not found:** the folder that holds the command is not on your `PATH`, the list of
+  folders where the system looks for commands. [Install](install.md) shows how to add it for each system.
+- **`song.dsf: I/O error: No such file or directory (os error 2)`:** the input file does not exist under that
+  name. Check the spelling, and put names with spaces in quotes.
+- **`song.dsf: I/O error: cannot write out/song.dsf: ...`:** the output cannot be written, for example because its
+  folder does not exist. Create the folder first.
+- **`music: I/O error: Is a directory (os error 21)`:** an input is a folder. Name the files, for example `*.dsf`.
 - **`--rate 64` is refused:** DSD64 output needs PCM input (WAV or FLAC).
-- **`unsupported: PCM input at 32000 Hz`** (or another rate): PCM input must be at 44.1,
-  88.2, 176.4, 352.8, 48, 96, 192 or 384 kHz; resample other rates to one of them first.
-- **`the DSF header declares 0 samples per channel, but its data chunk holds N bytes`:** the
-  file's header is damaged; nothing is converted, because the audio's real length is unknown.
-  Re-extract or re-download the file.
-- **`--jobs, --suffix and --json need --out-dir`:** these options apply to batch mode only.
+- **`unsupported: PCM input at 32000 Hz`** (or another rate): PCM input must be at 44.1, 88.2, 176.4, 352.8, 48,
+  96, 192 or 384 kHz. Convert other rates to one of these first.
+- **`the DSF header declares 0 samples per channel, but its data chunk holds N bytes`:** the file's header is
+  damaged. Nothing is converted, because the real length of the audio is unknown. Extract or download the file
+  again.
+- **`--jobs, --suffix and --json need --out-dir`:** these options are for batch mode.
 - **`--tag is for single files, not --out-dir`:** tag files one at a time.
-- **`--out-dir out: not a directory`:** DIR must exist; create it first (`mkdir out`).
-- **`--format ... does not fit --rate`** (batch mode), **`DSD output needs a .dsf or .dff file
-  (or --format)`** or **`PCM output needs a .wav file (or --format wav)`** (one file): DSD
-  rates write DSF or DFF, PCM rates write WAV.
-- **A batch is refused before it starts:** two inputs would write the same output, or an
-  output would replace an input; use `--suffix` or another `--out-dir`.
-- **`X exists and would be replaced`** (exit status 2): since 0.4.2 an output that exists is
-  never replaced unless you pass `--overwrite`; nothing was written. The usual cause is a
-  wildcard: `dsd-upsample --rate 256 *.dsf` in a folder with two files names the second file
-  as OUT. Convert several files with `--out-dir`, for example
-  `dsd-upsample --rate 256 *.dsf --out-dir DIR`. A script that replaces its own results on
-  purpose adds `--overwrite`; with a wildcard use `--out-dir`, because `--overwrite` with `*.dsf`
-  that matches exactly two files still replaces the second. The input is never replaced, with
-  or without `--overwrite`.
-  In 0.4.1 and earlier the file was replaced unless `--no-overwrite` was given.
-- **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed (or Ctrl-C was pressed
-  twice, or once during `gen`) before it could clean up; delete the file.
-- **Interrupted, exit status 130:** Ctrl-C stopped the conversion; unfinished outputs were
-  removed.
-- **Limited samples in the report:** at the default gain this takes a PCM true peak above
-  +6.17 dBTP, a DC offset in the source, or a raised `--gain`; lower `--gain`. Clipped
-  states or resets mean the modulator overloaded, which no accepted setting did on the
-  test set. See [modulator design](modulator-design.md#stability-study).
+- **`--out-dir out: not a directory`:** the folder must exist. Create it first.
+- **`DSD output needs a .dsf or .dff file (or --format)`**, **`PCM output needs a .wav file (or --format
+  wav)`**: DSD rates write DSF or DFF, PCM rates write WAV.
+- **A batch is refused before it starts:** two inputs would write the same output, or an output would replace
+  an input. Use `--suffix` or another `--out-dir`.
+- **`tone256.dsf exists and would be replaced`** (exit status 2): since 0.4.2 an existing output is replaced only
+  with `--overwrite`. Nothing was written. The usual cause is a wildcard: `dsd-upsample --rate 256 *.dsf` in a
+  folder with two files takes the second file as the output. Use `--out-dir` to convert several files. Do not
+  add `--overwrite` to such a command: it would replace the second file. Version 0.4.1 and earlier replaced the
+  file unless `--no-overwrite` was given.
+- **A `.dsd-upsample-XXXXXX.part` file is left over:** the converter was killed, or Ctrl-C was pressed twice,
+  before it could clean up. Delete the file. It is hidden: `ls -a` shows it.
+- **Exit status 130:** Ctrl-C stopped the conversion, and unfinished outputs were removed.
+- **Limited samples in the report:** see [The report](#the-report).
 
-## See also
+The exit status is 0 for success, 1 for a failed conversion, 2 for a mistake on the command line, 3 for a
+salvaged file with gaps and 130 after Ctrl-C ([Options](options.md)).
 
-- [Options](options.md)
-- [Install guides](install/README.md)
-- [Measurements](measurements.md)
-
-Part of the [DSD Toolbox](https://github.com/dsd-toolbox/dsd-toolbox).
+If you find a fault, open an issue on [GitHub](https://github.com/dsd-toolbox/dsd-upsample-rs/issues) with the
+line that `dsd-upsample --version` prints, the full command and the full message.

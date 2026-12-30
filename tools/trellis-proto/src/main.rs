@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Research prototype for docs/research/trellis.md (issue 380): a CRFB one-bit modulator
+//! Research prototype for docs/research/trellis.md at tag v0.3.0 (issue 380): a CRFB one-bit modulator
 //! whose bit decision is taken by an M-algorithm trellis (K survivor paths, decision delay D)
 //! instead of the sign of the quantiser input. Not part of the product crates.
 //!

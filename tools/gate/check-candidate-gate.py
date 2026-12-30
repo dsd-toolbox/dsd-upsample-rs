@@ -10,7 +10,7 @@ passed, and then posts a commit status with that context on the commit it tested
 succeeds when (a verdict counts only if the gate account posted it):
   1. that exact commit has the status `candidate-gate / verdict` in state success; or
   2. the commit is a descendant of a release candidate commit that has it, and the changes since
-     that candidate are only the ones docs/release-test-plan.md allows on top of the last candidate:
+     that candidate are only the ones the release rules allow on top of the last candidate:
      the version and the date (version lines of Cargo.toml and Cargo.lock, CHANGELOG.md,
      CITATION.cff, docs/**; no source, tools or workflow file).
 Needs the full history and tags (fetch-depth 0). Environment: FORGEJO_API (default

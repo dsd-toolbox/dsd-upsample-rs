@@ -11,7 +11,7 @@ set, through the command-line tool. Counters only (no decoding). One JSON file p
 
 A candidate is rate:order:limit; limit `default` passes no --limit. The set, at the
 default gain:
-- the 29 PCM signals of the stability study (docs/modulator-design.md), 64-bit float WAV
+- the 29 PCM signals of the stability study (docs/modulator-design.md at tag v0.3.0), 64-bit float WAV
   at 88.2 or 352.8 kHz, every sample within full scale;
 - 23 signals through the 48 kHz-family resampler, of the same kinds: random full-scale
   samples, squares at 1 kHz, 10 kHz, a quarter and half of the sample rate, steps and

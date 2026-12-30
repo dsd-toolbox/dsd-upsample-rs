@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Trellis modulator trial (issue 380, docs/research/trellis.md): the plain loop of the
+"""Trellis modulator trial (issue 380, docs/research/trellis.md at tag v0.3.0): the plain loop of the
 library against a small-lookahead M-algorithm trellis (tools/trellis-proto), modulator alone,
 at DSD64, DSD128 and DSD256, on two source types and the stress holds of the acceptance gate.
 
@@ -9,7 +9,7 @@ at DSD64, DSD128 and DSD256, on two source types and the stress holds of the acc
 
 A config is `plain` (the loop of modulator.rs, in the prototype binary) or `k<K>d<D>[r<RHO>]`
 (K survivors, decision delay D samples, cost decay RHO, default 1). Design: the audio-band
-table of the library (orders and H_inf of docs/modulator-design.md, states scaled by
+table of the library (orders and H_inf of docs/modulator-design.md at tag v0.3.0, states scaled by
 state_scale.json), so `plain` reproduces the shipped loop. One JSON line per figure.
 Source types: a 1 kHz tone (SINAD at -3 and 0 dB SACD, noise with the tone at -60 dB SACD)
 and a 19 + 20 kHz two-tone (CCIF IMD, 0 dB SACD peak); stress: the hold signals of

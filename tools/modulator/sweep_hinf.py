@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""F5 of docs/research/dsd512-dsd1024-spike.md: H_inf and input limit at DSD512 and DSD1024.
+"""F5 of docs/research/dsd512-dsd1024-spike.md at tag v0.3.0: H_inf and input limit at DSD512 and DSD1024.
 
 For each (rate, order, H_inf): the amplitude at which slow ramps first blow up, SINAD at
 -3 and 0 dB SACD, in-band and ultrasonic noise (modulator alone, as sweep.py), and the

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Byte identity of two CLI builds' output (docs/quality/README.md, "Byte identity"): the same
+# Byte identity of two CLI builds' output (docs/quality.md, "What is measured again for every release"): the same
 # inputs, made by OLD's own `gen`, converted by both with the same options, and the outputs
 # compared byte for byte. 105 single-file cases (DSF, DFF and WAV input at every input rate;
 # mono, stereo and 6 channels; every output rate; both threading paths; orders, dither, gain,
