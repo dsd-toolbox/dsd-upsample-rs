@@ -2371,7 +2371,8 @@ mod gate {
         assert!(p.validate().is_err());
 
         // Same output regardless of order, and distinct from the default crfb order 6.
-        let n = if cfg!(miri) { 441 } else { 4410 };
+        // Under Miri a short push without `finish`, which feeds a whole chunk of silence.
+        let n = if cfg!(miri) { 220 } else { 4410 };
         let x: Vec<f64> = (0..n)
             .map(|i| 0.25 * (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 44_100.0).sin())
             .collect();
@@ -2386,12 +2387,15 @@ mod gate {
                 Ok(())
             };
             s.push_pcm(&[&x], &mut sink).unwrap();
-            s.finish(&mut sink).unwrap();
+            if !cfg!(miri) {
+                s.finish(&mut sink).unwrap();
+            }
             out
         };
         let a = run_one(ModulatorKind::CrfbDsd64H144, 5);
         let b = run_one(ModulatorKind::CrfbDsd64H144, 8);
         let d = run_one(ModulatorKind::Crfb, 6);
+        assert!(!a.is_empty());
         assert_eq!(a, b);
         assert_ne!(a, d);
     }
@@ -2423,7 +2427,8 @@ mod gate {
         // Peak 2.0 random ±signs at 176.4 kHz (SplitMix64): overloads with clip, stays at
         // 0 clipped states and 0 resets with soft.
         let fs = 176_400;
-        let n = if cfg!(miri) { fs / 100 } else { fs }; // 1.0 s, 10 ms under Miri
+        // 1.0 s; 2.5 ms under Miri, without `finish`, which feeds a whole chunk of silence.
+        let n = if cfg!(miri) { fs / 400 } else { fs };
         let mut state: u64 = 0xD5D6_4144_0000_0001;
         let x: Vec<f64> = (0..n)
             .map(|_| {
@@ -2446,7 +2451,9 @@ mod gate {
             let mut s = crate::Stream::new(InputFormat::Pcm { rate: fs as u32 }, 1, &o).unwrap();
             let mut sink = |_: &[Vec<u8>]| Ok(());
             s.push_pcm(&[&x], &mut sink).unwrap();
-            s.finish(&mut sink).unwrap();
+            if !cfg!(miri) {
+                s.finish(&mut sink).unwrap();
+            }
             s.counters()[0]
         };
         let with_clip = run_bound(InputBound::Clip);
