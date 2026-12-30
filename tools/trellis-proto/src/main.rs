@@ -21,10 +21,14 @@
 //!         [--limit 0.51] [--reset-run 64] [--bits OUT] --gen KIND --amp A [--fn F] [--fn2 F2]
 //!         [--seed S] --n N
 //! ```
+//! `--pred a1,...,a8 --alpha W` adds W times the squared error of a linear prediction of the new bit from
+//! the last eight: bit patterns the predictor expects are cheap whatever the input is.
+//! `--mu M` weighs the quantiser error e by 1 + M z^-1 before it is squared: with M above 0 error at low
+//! frequencies costs more than error near half the sampling rate, with M below 0 less.
 //! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 8) or the plain loop in a
 //! form made for speed; the plain one has no reset.
 //!
-//! KIND: dc, sine, square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
+//! KIND: dc, sine, burst (a sine for 2^16 samples, then exact zeros), square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
 //! sample), white (uniform noise held for `fn` samples). FILE has `n` then the arrays a, g, b,
 //! c (one per line, whitespace separated), as written by `tools/modulator/trellis.py`.
 //! Prints one JSON line: counts, ns per sample, the largest state values.
@@ -73,12 +77,29 @@ struct Path {
     x: [f64; MAXN],
     cost: f64,
     hist: u64,
+    /// The quantiser error y - v of the newest bit.
+    err: f64,
     clipped: bool,
 }
 
 /// Added to the cost of a path whose states were clipped (`--cost qerr`), so that a path that
 /// left the linear loop wins only when every path did.
 const CLIP_PENALTY: f64 = 1e3;
+
+/// The prediction term of the cost for every pattern of the last nine bits (the newest in bit 0):
+/// `alpha * (v[n] - sum a[i] v[n-1-i])^2`.
+fn pred_table(a: &[f64; 8], alpha: f64) -> [f64; 512] {
+    let mut t = [0.0; 512];
+    for (h, e) in t.iter_mut().enumerate() {
+        let v = |i: usize| if (h >> i) & 1 == 1 { 1.0 } else { -1.0 };
+        let mut p = v(0);
+        for (i, c) in a.iter().enumerate() {
+            p -= c * v(i + 1);
+        }
+        *e = alpha * p * p;
+    }
+    t
+}
 
 /// The soft input bound of `modulator.rs` for finite input: hold 0.8 of the limit for 1 ms at
 /// DSD64, then release with a time constant of 10 ms.
@@ -126,18 +147,21 @@ struct Stats {
 /// `--cost qerr --surv pattern` for fixed order N and K survivors, for the speed figures: survivor
 /// `s` ends in the bits of `s`, so there is no list and no sorting, and K states are updated per
 /// sample instead of 2K. As long as no state clips the bits are those of the general loop.
+#[allow(clippy::too_many_arguments)]
 fn pattern_loop<const N: usize, const K: usize>(
     coef: &Coef,
     delay: u32,
     clip: f64,
     reset_run: u32,
+    pred: &[f64; 512],
+    mu: f64,
     input: &mut dyn FnMut() -> Option<f64>,
     emit: &mut dyn FnMut(bool),
 ) -> Stats {
     const DEAD: f64 = 1e30;
     let mut st = Stats::default();
     let (mut x, mut nx) = ([[0.0f64; MAXN]; K], [[0.0f64; MAXN]; K]);
-    let (mut hist, mut cost) = ([0u64; K], [DEAD; K]);
+    let (mut hist, mut cost, mut err) = ([0u64; K], [DEAD; K], [0.0f64; K]);
     cost[0] = 0.0;
     let (mut t, mut run, mut best) = (0u64, 0u32, 0usize);
     let c = Coef {
@@ -150,11 +174,16 @@ fn pattern_loop<const N: usize, const K: usize>(
             y[q] = c.c[N - 1] * x[q][N - 1] + c.b[N] * u;
         }
         let (mut nhist, mut ncost, mut cl) = ([0u64; K], [DEAD; K], [false; K]);
+        let mut nerr = [0.0f64; K];
         for s in 0..K {
             let v = if s & 1 == 1 { 1.0 } else { -1.0 };
             let (q0, q1) = (s >> 1, (s >> 1) | (K >> 1));
-            let c0 = cost[q0] + (y[q0] - v) * (y[q0] - v);
-            let c1 = cost[q1] + (y[q1] - v) * (y[q1] - v);
+            let term = |q: usize| pred[((hist[q] << 1) | (s as u64 & 1)) as usize & 511];
+            let part = |q: usize| {
+                let z = (y[q] - v) + mu * err[q];
+                cost[q] + z * z + term(q)
+            };
+            let (c0, c1) = (part(q0), part(q1));
             let (q, e) = if c1 < c0 { (q1, c1) } else { (q0, c0) };
             nx[s] = step(&c, &x[q], u, v);
             let mut hit = false;
@@ -166,10 +195,12 @@ fn pattern_loop<const N: usize, const K: usize>(
             }
             cl[s] = hit;
             ncost[s] = if hit { e + CLIP_PENALTY } else { e };
+            nerr[s] = y[q] - v;
             nhist[s] = (hist[q] << 1) | (s as u64 & 1);
         }
         std::mem::swap(&mut x, &mut nx);
         hist = nhist;
+        err = nerr;
         best = 0;
         for s in 1..K {
             if ncost[s] < ncost[best] {
@@ -205,6 +236,7 @@ fn pattern_loop<const N: usize, const K: usize>(
                 let h = hist[best];
                 x = [[0.0; MAXN]; K];
                 hist = [h; K];
+                err = [0.0; K];
                 cost = [DEAD; K];
                 cost[0] = 0.0;
             }
@@ -312,6 +344,7 @@ struct Gen {
     ph2: f64,
     held: f64,
     left: i64,
+    count: u64,
     rng: Rng,
 }
 
@@ -321,6 +354,14 @@ impl Gen {
         let u = match self.kind.as_str() {
             "dc" => self.amp,
             "sine" => self.amp * (tau * self.phase).sin(),
+            "burst" => {
+                self.count += 1;
+                if self.count <= 1 << 16 {
+                    self.amp * (tau * self.phase).sin()
+                } else {
+                    0.0
+                }
+            }
             "square" => {
                 if self.phase < 0.5 {
                     self.amp
@@ -351,7 +392,7 @@ impl Gen {
             }
             k => panic!("unknown generator {k}"),
         };
-        if matches!(self.kind.as_str(), "sine" | "square" | "twotone") {
+        if matches!(self.kind.as_str(), "sine" | "burst" | "square" | "twotone") {
             self.phase += self.fnorm;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
@@ -400,6 +441,14 @@ fn main() {
             w[i] = t.parse().unwrap();
         }
     }
+    let mut pa = [0.0f64; 8];
+    if let Some(s) = arg(&args, "--pred") {
+        for (i, t) in s.split(',').enumerate() {
+            pa[i] = t.parse().unwrap();
+        }
+    }
+    let pred = pred_table(&pa, num(&args, "--alpha", 0.0));
+    let mu: f64 = num(&args, "--mu", 0.0);
     let mut gen = Gen {
         kind: arg(&args, "--gen").unwrap_or("dc").to_string(),
         amp: num(&args, "--amp", 0.3),
@@ -409,6 +458,7 @@ fn main() {
         ph2: 0.0,
         held: 0.0,
         left: 0,
+        count: 0,
         rng: Rng(num(&args, "--seed", 1u64)),
     };
     let want_bits = arg(&args, "--bits");
@@ -428,6 +478,7 @@ fn main() {
         x: [0.0; MAXN],
         cost: 0.0,
         hist: 0,
+        err: 0.0,
         clipped: false,
     };
     let mut paths = vec![zero; 1];
@@ -462,12 +513,12 @@ fn main() {
             ($n:literal) => {
                 match (mode.as_str(), k) {
                     ("plain", _) => plain_loop::<$n>(&coef, clip, &mut input, &mut emit),
-                    (_, 4) => {
-                        pattern_loop::<$n, 4>(&coef, delay, clip, reset_run, &mut input, &mut emit)
-                    }
-                    (_, 8) => {
-                        pattern_loop::<$n, 8>(&coef, delay, clip, reset_run, &mut input, &mut emit)
-                    }
+                    (_, 4) => pattern_loop::<$n, 4>(
+                        &coef, delay, clip, reset_run, &pred, mu, &mut input, &mut emit,
+                    ),
+                    (_, 8) => pattern_loop::<$n, 8>(
+                        &coef, delay, clip, reset_run, &pred, mu, &mut input, &mut emit,
+                    ),
                     _ => panic!("--fast has K = 4 and 8 only"),
                 }
             };
@@ -552,12 +603,16 @@ fn main() {
                     e += w[i] * nx[i] * nx[i];
                 }
                 if qerr {
-                    e = (y - v) * (y - v) + if cl { CLIP_PENALTY } else { 0.0 };
+                    let z = (y - v) + mu * p.err;
+                    e = z * z
+                        + pred[((p.hist << 1) | bit) as usize & 511]
+                        + if cl { CLIP_PENALTY } else { 0.0 };
                 }
                 cand.push(Path {
                     x: nx,
                     cost: rho * p.cost + e,
                     hist: (p.hist << 1) | bit,
+                    err: y - v,
                     clipped: cl,
                 });
             }

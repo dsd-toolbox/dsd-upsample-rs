@@ -7,6 +7,8 @@ In short:
 
 - **Look-ahead gives 3 to 5 dB at DSD64, but it is no safety net.** No variant met all five limits that were set
   before the first measurement. The one that every variant failed is stability under the harshest signals.
+- **Look-ahead that keeps the 8 cheapest paths gives 5 dB and stands overload much better,** but a file that starts with
+  silence gets 2.7 dB more noise from 20 to 100 kHz. The limit was 1 dB, so it is not an option of the converter.
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
 - **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
@@ -155,6 +157,81 @@ to 160 with 4 paths. Neither reaches zero on these signals.
 from 173.3 to 177.0 dB; with 1.44: from 181.8 to 185.5 dB). They also add about 4.5 dB of noise between 100 kHz and 1 MHz. The
 overload signals were not run at DSD128.
 
+## Experiment 2: a better cost, and another choice of paths
+
+Experiment 1 read only the idle lines in silence, not the noise above the audio band. There look-ahead raises the noise from 20 to 100 kHz. This part looks for a
+remedy, with the modulator of `crfb-dsd64-h144` (order 7, H_inf 1.44) at DSD64, in the same prototype. The converter
+itself and audioproof were not used.
+
+**Limits**, set before the first measurement, against the plain loop: at least 3 dB more SINAD or 3 dB less noise from 20 to
+50 kHz; at most 1 dB more noise from 20 to 100 kHz, **with a signal and with silence**; no limit of the stability tests changed.
+
+**What was tried**
+
+- *Prediction term.* A second cost: W times the squared error of an eight-step linear predictor of the output bits that
+  expects power at a quarter and at half of the sampling rate. It follows the description of the idea in E. Janssen's thesis
+  ([doi 10.6100/IR691188](https://doi.org/10.6100/IR691188)). We could not get the text, so the coefficients are our own.
+- *Weighted error.* The quantiser error is weighed by 1 + M z^-1 before it is squared.
+- *Cheapest paths.* Keep the 8 cheapest paths, whatever their last bits, instead of the cheapest one for each pattern of
+  the last 3 bits. The delay is 62 samples, the most the prototype holds.
+
+SINAD in dB, noise in dBFS. "Silence" is exact zeros from the start.
+
+| Paths, delay, cost | SINAD at 0 / −6 dB SACD | 20 to 50 kHz | 20 to 100 kHz | Silence, 20 to 100 kHz |
+|---|--:|--:|--:|--:|
+| **Plain loop (reference)** | 137.4 / 131.4 | −60.0 | −27.2 | −38.2 |
+| 8 by pattern, 32 | 142.0 / 137.1 | −64.2 | −29.0 | −27.6 |
+| 8 by pattern, 62 | 142.3 / 137.6 | −64.5 | −29.2 | −27.9 |
+| 8 by pattern, 32, prediction W = 0.01 | 141.4 / 136.4 | −63.5 | −28.3 | −27.0 |
+| 8 by pattern, 32, prediction W = 0.1 | 136.6 / 130.6 | −57.1 | −23.6 | −23.0 |
+| 4 cheapest, 62 | 139.3 / 135.2 | −63.4 | −28.4 | −36.4 |
+| **8 cheapest, 62** | 142.5 / 137.4 | −65.1 | −29.4 | −35.5 |
+| 16 cheapest, 62 | 144.3 / 139.3 | −66.5 | −30.3 | −34.7 |
+| 32 cheapest, 62 | 145.3 / 140.4 | −67.3 | −30.8 | −33.9 |
+| 8 cheapest, 62, prediction W = 0.001 | 142.7 / 137.3 | −64.8 | −29.6 | −35.0 |
+| 8 cheapest, 62, prediction W = 0.1 | 135.4 / 129.5 | −55.6 | −22.7 | −22.5 |
+| 8 cheapest, 62, weight M = +0.1 | 140.0 / 132.6 | −58.8 | −24.0 | −23.2 |
+| 8 cheapest, 62, weight M = −0.02 | 141.5 / 136.2 | −63.3 | −27.8 | −34.8 |
+| 8 cheapest, 62, weight M = −0.1 | 136.7 / 131.5 | −58.3 | −24.8 | −25.5 |
+
+- **No change of the cost helped in silence.** The prediction term at any weight from 0.001 to 1, for either frequency or both,
+  and the weighted error in both directions all left more noise from 20 to 100 kHz in silence than the plain
+  squared error with the same paths.
+- **Keeping the cheapest paths does help.** It takes 7.6 dB off the noise in silence (8 paths, same delay), and it is far steadier under overload.
+  It still misses the limit by 1.7 dB with 8 paths and by 0.8 dB with 4.
+
+**What "silence" is decides the result.** A loop without dither runs into a pattern that depends on where it starts. Noise from
+20 to 100 kHz in dBFS, mean of four windows of 0.37 s; the windows differ by at most 0.3 dB:
+
+| Input | Plain loop | 4 cheapest | 8 cheapest | 16 cheapest |
+|---|--:|--:|--:|--:|
+| Zeros from the start | −38.2 | −36.5 | −35.5 | −34.5 |
+| 24-bit dither from the start | −37.6 | −35.8 | −35.3 | −34.7 |
+| Zeros after a tone at −14 dB SACD | −23.8 | −25.4 | −26.6 | −27.8 |
+| Zeros after a tone at −4.4 dB SACD | −24.8 | −26.4 | −27.4 | −28.4 |
+| Zeros after a tone at 0 dB SACD | −30.2 | −30.6 | −31.3 | −31.8 |
+
+The plain loop is quieter only when it starts at rest. After a tone it is up to 14 dB noisier than that,
+and there 8 paths have 1.1 to 2.8 dB less noise than it.
+
+**Overload and distortion**, delay 62 except by pattern. Overload: random steps and noise at twice the input limit, held for 8 samples, 10 runs
+of 2 s. Treble: 19 and 20 kHz, each at −6 dB SACD.
+
+| | Plain loop | 8 by pattern, 32 | 4 cheapest | 8 cheapest | 16 cheapest |
+|---|--:|--:|--:|--:|--:|
+| Clipped samples / resets, `clip` bound | 1,610,117 / 8,840 | 456,060 / 1,475 | 9,016 / 32 | 636 / 5 | not in these runs |
+| Clipped samples / resets, `soft` bound | 12,581 / 96 | 6,188 / 26 | 0 / 0 | 0 / 0 | not in these runs |
+| Line at 18 kHz, dBFS | −156.2 | not run | −160.7 | −166.0 | −171.1 |
+| Strongest idle line, dBFS | −154.1 | −161.2 | −161.3 | −162.4 | −165.7 |
+
+**Time** per output bit: 30 ns for the plain loop, 157 ns for 8 by pattern in the form made for speed, 289 ns for the 4 and 667 ns
+for the 8 cheapest. The last two run in the general form of the prototype, which was not made for speed.
+
+**Verdict: not an option of the converter.** 8 cheapest paths meet the limit for SINAD (+5.1 dB) and for 20 to 50 kHz (−5.1 dB), but not
+the one for silence (+2.7 dB, 1 dB allowed). The converter adds no dither by default, so digital silence reaches its modulator as exact
+zeros, as here. The limit stays as it was written. A new trial should say beforehand which silence counts: at
+the start of a file or after music.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
@@ -163,6 +240,8 @@ overload signals were not run at DSD128.
 | Exhaustive look-ahead by one sample at DSD512 | 4.1 times the time, unstable | [DSD512 note, v0.3.0](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/research/dsd512-dsd1024-spike.md) |
 | Order 7 with H_inf 1.60 at DSD64 | not stable on a tone at 0 dB SACD, with or without look-ahead | this page |
 | Look-ahead as the only protection against overload | fewer resets, never none | this page |
+| A prediction term in the cost of look-ahead, for power at a quarter and at half of the rate | more noise from 20 to 100 kHz in silence at every weight | this page |
+| Look-ahead with a weighted quantiser error | more noise from 20 to 100 kHz, in both directions | this page |
 | 80-bit arithmetic in the modulator | no gain up to DSD512 | this page |
 
 ## Next steps, by gain for the effort
@@ -232,8 +311,14 @@ python3 tools/modulator/research.py lookahead --rate 128 --designs 6:1.36,7:1.36
 python3 tools/modulator/research.py holds --designs 6:1.36,7:1.44,7:1.5,8:1.42,8:1.5 --cfgs plain,p4d32,p8d32
 python3 tools/modulator/research.py hot --designs 7:1.44 --cfgs plain,p4d32
 python3 tools/modulator/research.py speed --designs 7:1.44,7:1.5,8:1.5 --cfgs plain,p4d32,p8d32
+python3 tools/modulator/research.py lookahead --cfgs plain,p8d32,p8d62,p8d32b0.01,p8d32b0.1,m4d62,m8d62,m16d62,m32d62
+python3 tools/modulator/research.py lookahead --cfgs m8d62b0.001,m8d62b0.1,m8d62s0.1,m8d62s-0.02,m8d62s-0.1
+python3 tools/modulator/research.py silence --cfgs plain,m4d62,m8d62,m16d62
+python3 tools/modulator/research.py ccif --cfgs plain,m4d62,m8d62,m16d62
+python3 tools/modulator/research.py hot --secs 2 --cfgs plain,p8d32,m4d62,m8d62
 python3 tools/modulator/research.py floor --rate 64,128,256
 python3 tools/modulator/research.py words --rate 64,128,256,512 --designs 6:1.36,7:1.36
 ```
 
-`p4d32` means 4 paths and a delay of 32. One JSON line per result.
+`p4d32` means 4 paths, one per pattern, and a delay of 32; `m8d62` the 8 cheapest. `b0.1`, `h0.1` and `q0.1` after it add the
+prediction term, `s0.1` the weighted error. One JSON line per result.
