@@ -10,7 +10,7 @@ modulator.rs) or `p<K>d<D>` / `m<K>d<D>`: K survivors, decision delay D, squared
 cost, one survivor per pattern of the last bits (p) or the K cheapest (m). A suffix `b<W>`, `h<W>` or
 `q<W>` adds W times the squared error of a predictor of the next bit that expects power at a quarter
 and at half (b), at half (h) or at a quarter (q) of the sampling rate. A suffix `s<M>` weighs the error by
-1 + M z^-1 before it is squared, so error at low frequencies costs more.
+1 + M z^-1 before it is squared: M above 0 makes error at low frequencies cost more, below 0 less.
 
   control    the figures Yohaku Craft published for the same design (order 5, H_inf 1.50, DSD64)
   lookahead  SINAD, noise by band, strongest idle line, clipped states
@@ -69,7 +69,7 @@ def predictor(kind, floor=0.1):
 def parse_cfg(c):
     if c == "plain":
         return ["--mode", "plain"]
-    m = re.fullmatch(r"([pm])(\d+)d(\d+)(?:([bhqs])([\d.]+))?", c)
+    m = re.fullmatch(r"([pm])(\d+)d(\d+)(?:([bhqs])(-?[\d.]+))?", c)
     if not m:
         raise SystemExit(f"bad configuration {c}")
     extra = []

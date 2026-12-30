@@ -23,8 +23,8 @@
 //! ```
 //! `--pred a1,...,a8 --alpha W` adds W times the squared error of a linear prediction of the new bit from
 //! the last eight: bit patterns the predictor expects are cheap whatever the input is.
-//! `--mu M` weighs the quantiser error e by 1 + M z^-1 before it is squared, so that error at low
-//! frequencies costs more than error near half the sampling rate.
+//! `--mu M` weighs the quantiser error e by 1 + M z^-1 before it is squared: with M above 0 error at low
+//! frequencies costs more than error near half the sampling rate, with M below 0 less.
 //! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 8) or the plain loop in a
 //! form made for speed; the plain one has no reset.
 //!
