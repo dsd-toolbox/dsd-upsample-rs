@@ -35,7 +35,8 @@ fn exception(list: &[registry::Entry], name: &str) -> Option<&'static str> {
 }
 
 fn options(kind: ModulatorKind) -> Options {
-    let mut o = Options::new(Output::Dsd { mult: 64 });
+    let mult = kind.only_rate().unwrap_or(64);
+    let mut o = Options::new(Output::Dsd { mult });
     o.modulator = kind;
     o
 }
@@ -69,9 +70,9 @@ fn spectrum(bytes: &[u8]) -> Vec<f64> {
 }
 
 /// Power of the tone at `f` (11 bins) and the power over 20 Hz to 20 kHz outside the tones
-/// at `tones`.
-fn tone_and_noise(p: &[f64], f: f64, tones: &[f64]) -> (f64, f64) {
-    let df = DSD64_RATE / FFT_LEN as f64;
+/// at `tones`, from the spectrum of bits at `rate` Hz.
+fn tone_and_noise(p: &[f64], rate: f64, f: f64, tones: &[f64]) -> (f64, f64) {
+    let df = rate / FFT_LEN as f64;
     let bin = |f: f64| (f / df).round() as usize;
     let t = bin(f);
     let sig: f64 = (t - 5..=t + 5).map(|i| p[i]).sum();
@@ -223,9 +224,12 @@ fn every_registered_modulator_meets_the_in_band_sinad_floor() {
         let x = vec![sine(88_200.0, 1000.0, 0.5, 88_200 / 2 + 10_000)];
         let (_, bytes) = convert(&options(kind), 88_200, &x);
         let p = spectrum(&bytes);
-        let (sig, noise) = tone_and_noise(&p, 1000.0, &[1000.0]);
+        let mult = kind.only_rate().unwrap_or(64);
+        let (sig, noise) = tone_and_noise(&p, 44_100.0 * f64::from(mult), 1000.0, &[1000.0]);
         let sinad = 10.0 * (sig / noise).log10();
-        println!("registry-gate: {kind} sinad_db={sinad:.1} (1 kHz, -6 dBFS, 20 Hz-20 kHz, DSD64)");
+        println!(
+            "registry-gate: {kind} sinad_db={sinad:.1} (1 kHz, -6 dBFS, 20 Hz-20 kHz, DSD{mult})"
+        );
         if sinad.is_nan() || sinad < SINAD_FLOOR_DB {
             bad.push(format!("{kind}: SINAD {sinad:.1} dB < {SINAD_FLOOR_DB}"));
         }
@@ -274,8 +278,8 @@ fn every_registered_filter_is_flat_in_band_and_clean() {
         let (_, bytes) = convert(&filter_options(filter), 44_100, &[x]);
         let p = spectrum(&bytes);
         let tones = [1000.0, 16_000.0];
-        let (s1, noise) = tone_and_noise(&p, 1000.0, &tones);
-        let (s16, _) = tone_and_noise(&p, 16_000.0, &tones);
+        let (s1, noise) = tone_and_noise(&p, DSD64_RATE, 1000.0, &tones);
+        let (s16, _) = tone_and_noise(&p, DSD64_RATE, 16_000.0, &tones);
         let diff = 10.0 * (s16 / s1).log10();
         let sinad = 10.0 * ((s1 + s16) / noise).log10();
         println!(

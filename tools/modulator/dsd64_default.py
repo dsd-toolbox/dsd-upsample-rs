@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """DSD64: order 6 against `crfb-dsd64-h144` with the soft bound, beside SoX-DSD (issue #26 on GitHub).
-With --rate 128 the same at DSD128, order 6 against order 7.
+With --rate 128 the same at DSD128, order 6 against `crfb-dsd128-h144` with either bound.
 
     dsd64_default.py CLI [--rate 64|128] [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
                          [--gains DB,...]
@@ -41,8 +41,8 @@ OURS = {64: {
     "h144, soft": ["--modulator", "crfb-dsd64-h144", "--bound", "soft"],
 }, 128: {
     "order 6, clip": ["--order", "6", "--bound", "clip"],
-    "order 7, clip": ["--order", "7", "--bound", "clip"],
-    "order 7, soft": ["--order", "7", "--bound", "soft"],
+    "h144, clip": ["--modulator", "crfb-dsd128-h144", "--bound", "clip"],
+    "h144, soft": ["--modulator", "crfb-dsd128-h144", "--bound", "soft"],
 }}
 SOX = ("sdm-6", "sdm-7", "sdm-8")
 BANDS = ((20, 20000), (20000, 50000), (50000, 100000), (20000, 100000), (100000, 1000000))

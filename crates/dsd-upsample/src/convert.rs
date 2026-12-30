@@ -98,8 +98,9 @@ pub struct Options {
     pub filter: FilterPreset,
     /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
     /// output byte-identical to releases before this field. DSD output only. The
-    /// `second-order` and `crfb-dsd64-h144` modulators ignore [`Options::order`];
-    /// `crfb-dsd64-h144` supports DSD64 output only.
+    /// `second-order`, `crfb-dsd64-h144` and `crfb-dsd128-h144` modulators ignore
+    /// [`Options::order`]; `crfb-dsd64-h144` supports DSD64 output only, `crfb-dsd128-h144`
+    /// DSD128 output only.
     pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
@@ -1026,14 +1027,9 @@ fn check_filter(opts: &Options) -> Result<()> {
             "input bound applies to DSD output only".into(),
         ));
     }
-    if opts.input_bound != InputBound::Clip
-        && !matches!(
-            opts.modulator,
-            ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144
-        )
-    {
+    if opts.input_bound != InputBound::Clip && opts.modulator == ModulatorKind::SecondOrder {
         return Err(Error::InvalidArgument(
-            "input bound applies to the crfb and crfb-dsd64-h144 modulators only".into(),
+            "input bound applies to the crfb modulators only, not to second-order".into(),
         ));
     }
     if opts.filter == FilterPreset::Linear {
@@ -1080,10 +1076,11 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
             "input limit must be in (0, 1]".into(),
         ));
     }
-    if opts.modulator == ModulatorKind::CrfbDsd64H144 && mult != 64 {
-        return Err(Error::InvalidArgument(
-            "modulator crfb-dsd64-h144 supports DSD64 output only".into(),
-        ));
+    if let Some(only) = opts.modulator.only_rate().filter(|&only| only != mult) {
+        return Err(Error::InvalidArgument(format!(
+            "modulator {} supports DSD{only} output only",
+            opts.modulator
+        )));
     }
     match opts.input_bound {
         InputBound::Hard { hold, .. } | InputBound::Soft { hold, .. }
@@ -1096,17 +1093,19 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
         _ => {}
     }
     // The earlier wide-band tables stay in tables.rs for the reference-vector test only.
-    // The order does not apply to second-order or crfb-dsd64-h144.
-    let table = if opts.modulator == ModulatorKind::CrfbDsd64H144 {
-        &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144
-    } else {
-        let order = if opts.modulator == ModulatorKind::Crfb {
-            opts.order
-        } else {
-            default_order(opts.output)
-        };
-        tables::modulator(mult, order, false)
-            .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?
+    // The order applies to crfb only.
+    let table = match opts.modulator {
+        ModulatorKind::CrfbDsd64H144 => &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144,
+        ModulatorKind::CrfbDsd128H144 => &dsd_dsp::dsd128_h144_table::MOD_DSD128_A7_H144,
+        m => {
+            let order = if m == ModulatorKind::Crfb {
+                opts.order
+            } else {
+                default_order(opts.output)
+            };
+            tables::modulator(mult, order, false)
+                .ok_or_else(|| Error::InvalidArgument("no modulator table".into()))?
+        }
     };
     Ok((gain, mult, table, limit))
 }
@@ -1538,7 +1537,9 @@ pub(crate) fn build_range(
         });
         mods.push(ModStage {
             modulator: match opts.modulator {
-                ModulatorKind::Crfb | ModulatorKind::CrfbDsd64H144 => Shaper::Crfb(
+                ModulatorKind::Crfb
+                | ModulatorKind::CrfbDsd64H144
+                | ModulatorKind::CrfbDsd128H144 => Shaper::Crfb(
                     Modulator::new(table, limit)
                         .for_rate(mult)
                         .with_bound(opts.input_bound),
@@ -2352,6 +2353,48 @@ mod gate {
     }
 
     #[test]
+    fn crfb_dsd128_h144_is_dsd128_only_and_differs_from_every_order() {
+        for mult in [64, 128, 256, 512, 1024] {
+            let mut o = Options::new(Output::Dsd { mult });
+            o.modulator = ModulatorKind::CrfbDsd128H144;
+            o.order = 8; // refused at DSD128 for crfb, ignored here
+            o.input_bound = InputBound::default_soft(mult, DEFAULT_INPUT_LIMIT);
+            let got = o.validate().map_err(|e| e.to_string());
+            if mult == 128 {
+                assert_eq!(got, Ok(()));
+            } else {
+                assert!(
+                    got.unwrap_err()
+                        .contains("crfb-dsd128-h144 supports DSD128 output only"),
+                    "DSD{mult}"
+                );
+            }
+        }
+        let x: Vec<f64> = (0..220)
+            .map(|i| 0.2 * f64::from(i % 44 - 22) / 22.0)
+            .collect();
+        let run = |m: ModulatorKind, order: usize| {
+            let mut o = Options::new(Output::Dsd { mult: 128 });
+            o.modulator = m;
+            o.order = order;
+            let mut s = crate::Stream::new(InputFormat::Pcm { rate: 44_100 }, 1, &o).unwrap();
+            let mut out = Vec::new();
+            s.push_pcm(&[&x], &mut |c: &[Vec<u8>]| {
+                out.extend_from_slice(&c[0]);
+                Ok(())
+            })
+            .unwrap();
+            out
+        };
+        let new = run(ModulatorKind::CrfbDsd128H144, 5);
+        assert!(!new.is_empty());
+        assert_eq!(new, run(ModulatorKind::CrfbDsd128H144, 7));
+        for order in 5..=7 {
+            assert_ne!(new, run(ModulatorKind::Crfb, order), "order {order}");
+        }
+    }
+
+    #[test]
     fn crfb_dsd64_h144_is_dsd64_only_and_ignores_order() {
         for mult in [64, 128, 256, 512, 1024] {
             let mut o = Options::new(Output::Dsd { mult });
@@ -2420,7 +2463,7 @@ mod gate {
             s.input_bound = bound;
             let err = s.validate().unwrap_err().to_string();
             assert!(
-                err.contains("crfb and crfb-dsd64-h144 modulators only"),
+                err.contains("not to second-order"),
                 "second-order with {bound:?}: {err}"
             );
         }

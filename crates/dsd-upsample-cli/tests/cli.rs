@@ -779,6 +779,29 @@ fn dsd64_default_is_h144_with_the_bound_of_the_input_rate() {
     }
 }
 
+/// DSD128 without options is `crfb-dsd128-h144` with the soft bound; `--order 6` is the default
+/// of the releases before it.
+#[test]
+fn dsd128_default_is_h144_with_the_soft_bound() {
+    let (_guard, d) = scratch("dsd128-default");
+    let (inp, out) = (d.join("in.wav"), d.join("out.dsf"));
+    wav_with_burst_at(&inp, 44_100, 40);
+    let run = |args: &[&str]| {
+        let mut c = bin();
+        c.arg(&inp).arg(&out).args(["--rate", "128", "--overwrite"]);
+        let (code, err) = outcome(c.args(args));
+        assert_eq!(code, Some(0), "{err}");
+        std::fs::read(&out).unwrap()
+    };
+    let default = run(&[]);
+    let h144 = |b: &str| run(&["--modulator", "crfb-dsd128-h144", "--bound", b]);
+    assert_eq!(default, h144("soft"));
+    assert_ne!(default, h144("clip"), "the burst must be limited");
+    let crfb = run(&["--modulator", "crfb", "--order", "6"]);
+    assert_eq!(run(&["--order", "6"]), crfb);
+    assert_ne!(default, crfb);
+}
+
 /// Every limited sample shows in the normal output: a file with a few limited samples (far
 /// below the 1 % of the warning) gets a summary line with their count and share, a file
 /// with none gets no such line, and batch mode adds a total.
