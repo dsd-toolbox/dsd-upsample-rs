@@ -18,6 +18,7 @@
   {"id": "rock-treble", "tests": "Loud, bright rock", "match": ["rock/"], "measure": "treble", "length_s": 45},
   {"id": "metal-bass", "tests": "Distorted guitar, bass and drums", "match": ["from-hell"], "measure": "bass", "length_s": 45},
   {"id": "gaps-loud", "tests": "Digital black before, between and after loud songs", "match": ["from-hell"], "measure": "black", "length_s": 45},
-  {"id": "gaps-quiet", "tests": "Digital black before, between and after quiet songs", "match": ["aria-da-capo"], "measure": "black", "length_s": 45}
+  {"id": "gaps-quiet", "tests": "Digital black before, between and after quiet songs", "match": ["aria-da-capo"], "measure": "black", "length_s": 45},
+  {"id": "fade-loud", "tests": "Loud music, then a computed fade to digital black", "match": ["from-hell"], "measure": "fade", "length_s": 45}
  ]
 }

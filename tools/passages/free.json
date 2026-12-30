@@ -109,6 +109,17 @@
    "start_s": 0.0,
    "length_s": 45,
    "level_db": -28.6
+  },
+  {
+   "id": "fade-loud",
+   "tests": "Loud music, then a computed fade to digital black",
+   "album": "rock",
+   "song": "from-hell",
+   "path": "rock/from-hell.flac",
+   "measure": "fade",
+   "start_s": 92.4,
+   "length_s": 45,
+   "level_db": -5.8
   }
  ]
 }

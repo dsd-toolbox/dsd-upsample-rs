@@ -1,16 +1,44 @@
 {
  "wanted": [
-  {"id": "heartbeat-to-loud", "tests": "Near silence into a loud entry", "match": ["dark side", ".flac"], "measure": "step", "length_s": 60},
-  {"id": "long-fade", "tests": "The quietest half minute: heart beat, long fade", "match": ["dark side", ".flac"], "measure": "quiet", "length_s": 30},
-  {"id": "long-fade-sacd", "tests": "The same from the SACD", "match": ["dark side", ".dsf"], "measure": "quiet", "length_s": 30},
-  {"id": "rock-bass", "tests": "Heavy bass, hard transients", "match": ["elephant", ".flac"], "measure": "bass", "length_s": 45},
-  {"id": "rock-treble", "tests": "Distorted guitar, bright", "match": ["elephant", ".flac"], "measure": "treble", "length_s": 45},
-  {"id": "rock-bass-sacd", "tests": "Heavy bass from the SACD", "match": ["elephant", ".dsf"], "measure": "bass", "length_s": 45},
-  {"id": "electronic-bass", "tests": "Deep steady electronic bass", "match": ["mezzanine", ".flac"], "measure": "bass", "length_s": 45},
-  {"id": "orchestra-quiet-to-loud", "tests": "Quiet orchestra to full tutti", "match": ["fischer", "concerto"], "measure": "step", "length_s": 60},
-  {"id": "orchestra-quiet", "tests": "The quietest orchestra", "match": ["fischer", "concerto"], "measure": "quiet", "length_s": 60},
-  {"id": "piano-decay", "tests": "Solo piano with decay into silence", "match": ["brendel", "mozart"], "measure": "quiet", "length_s": 45},
-  {"id": "violin-decay", "tests": "Solo violin with decay into silence", "match": ["kremer", "bach"], "measure": "quiet", "length_s": 45},
-  {"id": "gaps", "tests": "Digital black before, between and after songs", "match": ["dark side", ".flac"], "measure": "black", "length_s": 45}
+  {"id": "heartbeat-to-loud", "tests": "Near silence into a loud entry", "match": ["dark side", "speak to me", ".flac"], "not": ["live", "wembley", "vinyl"], "rate": 192000, "measure": "step", "length_s": 60},
+  {"id": "clocks", "tests": "Many sharp attacks after near silence", "match": ["dark side", "time", ".flac"], "not": ["live", "wembley", "vinyl"], "rate": 192000, "part": [0, 75], "measure": "step", "length_s": 45},
+  {"id": "sequencer-treble", "tests": "Fast electronic treble", "match": ["dark side", "on the run", ".flac"], "not": ["live", "wembley", "vinyl"], "rate": 192000, "measure": "treble", "length_s": 45},
+  {"id": "long-fade", "tests": "The last heart beats", "match": ["dark side", "eclipse", ".flac"], "not": ["live", "wembley", "vinyl"], "rate": 192000, "part": [-45, null], "measure": "quiet", "length_s": 30},
+  {"id": "long-fade-sacd", "tests": "The same from the SACD", "match": ["dark side", "eclipse", ".dsf"], "part": [-45, null], "measure": "quiet", "length_s": 30},
+  {"id": "gaps", "tests": "Digital black before, between and after songs", "match": ["dark side", ".flac"], "not": ["live", "wembley", "vinyl"], "rate": 192000, "measure": "black", "length_s": 45},
+
+  {"id": "rock-bass", "tests": "Heavy bass, hard transients", "match": ["elephant", "seven nation army", ".flac"], "not": ["live", "vinyl"], "rate": 192000, "measure": "bass", "length_s": 45},
+  {"id": "rock-treble", "tests": "Distorted guitar, bright", "match": ["elephant", "ball and biscuit", ".flac"], "not": ["live", "vinyl"], "rate": 192000, "measure": "treble", "length_s": 45},
+  {"id": "rock-drums", "tests": "Bass drum and guitar together", "match": ["elephant", "hardest button to button", ".flac"], "not": ["live", "vinyl"], "rate": 192000, "measure": "loud", "length_s": 45},
+  {"id": "rock-bass-sacd", "tests": "Heavy bass from the SACD", "match": ["elephant", "seven nation army", ".dsf"], "measure": "bass", "length_s": 45},
+
+  {"id": "dense-rock", "tests": "Drums, guitar and strings, dense throughout", "match": ["physical graffiti", "kashmir", ".flac"], "not": ["rough", "driving", "live", "vinyl"], "rate": 96000, "measure": "loud", "length_s": 45},
+  {"id": "slide-guitar-entry", "tests": "Quiet slide guitar into the full band", "match": ["physical graffiti", "in my time of dying", ".flac"], "not": ["rough", "initial", "live", "vinyl"], "rate": 96000, "measure": "step", "length_s": 60},
+  {"id": "fade-rock", "tests": "Loud music, then a computed fade to digital black", "match": ["physical graffiti", "kashmir", ".flac"], "not": ["rough", "driving", "live", "vinyl"], "rate": 96000, "measure": "fade", "length_s": 45},
+
+  {"id": "choir-sacd", "tests": "Layered choir, from the SACD", "match": ["night at the opera", "bohemian rhapsody", ".dsf"], "part": [180, 250], "measure": "loud", "length_s": 45},
+  {"id": "guitar-entry-sacd", "tests": "Choir into the guitar entry, from the SACD", "match": ["night at the opera", "bohemian rhapsody", ".dsf"], "part": [225, 300], "measure": "step", "length_s": 45},
+  {"id": "ballad-end-sacd", "tests": "The quiet end, from the SACD", "match": ["night at the opera", "bohemian rhapsody", ".dsf"], "part": [-60, null], "measure": "quiet", "length_s": 30},
+  {"id": "choir-cd", "tests": "Layered choir, from the CD", "match": ["night at the opera", "bohemian rhapsody", ".flac"], "not": ["live", "cappella", "mix", "vinyl"], "rate": 44100, "part": [180, 250], "measure": "loud", "length_s": 45},
+  {"id": "guitar-entry-cd", "tests": "Choir into the guitar entry, from the CD", "match": ["night at the opera", "bohemian rhapsody", ".flac"], "not": ["live", "cappella", "mix", "vinyl"], "rate": 44100, "part": [225, 300], "measure": "step", "length_s": 45},
+  {"id": "ballad-end-cd", "tests": "The quiet end, from the CD", "match": ["night at the opera", "bohemian rhapsody", ".flac"], "not": ["live", "cappella", "mix", "vinyl"], "rate": 44100, "part": [-60, null], "measure": "quiet", "length_s": 30},
+  {"id": "choir-vinyl", "tests": "A record: clicks and rumble. Not for noise in quiet parts", "match": ["night at the opera", "bohemian rhapsody", ".flac"], "rate": 192000, "part": [180, 250], "measure": "loud", "length_s": 45},
+
+  {"id": "electronic-bass", "tests": "Deep steady electronic bass", "match": ["mezzanine", ".flac"], "not": ["live", "vinyl"], "measure": "bass", "length_s": 45},
+
+  {"id": "orchestra-opening", "tests": "Low, steady start", "match": ["pappano", "mars", ".flac"], "rate": 192000, "part": [0, 60], "measure": "bass", "length_s": 45},
+  {"id": "orchestra-tutti", "tests": "Full orchestra with organ", "match": ["pappano", "mars", ".flac"], "rate": 192000, "measure": "loud", "length_s": 45},
+  {"id": "orchestra-light", "tests": "Light, high and fast", "match": ["pappano", "mercury", ".flac"], "rate": 192000, "measure": "treble", "length_s": 45},
+  {"id": "orchestra-quiet-to-loud", "tests": "Quiet orchestra to full tutti", "match": ["pappano", "saturn", ".flac"], "rate": 192000, "measure": "step", "length_s": 60},
+  {"id": "orchestra-quiet", "tests": "Very quiet end over a deep organ pedal", "match": ["pappano", "saturn", ".flac"], "rate": 192000, "part": [-120, null], "measure": "quiet", "length_s": 60},
+  {"id": "choir-fade", "tests": "A choir fades to nothing", "match": ["pappano", "neptune", ".flac"], "rate": 192000, "part": [-120, null], "measure": "quiet", "length_s": 60},
+  {"id": "orchestra-dense", "tests": "Dense, loud, bright orchestra", "match": ["pappano", "tintagel", ".flac"], "rate": 192000, "measure": "loud", "length_s": 45},
+  {"id": "fade-orchestra", "tests": "Full orchestra, then a computed fade to digital black", "match": ["pappano", "mars", ".flac"], "rate": 192000, "measure": "fade", "length_s": 45},
+
+  {"id": "piano-decay", "tests": "Solo piano with decay into silence", "match": ["brendel", ["mozart", "sonata", "sonatas"]], "measure": "quiet", "length_s": 45},
+  {"id": "violin-decay", "tests": "Solo violin with decay into silence", "match": ["kremer", ["bach", "partita", "partitas"]], "measure": "quiet", "length_s": 45},
+
+  {"id": "jazz-cymbals", "tests": "Cymbals and brass", "match": [["kind of blue", "time out", "waltz for debby", "blue train", "giant steps", "somethin else"], ".flac"], "not": ["live", "vinyl"], "measure": "treble", "length_s": 45},
+  {"id": "loud-master", "tests": "A loud modern master", "match": [["death magnetic", "californication", "stadium arcadium", "audioslave"], ".flac"], "not": ["live", "vinyl"], "measure": "loud", "length_s": 45}
  ]
 }

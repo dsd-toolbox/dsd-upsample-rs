@@ -52,6 +52,43 @@ class Choose(unittest.TestCase):
             plan.choose("loudest", blocks([1e-3] * 100), 5)
 
 
+    def test_loud_and_fade_choose_the_same(self):
+        b = blocks([1e-3] * 300 + [1e-1] * 100 + [1e-3] * 200)
+        self.assertEqual(plan.choose("loud", b, 10), plan.choose("fade", b, 10))
+        self.assertAlmostEqual(plan.choose("loud", b, 10)[0], 30.0)
+
+    def test_part(self):
+        b = blocks([1e-2] * 50 + [1e-1] * 50 + [1e-3] * 400 + [1e-4] * 50 + [1e-2] * 50)
+        self.assertAlmostEqual(plan.choose_in("loud", b, 5)[0], 5.0)
+        self.assertAlmostEqual(plan.choose_in("loud", b, 5, [20, None])[0], 55.0)
+        self.assertAlmostEqual(plan.choose_in("quiet", b, 5, [-15, None])[0], 50.0)
+        self.assertLess(plan.choose_in("loud", b, 5, [10, 45])[0], 40.1)
+        with self.assertRaises(ValueError):
+            plan.choose_in("loud", b, 5, [90, 120])
+
+    def test_fade(self):
+        self.assertEqual(plan.fade_gain_db(0.2), 0)
+        self.assertAlmostEqual(plan.fade_gain_db(0.888888), -120, places=2)
+        self.assertIsNone(plan.fade_gain_db(0.9))
+
+
+class Names(unittest.TestCase):
+    path = "Some Bänd/An Album [2023]/01 - Don\u2019t Stop.flac"
+
+    def test_matches(self):
+        for wish, want in (({"match": ["some band", "dont stop"]}, True),
+                           ({"match": ["an album", ["missing", "2023"]]}, True),
+                           ({"match": ["alb"]}, False),  # whole words
+                           ({"match": ["some band", ".dsf"]}, False),
+                           ({"match": ["some band"], "not": ["live"]}, True),
+                           ({"match": ["some band"], "not": ["stop"]}, False)):
+            self.assertEqual(plan.matches(self.path, wish), want, wish)
+
+    def test_why_no_match_has_no_names(self):
+        text = plan.why_no_match({"match": ["some band", ["x", "y"]]}, [self.path, "some band/disc.iso"])
+        self.assertEqual(text, "'some band': 1 .flac, 1 .iso; 'x or y': no file")
+
+
 class Lists(unittest.TestCase):
     good = {"id": "a", "path": "x/y.flac", "measure": "bass", "start_s": 0, "length_s": 30}
 
@@ -70,6 +107,8 @@ class Lists(unittest.TestCase):
             for x in w:
                 self.assertIn(x["measure"], plan.MEASURES)
                 self.assertTrue(x["match"] and x["tests"] and 30 <= x["length_s"] <= 60, x["id"])
+                self.assertLessEqual(set(x), {"id", "tests", "match", "not", "rate", "part", "measure", "length_s"})
+                self.assertFalse(x["measure"] in plan.PCM_ONLY and ".dsf" in x["match"], x["id"])
 
     def test_refused(self):
         for bad in ({"path": "/abs.flac"}, {"path": "../out.flac"}, {"id": "a b"}, {"measure": "x"}, {"length_s": 500}, {"start_s": -1}):
