@@ -1,0 +1,9 @@
+# What the second fuzz stage of the gate reached in earlier releases, for the table of tools/gate/fuzz.sh.
+# release target attempts code-reached (libFuzzer's `cov`). The last line of a target is what it is compared with.
+# After a release, add the lines of its gate from fuzz/coverage.txt in the evidence of the job fuzz-b.
+v0.4.0 capi 140804 2162
+v0.4.0 salvage 23570558 5694
+v0.4.1 capi 110851 1744
+v0.4.1 salvage 10808556 5687
+v0.4.2 capi 71198 1771
+v0.4.2 salvage 12161811 5774
