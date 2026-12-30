@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """DSD64: order 6 against `crfb-dsd64-h144` with the soft bound, beside SoX-DSD (issue #26 on GitHub).
 
-    dsd64_default.py CLI [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...]
+    dsd64_default.py CLI [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
 
 Everything is read from the bit stream itself (Welch, 7-term Blackman-Harris, +-1 = 0 dBFS), no decoder. Sections:
 
@@ -17,11 +17,14 @@ see the same input. Its rate step says itself when it clipped; the row then has 
 Build SoX-DSD with tools/measure/build-sox-dsd.sh. Needs NumPy.
 """
 import argparse
+import contextlib
+import io
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
@@ -39,10 +42,6 @@ SOX = ("sdm-6", "sdm-7", "sdm-8")
 BANDS = ((20, 20000), (20000, 50000), (50000, 100000), (20000, 100000), (100000, 1000000))
 
 
-def db(p):
-    return 10 * np.log10(max(p, 1e-30))
-
-
 class Bench:
     def __init__(self, cli, sox, work):
         self.cli, self.sox, self.work = cli, sox, work
@@ -57,9 +56,9 @@ class Bench:
         return (dsdio.read_dsd(dst)[0], *map(int, m.groups()))
 
     def reference(self, x, fs, gain, name):
-        """(bits, whether SoX said that it clipped); 0 dB SACD is half of full modulation."""
+        """(bits, whether SoX said that it clipped); SoX's full scale is 0 dB SACD too, before the gain."""
         src, dst = os.path.join(self.work, "sox.wav"), os.path.join(self.work, "sox.dsf")
-        dsdio.write_wav(src, x * 0.5 * 10 ** (gain / 20), fs, "f64")
+        dsdio.write_wav(src, x * 10 ** (gain / 20), fs, "f64")
         r = subprocess.run([self.sox, "-D", src, "-t", "dsf", dst, "rate", "-v", str(RATE), "sdm", "-f", name],
                            capture_output=True, text=True, check=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
         return dsdio.read_dsd(dst)[0], "clip" in r.stderr
@@ -69,7 +68,7 @@ def bands(bits):
     n = 1 << 20
     y = bits[RATE // 2:].astype(np.float64) * 2 - 1
     p, f, _ = analyse.spectrum(y, RATE, n, max(1, (len(y) - n) // (n // 2)))
-    return [db(np.sum(p[analyse.band(f, lo, hi)]) / analyse.FS_POWER) for lo, hi in BANDS]
+    return [analyse.db(np.sum(p[analyse.band(f, lo, hi)]) / analyse.FS_POWER) for lo, hi in BANDS]
 
 
 def row(name, values, tail=""):
@@ -110,7 +109,7 @@ def section_level(b, title, x, fs):
         p, f, _ = analyse.spectrum(y, RATE, n, 2)
         line = analyse.line_mask(f, 1000.0, f[1] - f[0])
         s = np.sum(p[line])
-        return db(s / analyse.FS_POWER) + 6.0206, db(s / np.sum(p[analyse.band(f, 20, 20000) & ~line]))
+        return analyse.db(s / analyse.FS_POWER) + 6.0206, analyse.db(s / np.sum(p[analyse.band(f, 20, 20000) & ~line]))
 
     for name, options in OURS.items():
         bits, *c = b.ours(x, fs, 0, options)
@@ -118,6 +117,30 @@ def section_level(b, title, x, fs):
     if b.sox:
         bits, clipped = b.reference(x, fs, 0, "sdm-8")
         row("sdm-8", figures(bits), "!" if clipped else "")
+
+
+def run(job, a):
+    """One section at one input rate, as text."""
+    name, fs = job
+    n = int(a.seconds * fs)
+    sine = np.sin(2 * np.pi * 1000 * np.arange(n) / fs)
+    text = io.StringIO()
+    with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(text):
+        b = Bench(os.path.abspath(a.cli), a.sox, work)
+        if name == "idle":
+            section_bands(b, f"Silence, {fs} Hz", [np.zeros(n)], fs, -6)
+        elif name == "hot":
+            for kind in ("white", "randsign"):
+                section_bands(b, f"{kind}, twice full scale, {fs} Hz, {a.seeds} seeds (the largest)",
+                              [hot(kind, n, s) for s in range(a.seeds)], fs, -6)
+        elif name == "tone":
+            section_level(b, f"1 kHz at 0 dB SACD, --gain 0, {fs} Hz", sine, fs)
+        elif name == "loud":
+            section_level(b, f"1 kHz, four times full scale, clipped at full scale, --gain 0, {fs} Hz",
+                          np.clip(4 * sine, -1, 1), fs)
+        else:
+            raise ValueError(f"no section {name}")
+    return text.getvalue()
 
 
 def main():
@@ -128,25 +151,13 @@ def main():
     p.add_argument("--seeds", type=int, default=2)
     p.add_argument("--only", default="idle,hot,tone,loud")
     p.add_argument("--fs", default="44100,48000,88200,96000,176400")
+    p.add_argument("--jobs", type=int, default=4)
     a = p.parse_args()
-    only, rates = a.only.split(","), [int(v) for v in a.fs.split(",")]
-    with tempfile.TemporaryDirectory() as work:
-        b = Bench(os.path.abspath(a.cli), a.sox, work)
-        for fs in rates:
-            n = int(a.seconds * fs)
-            t = np.arange(n) / fs
-            sine = np.sin(2 * np.pi * 1000 * t)
-            if "idle" in only and fs == rates[0]:
-                section_bands(b, f"Silence, {fs} Hz", [np.zeros(n)], fs, -6)
-            if "hot" in only:
-                for kind in ("white", "randsign"):
-                    section_bands(b, f"{kind}, twice full scale, {fs} Hz, {a.seeds} seeds (the largest)",
-                                  [hot(kind, n, s) for s in range(a.seeds)], fs, -6)
-            if "tone" in only:
-                section_level(b, f"1 kHz at 0 dB SACD, --gain 0, {fs} Hz", sine, fs)
-            if "loud" in only:
-                section_level(b, f"1 kHz, four times full scale, clipped at full scale, --gain 0, {fs} Hz",
-                              np.clip(4 * sine, -1, 1), fs)
+    rates = [int(v) for v in a.fs.split(",")]
+    jobs = [(name, fs) for fs in rates for name in a.only.split(",") if name != "idle" or fs == rates[0]]
+    with ProcessPoolExecutor(a.jobs) as pool:
+        for text in pool.map(run, jobs, [a] * len(jobs)):
+            print(text, end="", flush=True)
 
 
 if __name__ == "__main__":
