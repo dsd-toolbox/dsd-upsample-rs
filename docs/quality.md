@@ -512,6 +512,10 @@ compares two builds and writes `docs/quality/VERSION.md`; its status is 0 withou
 The tables with a "Produced by" line come from `tools/measure_suite.py`, which needs the Python packages in
 `tools/requirements.txt`.
 
+To judge a change of the modulator on real music, two builds are measured on the same passages, chosen by
+measurement: [`tools/passages`](../tools/passages/README.md). A set of free recordings comes with it, so that anybody
+can repeat the test.
+
 ## See also
 
 - [User guide](user-guide.md): what the report after each conversion means
