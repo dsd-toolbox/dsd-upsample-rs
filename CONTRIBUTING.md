@@ -74,6 +74,10 @@ So a change that breaks only macOS or Windows is found the next night, not befor
 - a speed measurement;
 - a run on an ARM board, whose result is reported and does not block a release.
 
+While these checks run, an issue "How to prepare for X.Y.Z" is opened from the changelog, and the tests of the
+known projects that use dsd-upsample are started against the candidate. The final tag waits for their answers,
+24 hours at most.
+
 **For a release**, on GitHub: each archive is built on its own system, all tests run there in release before
 the archive is packed, the macOS files are signed and notarised, every archive gets a build provenance
 attestation, and the crates are published. The release does not wait for the macOS files or the Linux arm64
@@ -107,6 +111,9 @@ together):
   design method or table in [PROVENANCE.md](PROVENANCE.md).
 - **Unsafe code** in what ships lives only in `crates/dsd-upsample-capi`, and every `unsafe` block there has a
   `SAFETY:` comment.
+- **Changelog.** Projects that use dsd-upsample prepare for a release from `CHANGELOG.md`. Name new and changed
+  API, new error and warning codes, changed defaults, and what does not change. An entry that breaks callers
+  starts with `**Breaking`, as in `**Breaking (Rust): ...**`.
 - **Documentation.** A change updates the pages it makes untrue. A new option needs a row in
   `docs/options.md`; a test fails without it.
 
