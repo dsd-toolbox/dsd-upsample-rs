@@ -233,16 +233,19 @@ def speed(rate, spec, cfg):
 
 
 def same(rate, spec, cfg):
-    """The fast form of the search gives the bits of the general one."""
-    k, n = bin_of(rate, 1000.0), points(rate)
+    """The fast form of the search gives the bits of the general one, on a tone and on held noise."""
+    out = dict(what="same", rate=rate, design=spec, cfg=cfg)
     with tempfile.TemporaryDirectory() as tmp:
-        coef, _ = make(rate, spec, tmp)
-        got = []
-        for fast in (False, True):
-            with tempfile.NamedTemporaryFile(dir=tmp) as tf:
-                run(coef, cfg, "sine", 0.5, k / n, 1 << 20, bits=tf.name, fast=fast)
-                got.append(np.fromfile(tf.name, np.uint8))
-    return dict(what="same", rate=rate, design=spec, cfg=cfg, equal=bool(np.array_equal(*got)), bits=len(got[0]))
+        coef, out["exp"] = make(rate, spec, tmp)
+        for gen, amp, fn in (("sine", 0.5, bin_of(rate, 1000.0) / points(rate)), ("white", 0.5, 8)):
+            got, clipped = [], []
+            for fast in (False, True):
+                with tempfile.NamedTemporaryFile(dir=tmp) as tf:
+                    clipped.append(run(coef, cfg, gen, amp, fn, 1 << 20, bits=tf.name, fast=fast)["clipped"])
+                    got.append(np.fromfile(tf.name, np.uint8))
+            diff = np.flatnonzero(got[0] != got[1])
+            out[gen] = dict(differ=len(diff), first=int(diff[0]) if len(diff) else None, clipped=clipped)
+    return out
 
 
 def words_lib(tmp, real):
