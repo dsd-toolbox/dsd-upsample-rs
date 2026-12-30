@@ -91,6 +91,7 @@ class Report(unittest.TestCase):
         self.assertEqual(plan.verdict([ok, {"id": "b", "skipped": "DSD source"}])[0], 0)
         self.assertEqual(plan.verdict([{"id": "a", "base": self.side, "new": {**self.side, "resets": 1}}])[0], 1)
         self.assertEqual(plan.verdict([ok, {"id": "c", "failed": "no file"}])[0], 2)
+        self.assertEqual(plan.verdict([{"id": "b", "skipped": "DSD source"}])[0], 2)
 
 
 if __name__ == "__main__":

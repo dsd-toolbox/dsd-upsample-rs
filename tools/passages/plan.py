@@ -111,6 +111,9 @@ def verdict(results):
                 if r["new"][k] > r["base"][k]:
                     status = max(status, 1)
                     lines.append(f"WORSE {r['id']}: {k} {r['base'][k]} -> {r['new'][k]}")
+    if not any("base" in r for r in results):
+        status = 2
+        lines.append("NOTHING MEASURED")
     return status, lines
 
 

@@ -440,7 +440,8 @@ def cmd_run(a):
     with open(os.path.join(a.out, "results.md"), "w") as f:
         f.write(text)
     print(text)
-    print("\n".join(lines) or f"{len(results)} passages, no new clipped states or resets")
+    done = sum("base" in r for r in results)
+    print("\n".join(lines) or f"{done} passages measured, {len(results) - done} left out, no new clipped states or resets")
     return status
 
 

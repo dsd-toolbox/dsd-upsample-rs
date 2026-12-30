@@ -24,7 +24,7 @@ program with its options in one string. The result is `results.md` (a table) and
 |---|---|
 | 0 | Every passage was measured |
 | 1 | The new build clips states or resets more often than the reference on at least one passage |
-| 2 | A passage could not be measured; the table says why |
+| 2 | A passage could not be measured, or all were left out; the table says why |
 
 No limit is set for the noise figures. Whether a difference is good enough is decided in the change that causes it.
 
