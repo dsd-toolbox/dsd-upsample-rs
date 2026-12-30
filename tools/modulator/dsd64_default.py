@@ -3,6 +3,7 @@
 """DSD64: order 6 against `crfb-dsd64-h144` with the soft bound, beside SoX-DSD (issue #26 on GitHub).
 
     dsd64_default.py CLI [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
+                         [--gains DB,...]
 
 Everything is read from the bit stream itself (Welch, 7-term Blackman-Harris, +-1 = 0 dBFS), no decoder. Sections:
 
@@ -10,6 +11,7 @@ Everything is read from the bit stream itself (Welch, 7-term Blackman-Harris, +-
 - hot:  white noise and random signs at twice full scale, at the default gain: noise above the audio band
         (the hot part of the rule), and clipped states and resets;
 - tone: 1 kHz at 0 dB SACD with --gain 0, the level at which the interpolator's ripple reaches the input limit;
+- over: clipped states and resets only, of signals at twice full scale with the gains of --gains;
 - loud: a 1 kHz sine at four times full scale, clipped at full scale, with --gain 0: the level the soft bound takes away.
 
 SoX-DSD gets the same signal at the level our gain gives (it reads no more than full scale), so both modulators
@@ -119,6 +121,23 @@ def section_level(b, title, x, fs):
         row("sdm-8", figures(bits), "!" if clipped else "")
 
 
+def section_over(b, fs, n, seeds, gains):
+    t = np.arange(n) / fs
+    signals = {f"{k} {s}": hot(k, n, s) for k in ("white", "randsign") for s in range(seeds)}
+    for f in (1000, 5000, 10000, 20000):
+        signals[f"sine {f}"] = 2 * np.sin(2 * np.pi * f * t)
+        signals[f"square {f}"] = 2 * np.sign(np.sin(2 * np.pi * f * t + 0.1))
+    signals["steps"] = 2 * np.sign(np.sin(2 * np.pi * 7 * t + 0.1))
+    signals["dc"] = np.full(n, 2.0)
+    print(f"\n### Twice full scale, {fs} Hz: clipped states / resets\n\n| Modulator | Gain (dB) | Sum | Signals that overloaded |\n|---|--:|--:|---|")
+    for name, options in OURS.items():
+        for gain in gains:
+            got = {k: b.ours(x, fs, gain, options)[2:] for k, x in signals.items()}
+            total = np.sum(list(got.values()), axis=0)
+            bad = ", ".join(f"{k} {c}/{r}" for k, (c, r) in got.items() if c or r)
+            print(f"| {name} | {gain:g} | {total[0]}/{total[1]} | {bad or 'none'} |")
+
+
 def run(job, a):
     """One section at one input rate, as text."""
     name, fs = job
@@ -133,6 +152,8 @@ def run(job, a):
             for kind in ("white", "randsign"):
                 section_bands(b, f"{kind}, twice full scale, {fs} Hz, {a.seeds} seeds (the largest)",
                               [hot(kind, n, s) for s in range(a.seeds)], fs, -6)
+        elif name == "over":
+            section_over(b, fs, n, a.seeds, [float(g) for g in a.gains.split(",")])
         elif name == "tone":
             section_level(b, f"1 kHz at 0 dB SACD, --gain 0, {fs} Hz", sine, fs)
         elif name == "loud":
@@ -151,6 +172,7 @@ def main():
     p.add_argument("--seeds", type=int, default=2)
     p.add_argument("--only", default="idle,hot,tone,loud")
     p.add_argument("--fs", default="44100,48000,88200,96000,176400")
+    p.add_argument("--gains", default="-6,0,6,24")
     p.add_argument("--jobs", type=int, default=4)
     a = p.parse_args()
     rates = [int(v) for v in a.fs.split(",")]
