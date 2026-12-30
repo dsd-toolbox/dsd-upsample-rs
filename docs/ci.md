@@ -125,6 +125,10 @@ for every `v*` tag. `musl`, `msrv`, `features`, `deny`, `miri.yml`, `fuzz.yml`, 
 `codeql.yml` run on `schedule` (odd minutes: `17 4`, `23 4`, `41 4`, `17 5`, `29 5`),
 `workflow_dispatch`, and `v*` tags.
 
+The full debug test runs on GitHub (`check`, the nightly `test` and `macos.yml`) set
+`CARGO_PROFILE_DEV_OPT_LEVEL=2`, as the pull request checks do. Debug assertions and overflow checks
+stay on. Without it the debug tests alone take about two hours, which is the limit of the nightly jobs.
+
 There are no feature flags today. The two `features` rows run the library and binary tests, so a
 flag added later is tested without running the slow suite twice.
 

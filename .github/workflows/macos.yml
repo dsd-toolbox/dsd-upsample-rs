@@ -28,7 +28,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+      # opt-level 2, as in ci.yml: without it the debug tests alone take about two hours, the job's limit.
       - run: cargo test --locked --workspace
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
       - run: cargo test --locked --workspace --release
       - name: C interface smoke test
         run: CARGO_FLAGS=--locked tools/c-smoke.sh
