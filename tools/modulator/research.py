@@ -9,7 +9,8 @@ A design is ORDER:H_INF (zeros over 0 to 20 kHz). A configuration is `plain` (th
 modulator.rs) or `p<K>d<D>` / `m<K>d<D>`: K survivors, decision delay D, squared quantiser error as the
 cost, one survivor per pattern of the last bits (p) or the K cheapest (m). A suffix `b<W>`, `h<W>` or
 `q<W>` adds W times the squared error of a predictor of the next bit that expects power at a quarter
-and at half (b), at half (h) or at a quarter (q) of the sampling rate.
+and at half (b), at half (h) or at a quarter (q) of the sampling rate. A suffix `s<M>` weighs the error by
+1 + M z^-1 before it is squared, so error at low frequencies costs more.
 
   control    the figures Yohaku Craft published for the same design (order 5, H_inf 1.50, DSD64)
   lookahead  SINAD, noise by band, strongest idle line, clipped states
@@ -68,12 +69,16 @@ def predictor(kind, floor=0.1):
 def parse_cfg(c):
     if c == "plain":
         return ["--mode", "plain"]
-    m = re.fullmatch(r"([pm])(\d+)d(\d+)(?:([bhq])([\d.]+))?", c)
+    m = re.fullmatch(r"([pm])(\d+)d(\d+)(?:([bhqs])([\d.]+))?", c)
     if not m:
         raise SystemExit(f"bad configuration {c}")
+    extra = []
+    if m[4] == "s":
+        extra = ["--mu", m[5]]
+    elif m[4]:
+        extra = ["--pred", ",".join(repr(float(a)) for a in predictor(m[4])), "--alpha", m[5]]
     return ["--mode", "trellis", "--cost", "qerr", "--surv", "pattern" if m[1] == "p" else "best",
-            "--k", m[2], "--delay", m[3],
-            *(["--pred", ",".join(repr(float(a)) for a in predictor(m[4])), "--alpha", m[5]] if m[4] else [])]
+            "--k", m[2], "--delay", m[3], *extra]
 
 
 def run(coef, cfg, gen, amp, fn, n, seed=1, limit=1e9, clip=1.5, bits=None, bound="clip", fast=None):
