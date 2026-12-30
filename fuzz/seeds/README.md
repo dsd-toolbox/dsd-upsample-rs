@@ -2,7 +2,8 @@
 
 `seeds/<target>/` holds small starting inputs for the fuzz target of that name.
 `tools/gate/fuzz.sh` passes the directory to the target after its corpus directory, so the
-fuzzer reads the seeds and writes what it finds to `corpus/` (not committed).
+fuzzer reads the seeds and writes what it finds to `corpus/` (not committed). When `corpus/` already holds
+inputs, the script also reads those that earlier long runs saved on the branch `deep-corpus`, if there is one.
 
 By hand: `cargo fuzz run salvage corpus/salvage seeds/salvage`.
 
