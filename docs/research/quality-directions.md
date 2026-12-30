@@ -292,6 +292,33 @@ elsewhere it is up to 2.9 dB quieter. Experiment 2 had tried one way to end a to
 about one signal in three, and by 2.5 dB in audioproof with a tone at −60 dB SACD. On the average of all endings look-ahead would meet it (2.1 dB
 less noise), but the limit did not say average, and it is not changed after the result.
 
+## Experiment 4: a better noise filter at DSD128
+
+The default at DSD128 is order 6 with H_inf 1.36. `--order 7` has less noise in the audio band and more from 50 to 100 kHz, so it
+is a trade. This part looks for a filter without that trade.
+
+**Limits**, written on 30 December 2026 before the first measurement. The reference is the default at DSD128, `crfb` order 6, with
+the same input, gain and input bound. "Noise" is read from the bit stream.
+
+1. **Audio band** (20 Hz to 20 kHz): at least 6 dB more SINAD with 1 kHz at 0 and at −6 dB SACD. On the passages of real music at
+   least 3 dB less error on average, and on no passage more than 0.5 dB more. The strongest idle line (silence, and DC at −40,
+   −60 and −80 dB SACD) is at most 1 dB above that of the reference.
+2. **20 to 50 kHz:** at most 1 dB more noise with a tone at 0, −6 and −60 dB SACD, in silence from the start, and in the quiet
+   parts of every passage.
+3. **50 to 100 kHz:** the same, at most 1 dB more.
+4. **100 kHz to 1 MHz:** at most 3 dB more, about what the change of the DSD64 default cost.
+5. **Silence after a signal:** 48 endings of a tone (level, frequency and point of the cycle differ). The loudest and the median
+   of the 48 are each at most 1 dB above those of the reference, for 20 to 50 kHz and for 50 to 100 kHz. Single endings are not
+   compared, because a loop without dither falls into one of several patterns by chance (experiment 3).
+6. **Stability:** the tests in `crates/dsd-upsample/tests/stability.rs` with no limit changed; and no clipped state and no reset
+   with the signals at twice full scale of `tools/modulator/dsd64_default.py` at gains of −6, 0, +6 and +24 dB, with the bound that
+   the command would use.
+7. **Time** of a whole conversion: at most 1.15 times the reference.
+8. **audioproof** with `--stop-band 220`: dynamic range to 20 kHz and to 100 kHz each at most 1 dB lower than the reference, THD+N of
+   1 kHz at 0 dB SACD at least 6 dB lower.
+
+A candidate becomes the default only if it meets all of them.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
