@@ -30,7 +30,7 @@ No limit is set for the noise figures. Whether a difference is good enough is de
 
 ## With your own recordings
 
-1. Write a list like [`wanted-lab.json`](wanted-lab.json): for each passage what it tests, parts of the path that
+1. Write a list like [`wanted-own.json`](wanted-own.json): for each passage what it tests, parts of the path that
    the recording must contain, the measure, and the length in seconds.
 2. Let the tool choose the passages:
    `passages.py choose WANTED.json --music FOLDER --out LIST.json`. It reads FLAC, WAV and DSF.

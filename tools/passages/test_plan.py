@@ -64,7 +64,7 @@ class Lists(unittest.TestCase):
             self.assertTrue(f["url"].startswith("https://") and f["licence"] and f["by"], f["file"])
 
     def test_wanted(self):
-        for name in ("wanted-free.json", "wanted-lab.json"):
+        for name in ("wanted-free.json", "wanted-own.json"):
             w = json.loads((HERE / name).read_text())["wanted"]
             self.assertEqual(len(w), len({x["id"] for x in w}))
             for x in w:
