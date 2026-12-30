@@ -9,11 +9,11 @@
 //! cheapest path is output and survivors that disagree with it are dropped. K = 1 with D = 0
 //! is not the plain loop (it still picks the cheaper of two bits): `--mode plain` is.
 //!
-//! `--cost qerr` (issue 632) adds up the squared quantiser error (y - v)^2 instead of the states,
+//! `--cost qerr` (issue 25 on GitHub) adds up the squared quantiser error (y - v)^2 instead of the states,
 //! and `--surv pattern` keeps one survivor per pattern of the last log2(K) bits instead of the K
 //! cheapest. Both follow the description Yohaku Craft published in dsd-upsample-rs issue 24 on
-//! GitHub (cost and survivor rule; the code here is our own); the cost is that of Janssen and
-//! Reefman's trellis modulators. `--bound soft` is the soft input bound of `modulator.rs`.
+//! GitHub (cost and survivor rule; the code here is our own). `--bound soft` is the soft input bound of
+//! `modulator.rs`.
 //!
 //! ```text
 //! trellis --coef FILE --mode plain|trellis [--k K] [--delay D] [--rho R] [--clip 1.5]

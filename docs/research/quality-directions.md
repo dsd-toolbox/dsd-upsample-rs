@@ -1,15 +1,239 @@
 # Research: how the converter can get better
 
-Status: research, no change of the product. Limits written on 30 December 2026, before the first figure.
+Status: research. Nothing in the converter changed. Measured on 30 December 2026 on Linux x86_64 with the
+modulator alone, unless a line says otherwise. This is a first part; [what is left](#what-is-left) is at the end.
+
+In short:
+
+- **Look-ahead gives 3 to 5 dB at DSD64, but it is no safety net.** No variant met all five limits that were set
+  before the first measurement. The one that every variant failed is stability under the harshest signals.
+- **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
+  DSD64 first.
+- **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
+- **One conversion has three published SINAD figures, 6 dB apart,** because the test tones have three levels.
+
+Levels: 0 dB SACD is 50 % modulation, −6.02 dBFS. "Noise" is 20 Hz to 20 kHz if no band is named.
+
+## Our own figures first
+
+The noise of the default (order 6) at DSD64 is about −127 dBFS whatever the tone. SINAD is the distance from the
+tone to it, so it follows the level of the tone in the output:
+
+| Tone in the output | Where this level is used | DSD64 | DSD128 |
+|---|---|--:|--:|
+| −6 dBFS | tables with `--gain 0`, tone at 0 dB SACD | 121 dB | 160 dB |
+| −12 dBFS | the same tone at the default gain of −6 dB | 115 dB | 153 to 154 dB |
+| −18 dBFS | audioproof `modcheck`: PCM tone at −6 dBFS, default gain | 109 dB | |
+
+Two converters can be compared only with the tone at the same level **in the output**. A figure without that level
+cannot be compared with anything.
+
+**What the analysis can read.** The table of 24 November in [Measured quality](../quality.md) stops at about 168 dB,
+so its DSD256 rows are lower bounds. The analysis used here takes one FFT of the raw bits, with a Kaiser window
+and no decimation filter. It reads 268 dB for a tone that was never modulated, also with noise as strong as that of
+a one-bit stream above 100 kHz. It gives 121.2, 159.8 and 198.5 dB for order 6 at DSD64, DSD128 and DSD256.
+
+**Are we ahead of others?** Not shown at any rate. In the only comparison with one tool, SoX-DSD `sdm-8` has more
+SINAD at DSD64 (140.7 against 121.1 dB), at DSD128 (190.9 against 159.8 dB) and at DSD256 (197.7 against 191.0 dB, where
+both read the noise of their source) ([Next to SoX-DSD](../quality.md#next-to-sox-dsd)).
+
+## 32 or 64 bits
+
+The same modulator loop in three word lengths, 1 kHz at 0 dB SACD, SINAD in dB:
+
+| Output, order | 32-bit float | 64-bit float (ours) | 80-bit float |
+|---|--:|--:|--:|
+| DSD64, 6 | 121.1 | 121.2 | 121.2 |
+| DSD64, 7 | 128.8 | 128.6 | 128.6 |
+| DSD128, 6 | 158.1 | 159.8 | 159.8 |
+| DSD128, 7 | 161.8 | 173.3 | 173.3 |
+| DSD256, 6 | 165.9 | 198.5 | 198.5 |
+| DSD256, 7 | 165.9 | 217.7 | 217.6 |
+| DSD512, 6 | 169.1 | 236.8 | 236.7 |
+| DSD512, 7 | 169.1 | 260.4 | 260.3 |
+
+A 32-bit loop would do at DSD64. It stops near 166 to 169 dB from DSD256 up. The last DSD512 row is within 8 dB of
+what the analysis itself reads.
+
+Rounding a full-scale 1 kHz tone to a file format, without dither, leaves this much noise:
+
+| Format | 44.1 kHz | 352.8 kHz |
+|---|--:|--:|
+| 16-bit integer | −98.5 dBFS | −107.4 dBFS |
+| 24-bit integer | −146.7 dBFS | −155.6 dBFS |
+| 32-bit integer | −194.9 dBFS | −203.9 dBFS |
+| 32-bit float | −154.2 dBFS | −163.3 dBFS |
+
+In the output at default gain this noise is 12 dB lower. A 24-bit file at 44.1 kHz then has −159 dBFS. The
+modulator (order 6) adds −127 dBFS at DSD64, −166 at DSD128 and −205 at DSD256. So a better modulator can show with a
+24-bit file at DSD64, hardly at DSD128 and not at DSD256.
+
+The resampler, the gain, the dither and the output were not measured in both word lengths.
 
 ## Experiment 1: look-ahead inside the bounded loop
 
-A candidate at DSD64 is compared with the plain loop of `crfb-dsd64-h144` (order 7, H_inf 1.44), modulator
-alone, same analysis. It is worth a next step only if it meets all five:
+The idea is Yohaku Craft's, published with a prototype in
+[issue 24](https://github.com/dsd-toolbox/dsd-upsample-rs/issues/24): follow several possible bit sequences, add up the
+squared quantiser error of each, and output the oldest bit of the cheapest one. Our [earlier trellis
+note](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/research/trellis.md) used the size of the states as
+the cost and lost 6 to 9 dB.
 
-1. SINAD of a 1 kHz tone at 0 dB SACD: at least 3 dB more.
+**Control.** For the published design (order 5, H_inf 1.50) our own code reads 120.5 dB plain and 122.2, 123.7, 124.5
+and 124.6 dB with delays of 8, 16, 32 and 48. The published figures without dither are 120.3, 122.1, 123.7, 124.8 and
+124.8 dB.
+
+**Limits**, committed before the first measurement. The reference is the plain loop of `crfb-dsd64-h144` (order 7,
+H_inf 1.44):
+
+1. SINAD, 1 kHz at 0 dB SACD: at least 3 dB more.
 2. Noise from 20 to 50 kHz, 20 to 100 kHz and 100 kHz to 1 MHz: each at most 1 dB more.
 3. The 16 signals of `tools/modulator/hold.py` at the input limit (0.51), 5 s, five seeds for the random ones: no
    clipped state and no reset.
 4. Strongest line in the audio band for silence and DC at −40, −60 and −80 dB SACD: at most −140 dBFS.
 5. Time per output bit in the prototype: at most 5 times the plain loop.
+
+**Quality at DSD64.** All look-ahead rows have a delay of 32 samples. "Paths" is the number of sequences followed;
+1 is the plain loop. SINAD in dB, everything else in dBFS.
+
+| Order, H_inf | Paths | SINAD at 0 / −6 dB SACD | 20 to 50 kHz | 20 to 100 kHz | 100 kHz to 1 MHz | Strongest idle line |
+|---|--:|--:|--:|--:|--:|--:|
+| 6, 1.36 (default) | 1 | 121.2 / 114.9 | −55.1 | −28.6 | −1.4 | −124.2 |
+| 6, 1.36 | 4 | 124.0 / 118.6 | −59.1 | −30.1 | +1.0 | −136.5 |
+| 6, 1.36 | 8 | 125.6 / 120.4 | −60.5 | −30.1 | +0.9 | −145.8 |
+| **7, 1.44 (reference)** | 1 | 137.4 / 131.4 | −60.0 | −27.2 | +0.4 | −154.1 |
+| 7, 1.44 | 4 | 140.4 / 136.2 | −63.8 | −29.4 | +0.8 | −163.2 |
+| 7, 1.44 | 8 | 142.0 / 137.1 | −64.2 | −29.0 | +0.8 | −161.2 |
+| 7, 1.50 | 1 | 142.5 / 136.6 | −65.5 | −26.7 | +0.3 | −163.3 |
+| 7, 1.50 | 4 | 145.6 / 141.9 | −69.2 | −29.4 | +0.8 | −168.4 |
+| 7, 1.50 | 8 | 146.5 / 142.3 | −69.4 | −29.3 | +0.8 | −166.6 |
+| 8, 1.42 | 1 | 143.6 / 137.3 | −52.9 | −25.8 | +0.4 | −157.0 |
+| 8, 1.42 | 4 | 146.3 / 142.0 | −56.3 | −28.6 | +0.8 | −162.9 |
+| 8, 1.42 | 8 | 148.0 / 143.1 | −57.4 | −28.1 | +0.8 | −167.3 |
+| 8, 1.50 | 1 | unstable / 146.0 | −61.3 | −24.3 | +0.2 | −171.4 |
+| 8, 1.50 | 4 | 154.6 / 150.8 | −65.1 | −27.9 | +0.8 | −176.3 |
+| 8, 1.50 | 8 | 155.8 / 151.0 | −65.2 | −27.7 | +0.8 | −176.0 |
+
+Order 7 with H_inf 1.60 lost stability on the tone at 0 dB SACD in all three forms.
+
+**Overload at DSD64** (limit 3): 40 runs of 5 s at 0.51, without an input bound.
+
+| Order, H_inf | 1 path: signals that clip, resets | 4 paths | 8 paths |
+|---|--:|--:|--:|
+| 6, 1.36 (default) | 2 of 16, 8,782 | 3 of 16, 1,382 | 1 of 16, 301 |
+| 7, 1.44 (reference) | 6 of 16, 59,022 | 6 of 16, 9,035 | 4 of 16, 1,940 |
+| 7, 1.50 | 13 of 16, 162,555 | 10 of 16, 19,800 | 7 of 16, 4,521 |
+| 8, 1.42 | 5 of 16, 69,128 | 4 of 16, 18,633 | not run |
+| 8, 1.50 | 14 of 16, 200,874 | 10 of 16, 63,562 | 7 of 16, 7,234 |
+
+These signals are harsher than what the converter hands to its modulator, because its filters round off such steps.
+The default and the reference fail them too, although both pass the stability tests of the whole converter
+([Measured quality](../quality.md)). That makes limit 3 stricter than our own release tests. It stays as it was
+written; a limit is not moved after the result.
+
+The soft input bound (`--bound soft`) in front of the loop helps much more than look-ahead. With random steps and noise at
+twice the input limit, held for 8 samples (10 runs of 5 s), resets fall from 22,181 to 258 in the reference and from 12,571
+to 160 with 4 paths. Neither reaches zero on these signals.
+
+**Time** in the prototype, one shared machine, three or four designs: 4 paths take 2.5 to 3.0 times the plain loop, 8 paths 4.9 to
+5.5 times.
+
+**Verdict against the limits:**
+
+| Candidate, 4 paths | 1 SINAD | 2 ultrasonic | 3 overload | 4 idle | 5 time |
+|---|---|---|---|---|---|
+| 7, 1.44 | no (+2.99 dB) | yes | no | yes | yes |
+| 7, 1.50 | yes (+8.2 dB) | yes | no | yes | yes |
+| 8, 1.42 | yes (+8.9 dB) | no (+3.7 dB, 20 to 50 kHz) | no | yes | yes |
+| 8, 1.50 | yes (+17.2 dB) | yes | no | yes | yes |
+
+- Look-ahead alone is worth 3 dB at full level and about 5 dB at −6 dB SACD, at every design tried. A steeper plain
+  filter (H_inf 1.50 for 1.44) gives as much and costs no time, but it is less stable.
+- What look-ahead does make possible is order 8 with H_inf 1.50. The plain loop fails there on a plain tone.
+- It lowers the number of resets by 3 to 8 times with 4 paths. It does not remove them.
+
+**DSD128**, 1 kHz at 0 dB SACD: 159.8 dB for the default. 4 paths add 3 to 4 dB (order 6: 162.9 dB; order 7 with H_inf 1.36:
+from 173.3 to 177.0 dB; with 1.44: from 181.8 to 185.5 dB). They also add about 4.5 dB of noise between 100 kHz and 1 MHz. The
+overload signals were not run at DSD128.
+
+## Ruled out, so that nobody repeats it
+
+| Idea | Result | Where |
+|---|---|---|
+| Look-ahead with the size of the states as cost | 6 to 9 dB less SINAD | [trellis note, v0.3.0](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/research/trellis.md) |
+| Exhaustive look-ahead by one sample at DSD512 | 4.1 times the time, unstable | [DSD512 note, v0.3.0](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/v0.3.0/docs/research/dsd512-dsd1024-spike.md) |
+| Order 7 with H_inf 1.60 at DSD64 | not stable on a tone at 0 dB SACD, with or without look-ahead | this page |
+| Look-ahead as the only protection against overload | fewer resets, never none | this page |
+| 80-bit arithmetic in the modulator | no gain up to DSD512 | this page |
+
+## Next steps, by gain for the effort
+
+Each needs its own issue and the full stability tests of the whole converter. No default changes from this page.
+
+1. **DSD64: propose order 7 with H_inf 1.44 and the soft bound as the default.** Both exist as options. About 16 dB more
+   SINAD here for at most 1.13 times the time.
+   *Limit:* no clipped state and no reset in the tests that the default passes today.
+2. **One way to state a level.** Every SINAD figure names the level of the tone in the output, and
+   [Measured quality](../quality.md) and the release checks use the same one. *Limit:* one conversion, one figure.
+3. **Order 8, H_inf 1.50, 4 paths, soft bound, as a slow option for DSD64.** Through the whole converter with
+   real input rates. *Limit:* the stability tests pass; at least 10 dB over step 1; at most 3 times the modulator time.
+4. **Recovery after an overload.** In the runs above order 7 with H_inf 1.44 shows millions of clipped samples with few resets. The
+   reset waits for 64 clipped samples in a row, so a loop that clips often but not in a row may never be reset. That
+   reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
+5. **DSD128: order 7 as the default.** 13 dB more SINAD, but below the noise of a 24-bit file. Only if step 1 shows
+   that the soft bound is safe.
+
+## A like-for-like test plan
+
+For every converter and rate:
+
+- **Source:** 64-bit float where the converter reads it, else 32-bit integer; the same file for all.
+- **Level:** 1 kHz at 0, −6 and −60 dB SACD measured in the output. Gain is set until the output is within 0.1 dB.
+- **Figures:** SINAD, noise in the audio band, 20 to 50 kHz, 20 to 100 kHz and 100 kHz to 1 MHz, the strongest idle line.
+- **Stability:** squares, random steps and noise at full scale and 6 dB above, 60 s, five seeds, at every input rate.
+- **Floor beside each figure:** what the analysis reads for the source itself. A figure within 10 dB of it is printed
+  as "at least".
+- **Two analyses:** audioproof and the raw-bit FFT of this page must agree within 0.5 dB, or the figure is not used.
+- **Time:** one thread, one machine, nothing else running, best of 5.
+
+Figures of other projects are published after their authors have seen them.
+
+## Published work behind this
+
+Only abstracts and catalogue entries were read, not the full papers.
+
+| Work | What it claims | Tried here |
+|---|---|---|
+| Harpe, Reefman, Janssen, "Efficient Trellis-type Sigma Delta Modulator", AES 114, 2003, paper 5845 | far less computing for nearly the same quality | no |
+| Janssen, Reefman, "Advances in Trellis based SDM structures", AES 115, 2003, paper 5993 | better stability, noise and linearity than a plain loop | in part: noise yes, fewer resets |
+| Janssen, van Roermund, [*Look-Ahead Based Sigma-Delta Modulation*](https://doi.org/10.1007/978-94-007-1387-1), Springer 2011 | book on the pruned searches | no |
+| Lipshitz, Vanderkooy, "Why 1-bit sigma-delta conversion is unsuitable for high-quality applications", AES 110, 2001, paper 5395 | one-bit loops cannot be dithered fully, so limit cycles and distortion never vanish completely | no |
+| Blech, Yang, AES 116, 2004 | hardly any listener told DSD from 176.4 kHz, 24-bit PCM in a blind test | no listening here |
+
+There are United States patents on look-ahead modulators (for example 7,084,798, 7,148,830 and 7,170,434). Whether any of
+them is still in force was **not** checked. That has to happen before a look-ahead option is offered (step 3).
+
+## What is left
+
+- The table of every open converter through audioproof, and the wider search of papers and patents.
+- Filters before the modulator, rate change and volume from DSD, real devices, listening.
+- Word length of the resampler, gain, dither and output.
+- The bounded loop of other designs (here "bounded" is our own soft input bound), dither with look-ahead, music.
+- Two independent reviews of these conclusions, one of them told to disprove them.
+
+## Repeat it
+
+Needs Rust, a C compiler, NumPy and SciPy.
+
+```sh
+cargo build --release --manifest-path tools/trellis-proto/Cargo.toml
+python3 tools/modulator/research.py control --cfgs plain,p8d8,p8d16,p8d32,p8d48
+python3 tools/modulator/research.py lookahead --designs 6:1.36,7:1.44,7:1.5,7:1.6,8:1.42,8:1.5 --cfgs plain,p4d32,p8d32
+python3 tools/modulator/research.py lookahead --rate 128 --designs 6:1.36,7:1.36,7:1.44 --cfgs plain,p4d32
+python3 tools/modulator/research.py holds --designs 6:1.36,7:1.44,7:1.5,8:1.42,8:1.5 --cfgs plain,p4d32,p8d32
+python3 tools/modulator/research.py hot --designs 7:1.44 --cfgs plain,p4d32
+python3 tools/modulator/research.py speed --designs 7:1.44,7:1.5,8:1.5 --cfgs plain,p4d32,p8d32
+python3 tools/modulator/research.py floor --rate 64,128,256
+python3 tools/modulator/research.py words --rate 64,128,256,512 --designs 6:1.36,7:1.36
+```
+
+`p4d32` means 4 paths and a delay of 32. One JSON line per result.

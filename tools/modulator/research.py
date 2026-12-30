@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Measurements of docs/research/quality-directions.md (issue 632). Research only: nothing here is part of the product.
+"""Measurements of docs/research/quality-directions.md (issue 25 on GitHub); not part of the product.
 
     cargo build --release --manifest-path tools/trellis-proto/Cargo.toml
     python3 tools/modulator/research.py control|lookahead|holds|speed|floor|words [--rate 64]

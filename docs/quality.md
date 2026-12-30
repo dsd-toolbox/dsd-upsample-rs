@@ -462,4 +462,5 @@ The tables with a "Produced by" line come from `tools/measure_suite.py`, which n
 
 - [User guide](user-guide.md): what the report after each conversion means
 - [Options](options.md): `--order`, `--modulator`, `--gain`, `--limit`, `--bound`, `--filter`, `--cutoff`, `--dither`
+- [Research: how the converter can get better](research/quality-directions.md): look-ahead, word length, next steps
 - [CONTRIBUTING](../CONTRIBUTING.md): which tests run when
