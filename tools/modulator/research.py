@@ -13,6 +13,7 @@ cost, one survivor per pattern of the last bits (p) or the K cheapest (m).
   lookahead  SINAD, noise by band, strongest idle line, clipped states
   holds      the 16 signals of hold.py at --level, no input bound, --seeds seeds for the random ones
   hot        random steps and white noise at twice full scale behind the clip or the soft bound
+  same       whether the fast form of the search (used for p4 and p8) gives the bits of the general one
   speed      ns per output bit, one process at a time, best of 3
   floor      what the analysis reads for a tone that was never modulated, and for the default order 6
   words      the plain loop in 32, 64 and 80-bit arithmetic, and the rounding of the input formats
@@ -61,9 +62,11 @@ def parse_cfg(c):
             "--k", m[2], "--delay", m[3]]
 
 
-def run(coef, cfg, gen, amp, fn, n, seed=1, limit=1e9, clip=1.5, bits=None, bound="clip"):
+def run(coef, cfg, gen, amp, fn, n, seed=1, limit=1e9, clip=1.5, bits=None, bound="clip", fast=None):
     cmd = [BIN, "--coef", coef, *parse_cfg(cfg), "--gen", gen, "--amp", repr(amp), "--fn", repr(fn),
            "--n", str(int(n)), "--seed", str(seed), "--limit", repr(limit), "--clip", repr(clip), "--bound", bound]
+    if fast or (fast is None and re.match(r"p[48]d", cfg)):
+        cmd.append("--fast")
     if bits:
         cmd += ["--bits", bits]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -225,8 +228,21 @@ def control(cfg):
 def speed(rate, spec, cfg):
     with tempfile.TemporaryDirectory() as tmp:
         coef, _ = make(rate, spec, tmp)
-        ns = min(run(coef, cfg, "sine", 0.3, 1000.0 / (BASE * rate), 1 << 22)["ns_per_sample"] for _ in range(3))
+        ns = min(run(coef, cfg, "sine", 0.3, 1000.0 / (BASE * rate), 1 << 22, fast=True)["ns_per_sample"] for _ in range(3))
     return dict(what="speed", rate=rate, design=spec, cfg=cfg, ns=ns)
+
+
+def same(rate, spec, cfg):
+    """The fast form of the search gives the bits of the general one."""
+    k, n = bin_of(rate, 1000.0), points(rate)
+    with tempfile.TemporaryDirectory() as tmp:
+        coef, _ = make(rate, spec, tmp)
+        got = []
+        for fast in (False, True):
+            with tempfile.NamedTemporaryFile(dir=tmp) as tf:
+                run(coef, cfg, "sine", 0.5, k / n, 1 << 20, bits=tf.name, fast=fast)
+                got.append(np.fromfile(tf.name, np.uint8))
+    return dict(what="same", rate=rate, design=spec, cfg=cfg, equal=bool(np.array_equal(*got)), bits=len(got[0]))
 
 
 def words_lib(tmp, real):
@@ -290,7 +306,7 @@ def floor(rate):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=["control", "lookahead", "holds", "hot", "speed", "floor", "words"])
+    ap.add_argument("what", choices=["control", "lookahead", "holds", "hot", "same", "speed", "floor", "words"])
     ap.add_argument("--rate", default="64")
     ap.add_argument("--designs", default="7:1.44")
     ap.add_argument("--cfgs", default="plain,p8d32")
@@ -305,9 +321,9 @@ def main():
     def put(x):
         print(json.dumps({k: (round(v, 2) if isinstance(v, float) else v) for k, v in x.items()}), flush=True)
 
-    if a.what == "speed":
+    if a.what in ("speed", "same"):
         for j in grid:
-            put(speed(*j))
+            put((speed if a.what == "speed" else same)(*j))
     elif a.what == "floor":
         for r in rates:
             put(floor(r))
