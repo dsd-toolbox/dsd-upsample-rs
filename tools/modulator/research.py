@@ -48,6 +48,10 @@ LOBE = 14
 SHIPPED = {(64, 7, 1.44): [-16, -12, -8, -5, -2, 0, 1]}
 
 
+class Unstable(Exception):
+    """The design does not hold even the reference tone."""
+
+
 def db(p):
     return 10 * math.log10(max(float(p), 1e-300))
 
@@ -94,13 +98,18 @@ def make(rate, spec, tmp):
     if exp is None and D.AUDIO_HINF.get((rate, order)) == hinf:
         exp = lib[f"{rate}:{order}"]["exp"]
     if exp is None:
+        # Unscaled states of a stable loop: the last one stays near the quantiser's step (1). A run
+        # that leaves it (over 8) says nothing about the scale and is left out; the tone must hold.
         write_coef(path, d)
         peak = np.zeros(order)
-        for gen, amp, fn in (("dc", 0.51, 0.0), ("sine", 0.51, 1000.0 / (BASE * rate)),
+        for gen, amp, fn in (("sine", 0.5, 1000.0 / (BASE * rate)), ("dc", 0.51, 0.0),
                              ("rand", 0.51, 16 * rate // 64), ("white", 0.51, 8 * rate // 64)):
-            r = run(path, "p8d32", gen, amp, fn, 1 << 20, clip=FREE)
-            peak = np.maximum(peak, r["xmax"])
-        exp = [int(math.ceil(math.log2(min(max(v, 1e-12), 1e12) / 0.75))) for v in peak]
+            x = np.array(run(path, "p8d32", gen, amp, fn, 1 << 20, clip=FREE)["xmax"])
+            if x[-1] < 8:
+                peak = np.maximum(peak, x)
+            elif gen == "sine":
+                raise Unstable(f"{spec} at DSD{rate}: the look-ahead loop does not hold a tone at 0.5")
+        exp = [int(math.ceil(math.log2(v / 0.75))) for v in peak]
     write_coef(path, D.scaled(d, exp))
     return path, exp
 
@@ -341,8 +350,11 @@ def main():
                     "holds": (holds, [(*g, a.secs, a.seeds, a.level) for g in grid]),
                     "hot": (hot, [(*g, a.secs, a.seeds, b) for g in grid for b in ("clip", "soft")])}[a.what]
         with ProcessPoolExecutor(a.jobs) as ex:
-            for x in ex.map(fn, jobs):
-                put(x)
+            for j, f in [(j, ex.submit(fn, j)) for j in jobs]:
+                try:
+                    put(f.result())
+                except Unstable as e:
+                    put(dict(what=a.what, job=str(j), unstable=str(e)))
 
 
 if __name__ == "__main__":

@@ -482,7 +482,7 @@ fn main() {
         if let Some(p) = want_bits {
             std::fs::File::create(p).unwrap().write_all(&bits).unwrap();
         }
-        let xm: Vec<String> = st.xmax[..n].iter().map(|v| format!("{v:.4}")).collect();
+        let xm: Vec<String> = st.xmax[..n].iter().map(|v| format!("{v:e}")).collect();
         println!(
             "{{\"mode\":\"{mode}\",\"k\":{k},\"delay\":{delay},\"n\":{total},\"ones\":{ones},\"limited\":{limited},\"clipped\":{},\"resets\":{},\"ns_per_sample\":{ns:.2},\"xmax\":[{}]}}",
             st.clipped,
@@ -642,7 +642,7 @@ fn main() {
     if let Some(p) = want_bits {
         std::fs::File::create(p).unwrap().write_all(&bits).unwrap();
     }
-    let xm: Vec<String> = xmax[..n].iter().map(|v| format!("{v:.4}")).collect();
+    let xm: Vec<String> = xmax[..n].iter().map(|v| format!("{v:e}")).collect();
     println!(
         "{{\"mode\":\"{mode}\",\"k\":{k},\"delay\":{delay},\"rho\":{rho},\"n\":{total},\"limited\":{limited},\"clipped\":{clipped},\"resets\":{resets},\"ns_per_sample\":{:.2},\"xmax\":[{}]}}",
         secs / total as f64 * 1e9,
