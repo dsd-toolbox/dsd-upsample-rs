@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Smoke test of the C interface: tools/c-smoke.sh builds and runs it.
  * Usage: smoke IN.dsf OUTDIR */
+#include "private_file.h" /* first: see there */
 #include "dsd_upsample.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -520,7 +521,7 @@ int main(int argc, char **argv) {
         CHECK(size > 92 + 4 * 8192);
         long keep = 92 + (size - 92) * 6 / 10;
         FILE *in = fopen(argv[1], "rb");
-        FILE *cf = fopen(cut, "wb");
+        FILE *cf = create_private(cut);
         CHECK(in != NULL && cf != NULL);
         char buf[8192];
         long left = keep;

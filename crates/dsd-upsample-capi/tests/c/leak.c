@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Leak loop for the C interface: every lifecycle path many times; run under
  * AddressSanitizer with detect_leaks=1 (tools/c-leak.sh). Usage: leak IN.dsf OUTDIR N */
+#include "private_file.h" /* first: see there */
 #include "dsd_upsample.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +43,7 @@ static int write_ir(const char *path) {
     uint32_t data = (uint32_t)sizeof taps, rate = 44100, riff = 36 + data, brate = rate * 2;
     uint16_t pcm = 1, ch = 1, align = 2, bits = 16;
     uint32_t fmtlen = 16;
-    FILE *f = fopen(path, "wb");
+    FILE *f = create_private(path);
     if (!f) return 1;
     fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
     fwrite(&fmtlen, 4, 1, f); fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f);
