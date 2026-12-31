@@ -84,11 +84,6 @@ impl Pair {
     fn max(self, o: Pair) -> Pair {
         Pair([higher(self.0[0], o.0[0]), higher(self.0[1], o.0[1])])
     }
-
-    #[inline(always)]
-    fn abs(self) -> Pair {
-        Pair([self.0[0].abs(), self.0[1].abs()])
-    }
 }
 
 impl std::ops::Add for Pair {
@@ -135,55 +130,25 @@ fn higher(a: f64, b: f64) -> f64 {
     }
 }
 
-/// One value for each of the four resonators: the first and the third, the second and the fourth.
-/// The state that goes into the second and the fourth resonator is then a pair as it was written.
-type Four = [Pair; 2];
+/// One value for each path.
+type Lanes = [Pair; K / 2];
 
-fn four(f: impl Fn(usize) -> f64) -> Four {
-    [Pair([f(0), f(2)]), Pair([f(1), f(3)])]
-}
+/// The states, each for all paths.
+type States = [Lanes; N];
 
-/// The states of one path, in the order the update works on them: the first integrator (and a 0),
-/// then the first and the second state of the four resonators.
-#[derive(Clone, Copy, Debug, Default)]
-struct States {
-    first: Pair,
-    p: Four,
-    q: Four,
-}
-
-impl States {
-    /// The largest magnitude of a state.
-    #[inline(always)]
-    fn peak(&self) -> f64 {
-        let p = self.p[0].abs().max(self.p[1].abs());
-        let q = self.q[0].abs().max(self.q[1].abs());
-        let m = p.max(q).max(self.first.abs());
-        higher(m.0[0], m.0[1])
-    }
-}
-
-/// The coefficients in the order of [`States`]. The feed-in `b` is the feedback `a`, and 1 into
-/// the quantiser, so a state gets `a * (u - v)` from the input `u` and the bit `v`.
+/// The coefficients. The feed-in `b` is the feedback `a`, and 1 into the quantiser, so a state
+/// gets `a * (u - v)` from the input `u` and the bit `v`.
 #[derive(Clone, Copy, Debug)]
 struct Coeffs {
-    first: Pair,
-    ap: Four,
-    aq: Four,
-    g: Four,
-    /// Gain into the first and into the second state of each resonator.
-    cp: Four,
-    cq: Four,
-    /// Last state to the quantiser.
-    last: f64,
+    a: [f64; N],
+    g: [f64; N / 2],
+    c: [f64; N],
 }
 
-/// The state of the search.
+/// The state of the search. The cheapest path is the first.
 #[derive(Clone, Copy, Debug)]
 struct Paths {
-    /// The states of the paths now (`x[now]`) and room for the next ones.
-    x: [[States; K]; 2],
-    now: usize,
+    x: States,
     cost: [f64; K],
     /// The bits each path chose, the newest in bit 0.
     hist: [u64; K],
@@ -193,8 +158,7 @@ impl Paths {
     /// One path at rest with the choices `hist`; the others can never win.
     fn start(hist: u64) -> Paths {
         Paths {
-            x: [[States::default(); K]; 2],
-            now: 0,
+            x: [[Pair::default(); K / 2]; N],
             cost: [0.0, DEAD, DEAD, DEAD],
             hist: [hist; K],
         }
@@ -233,13 +197,9 @@ impl SearchModulator {
         );
         SearchModulator {
             c: Coeffs {
-                first: Pair([a[0], 0.0]),
-                ap: four(|r| a[2 * r + 1]),
-                aq: four(|r| a[2 * r + 2]),
-                g: four(|r| g[r]),
-                cp: four(|r| c[2 * r]),
-                cq: four(|r| c[2 * r + 1]),
-                last: c[N - 1],
+                a: std::array::from_fn(|i| a[i]),
+                g: std::array::from_fn(|r| g[r]),
+                c: std::array::from_fn(|i| c[i]),
             },
             paths: Paths::start(0),
             wait: DECISION_DELAY,
@@ -280,8 +240,7 @@ impl SearchModulator {
         let c = self.c;
         let mut s = self.paths;
         for &u in u {
-            let now = s.now & 1;
-            let y = std::array::from_fn(|k| c.last * s.x[now][k].q[1].0[1] + u);
+            let y = std::array::from_fn(|k| c.c[N - 1] * lane(&s.x[N - 1], k) + u);
             let keys = choose(&y, &s.cost);
 
             // The bit that goes out, and the costs. Nothing here waits for the update below.
@@ -303,15 +262,13 @@ impl SearchModulator {
                 self.wait -= 1;
             }
 
-            for (k, &key) in keys.iter().enumerate() {
-                // the bit as +1 or -1: bit 0 of the key, turned round, is the sign
-                let v = f64::from_bits(1f64.to_bits() | ((key & 1) ^ 1) << 63);
-                s.x[now ^ 1][k] = step(&s.x[now][from(key)], u - v, &c);
-            }
-            s.now = now ^ 1;
+            // the bit as +1 or -1: bit 0 of the key, turned round, is the sign
+            let d = keys.map(|key| u - f64::from_bits(1f64.to_bits() | ((key & 1) ^ 1) << 63));
+            s.x = step(&s.x, &keys.map(from), &d, &c);
 
             // Only the cheapest path can go out, so that one, the first, is watched.
-            if s.x[now ^ 1][0].peak() > STATE_CLIP {
+            let peak = s.x.iter().fold(0.0, |m, x| higher(x[0].0[0].abs(), m));
+            if peak > STATE_CLIP {
                 clip(&mut s);
                 self.counters.clipped += 1;
                 self.run += 1;
@@ -373,20 +330,33 @@ fn sort4(v: [Pair; 4]) -> [Pair; 4] {
     [lo, x.min(y), x.max(y), hi]
 }
 
-/// The CRFB update of [`crate::modulator`] for one path, all resonators at once: each reads the
-/// old state of the one before it. `d` is the input minus the bit.
+/// The value of path `k`.
 #[inline(always)]
-fn step(x: &States, d: f64, c: &Coeffs) -> States {
-    let d = Pair::both(d);
-    let before = [Pair([x.first.0[0], x.q[1].0[0]]), x.q[0]];
-    let p = |h: usize| ((x.p[h] + c.cp[h] * before[h]) - c.g[h] * x.q[h]) + c.ap[h] * d;
-    let p = [p(0), p(1)];
-    let q = |h: usize| (x.q[h] + c.aq[h] * d) + c.cq[h] * p[h];
-    States {
-        first: x.first + c.first * d,
-        p,
-        q: [q(0), q(1)],
+fn lane(x: &Lanes, k: usize) -> f64 {
+    x[(k >> 1) & 1].0[k & 1]
+}
+
+/// The CRFB update of [`crate::modulator`]: path `k` goes on from path `from[k]`, with `d[k]`,
+/// the input minus the bit.
+#[inline(always)]
+fn step(old: &States, from: &[usize; K], d: &[f64; K], c: &Coeffs) -> States {
+    let mut n = [[Pair::default(); K / 2]; N];
+    for h in 0..K / 2 {
+        let x = |i: usize| Pair([lane(&old[i], from[2 * h]), lane(&old[i], from[2 * h + 1])]);
+        let d = Pair([d[2 * h], d[2 * h + 1]]);
+        let mut before = x(0);
+        n[0][h] = before + Pair::both(c.a[0]) * d;
+        for r in 0..N / 2 {
+            let (i, j) = (2 * r + 1, 2 * r + 2);
+            let (p, q) = (x(i), x(j));
+            let t = ((p + Pair::both(c.c[i - 1]) * before) - Pair::both(c.g[r]) * q)
+                + Pair::both(c.a[i]) * d;
+            n[i][h] = t;
+            n[j][h] = (q + Pair::both(c.a[j]) * d) + Pair::both(c.c[i]) * t;
+            before = q;
+        }
     }
+    n
 }
 
 /// Clips the states of all paths, and makes the paths dear in which that changed something, so
@@ -394,12 +364,15 @@ fn step(x: &States, d: f64, c: &Coeffs) -> States {
 #[cold]
 #[inline(never)]
 fn clip(s: &mut Paths) {
-    for (x, cost) in s.x[s.now & 1].iter_mut().zip(&mut s.cost) {
-        if x.peak() > STATE_CLIP {
-            *cost += CLIP_PENALTY;
-            for x in [&mut x.first].into_iter().chain(&mut x.p).chain(&mut x.q) {
-                x.0 = x.0.map(|x| x.clamp(-STATE_CLIP, STATE_CLIP));
-            }
+    for k in 0..K {
+        let mut hit = false;
+        for x in &mut s.x {
+            let x = &mut x[k >> 1].0[k & 1];
+            hit |= x.abs() > STATE_CLIP;
+            *x = x.clamp(-STATE_CLIP, STATE_CLIP);
+        }
+        if hit {
+            s.cost[k] += CLIP_PENALTY;
         }
     }
 }
@@ -545,8 +518,9 @@ mod tests {
             let mut m = SearchModulator::new(&MOD_DSD64_N9, 0.51);
             for u in sine(amp, 1000.0, n).chunks(16) {
                 m.run(u, &mut |_| {});
-                let x = m.paths.x[m.paths.now][0];
-                peak = peak.max(x.peak());
+                for x in &m.paths.x {
+                    peak = peak.max(lane(x, 0).abs());
+                }
             }
             assert_eq!((m.counters.clipped, m.counters.resets), (0, 0), "{amp}");
         }
