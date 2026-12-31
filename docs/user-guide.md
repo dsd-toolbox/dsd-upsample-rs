@@ -216,6 +216,11 @@ The modulator is the part that turns the audio into the one-bit DSD stream. `--m
   up to 100 kHz (dynamic range in the audio band 173 dB against 155 dB). Samples above the limit always
   lower the gain for a moment (`--bound soft`), as above
   ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)).
+- `crfb-dsd64-o8` (an option, never a default): order 8, for DSD64 output only. It has the least noise in the audio band: dynamic range
+  137 dB against 132 dB for the default. The price is 7 to 10 dB more noise from 20 to 50 kHz, above hearing. Take it if only the
+  audio band counts for you, and the default if your amplifier or tweeter should get as little noise above 20 kHz as possible. Samples above
+  the limit always lower the gain for a moment (`--bound soft`), as above
+  ([figures](quality.md#the-dsd64-option-crfb-dsd64-o8)).
 
 At DSD64 and DSD128, `--order 6` gives the output of version 0.4.2 and earlier. Without `--modulator`, an `--order` or
 `--limit`, also one in a preset, selects `crfb`.
