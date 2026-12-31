@@ -25,7 +25,7 @@
 //! the last eight: bit patterns the predictor expects are cheap whatever the input is.
 //! `--mu M` weighs the quantiser error e by 1 + M z^-1 before it is squared: with M above 0 error at low
 //! frequencies costs more than error near half the sampling rate, with M below 0 less.
-//! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 8) or the plain loop in a
+//! `--fast` runs the same search (`qerr`, `pattern`, K = 4 or 8, order 5 to 9) or the plain loop in a
 //! form made for speed; the plain one has no reset.
 //!
 //! KIND: dc, sine, burst (a sine for 2^16 samples, then exact zeros), square, rand (held +-amp for `fn` samples), twotone (fn, fn2 cycles per
@@ -36,16 +36,16 @@
 use std::io::Write;
 use std::time::Instant;
 
-const MAXN: usize = 8;
+const MAXN: usize = 9;
 const MAXK: usize = 64;
 
 #[derive(Clone)]
 struct Coef {
     n: usize,
-    a: [f64; 8],
-    g: [f64; 4],
-    b: [f64; 9],
-    c: [f64; 8],
+    a: [f64; MAXN],
+    g: [f64; MAXN / 2],
+    b: [f64; MAXN + 1],
+    c: [f64; MAXN],
 }
 
 #[inline(always)]
@@ -312,10 +312,10 @@ fn load(path: &str) -> Coef {
     let n: usize = lines.next().unwrap().trim().parse().unwrap();
     let mut c = Coef {
         n,
-        a: [0.0; 8],
-        g: [0.0; 4],
-        b: [0.0; 9],
-        c: [0.0; 8],
+        a: [0.0; MAXN],
+        g: [0.0; MAXN / 2],
+        b: [0.0; MAXN + 1],
+        c: [0.0; MAXN],
     };
     let mut rd = |dst: &mut [f64], cnt: usize| {
         let v: Vec<f64> = lines
@@ -527,7 +527,8 @@ fn main() {
             5 => go!(5),
             6 => go!(6),
             7 => go!(7),
-            _ => go!(8),
+            8 => go!(8),
+            _ => go!(9),
         };
         let ns = t0.elapsed().as_secs_f64() / total as f64 * 1e9;
         if let Some(p) = want_bits {
