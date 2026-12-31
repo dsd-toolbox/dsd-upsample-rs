@@ -303,10 +303,10 @@ impl SearchModulator {
                 self.wait -= 1;
             }
 
-            // The new states for either bit differ only by what the input and the bit add.
-            let add = [drive(&c, u + 1.0), drive(&c, u - 1.0)];
             for (k, &key) in keys.iter().enumerate() {
-                s.x[now ^ 1][k] = step(&s.x[now][from(key)], &add[(key & 1) as usize], &c);
+                // the bit as +1 or -1: bit 0 of the key, turned round, is the sign
+                let v = f64::from_bits(1f64.to_bits() | ((key & 1) ^ 1) << 63);
+                s.x[now ^ 1][k] = step(&s.x[now][from(key)], u - v, &c);
             }
             s.now = now ^ 1;
 
@@ -373,28 +373,17 @@ fn sort4(v: [Pair; 4]) -> [Pair; 4] {
     [lo, x.min(y), x.max(y), hi]
 }
 
-/// What the difference `d` of the input and the bit adds to the states.
-#[inline(always)]
-fn drive(c: &Coeffs, d: f64) -> States {
-    let d = Pair::both(d);
-    let of = |a: &Four| [a[0] * d, a[1] * d];
-    States {
-        first: c.first * d,
-        p: of(&c.ap),
-        q: of(&c.aq),
-    }
-}
-
 /// The CRFB update of [`crate::modulator`] for one path, all resonators at once: each reads the
-/// old state of the one before it.
+/// old state of the one before it. `d` is the input minus the bit.
 #[inline(always)]
-fn step(x: &States, add: &States, c: &Coeffs) -> States {
+fn step(x: &States, d: f64, c: &Coeffs) -> States {
+    let d = Pair::both(d);
     let before = [Pair([x.first.0[0], x.q[1].0[0]]), x.q[0]];
-    let p = |h: usize| ((x.p[h] + c.cp[h] * before[h]) - c.g[h] * x.q[h]) + add.p[h];
+    let p = |h: usize| ((x.p[h] + c.cp[h] * before[h]) - c.g[h] * x.q[h]) + c.ap[h] * d;
     let p = [p(0), p(1)];
-    let q = |h: usize| (x.q[h] + add.q[h]) + c.cq[h] * p[h];
+    let q = |h: usize| (x.q[h] + c.aq[h] * d) + c.cq[h] * p[h];
     States {
-        first: x.first + add.first,
+        first: x.first + c.first * d,
         p,
         q: [q(0), q(1)],
     }
