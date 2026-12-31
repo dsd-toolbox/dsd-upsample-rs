@@ -424,7 +424,7 @@ built into the converter for a trial and measured on music.
 |---|---|---|
 | 1. SINAD at 0 / −6 dB SACD, modulator alone | 188.8 / 183.5 dB (order 6: 198.5 / 192.3) | yes |
 | 1. Strongest idle line | −195.3 against −197.3 dBFS | yes |
-| 1. Music, audible band | 8 of the 11 free passages measured: 3.6 to 4.6 dB **more** error on the 4 quiet ones (−186 to −188 instead of −190 to −193 dBFS), 0.1 to 0.2 dB more on the 4 loud ones | **no**, 0.5 dB allowed |
+| 1. Music, audible band | 8 of the 11 free passages measured: 3.6 to 4.6 dB **more** error on the 4 quiet ones (−183 to −184 instead of −186 to −188 dBFS), 0.1 to 0.2 dB more on the 4 loud ones | **no**, 0.5 dB allowed |
 | 2. 22 to 96 kHz | tone at 0 / −6 / −60 dB SACD: 25.8 / 25.7 / 25.0 dB less; silence: 23.6 dB less | yes |
 | 3. 20 to 50 kHz | tone: 5.6 / 6.1 / 5.1 dB less; silence: 3.8 dB less; quiet parts of music: 0.0 to 0.2 dB less | yes |
 | 3. 50 to 100 kHz | tone: 25.4 / 25.3 / 24.5 dB less; silence: 23.1 dB less; quiet parts of music: 24.6 to 26.6 dB less | yes |
@@ -451,7 +451,10 @@ Its time (limit 7, 1.15 times) was hard to read. On shared machines, H_inf 1.38:
 Order 8 computes one state more than order 7, so figures below the 1.04 to 1.12 times of order 7 are noise. The rule for the next measurement, set before it: the
 ratio of the medians of at least 25 runs, in turn with the reference, is at most 1.15 for each of the three inputs. **Result for H_inf 1.40: 1.11, 1.11 and 1.10 times, so limit 7 is met.**
 
-Left for order 8 with H_inf 1.40: music, the 60 s stability runs, and twice full scale with 5 seeds and 5 s.
+On two of the quiet passages it has 3.6 and 5.1 dB less error than order 6 in the audible band, and 21.3 dB less noise from
+50 to 100 kHz in the quiet parts.
+
+Left for order 8 with H_inf 1.40: the other 9 free passages, the 60 s stability runs, and twice full scale with 5 seeds and 5 s.
 
 ## Ruled out, so that nobody repeats it
 
@@ -486,7 +489,7 @@ Each needs its own issue and the full stability tests of the whole converter. No
    reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
 5. **DSD128: order 7 as the default.** Done with H_inf 1.44, see experiment 4.
 6. **DSD256: order 8 with a zero pair at 90 kHz as the default.** H_inf 1.40 or 1.38, see experiment 5.
-   *Limit:* those of experiment 5; music and the longer stability runs are left.
+   *Limit:* those of experiment 5; most of the music and the longer stability runs are left.
 
 ## A like-for-like test plan
 
