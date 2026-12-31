@@ -513,39 +513,44 @@ fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
     }
 }
 
-/// `search4-n9` with the soft bound, as the command uses it: the signals at the default gain, 3
-/// and 9 dB louder, and sines at 0 dB SACD; with `clip`, legal input at the default gain.
+/// `search4-n9` on the signals at one gain.
+fn search4_n9(gain_db: Option<f64>, bound: InputBound, groups: &[(u32, Group)]) -> Vec<Job> {
+    groups
+        .iter()
+        .map(|(fs, sigs)| Job {
+            modulator: ModulatorKind::Search4N9,
+            band: Band::Audio,
+            order: 6,
+            mult: 64,
+            fs: *fs,
+            gain_db,
+            bound,
+            sigs: sigs.clone(),
+        })
+        .collect()
+}
+
+/// `search4-n9` with the soft bound, as the command uses it, at the default gain, and with `clip`;
+/// sines at 0 dB SACD.
 #[test]
-fn search4_n9_never_overloads_with_the_soft_bound() {
+fn search4_n9_within_full_scale_never_overloads() {
     let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
-    let groups = groups();
-    let job = |fs: u32, sigs: &Group, gain_db: Option<f64>, bound: InputBound| Job {
-        modulator: ModulatorKind::Search4N9,
-        band: Band::Audio,
-        order: 6,
-        mult: 64,
-        fs,
-        gain_db,
-        bound,
-        sigs: sigs.clone(),
-    };
-    for (gain, bound, what, rule) in [
-        (None, soft, "legal (soft)", Limited::NoneOnLegal),
-        (None, InputBound::Clip, "legal (clip)", Limited::NoneOnLegal),
-        (Some(-3.0), soft, "louder (soft)", Limited::Allowed),
-        (Some(3.0), soft, "hot (soft)", Limited::Allowed),
-    ] {
-        let jobs: Vec<Job> = groups
-            .iter()
-            .map(|(fs, sigs)| job(*fs, sigs, gain, bound))
-            .collect();
-        check(&jobs, &format!("search4-n9 {what}"), rule);
+    for bound in [soft, InputBound::Clip] {
+        let jobs = search4_n9(None, bound, &groups());
+        check(&jobs, "search4-n9 legal", Limited::NoneOnLegal);
     }
-    check(
-        &[job(88_200, &Group::new(holds()), Some(0.0), soft)],
-        "search4-n9 0 dB SACD (soft)",
-        Limited::Allowed,
-    );
+    let jobs = search4_n9(Some(0.0), soft, &[(88_200, Group::new(holds()))]);
+    check(&jobs, "search4-n9 0 dB SACD", Limited::Allowed);
+}
+
+/// The same signals 3 and 9 dB louder, with the soft bound.
+#[test]
+fn search4_n9_never_overloads_on_louder_input() {
+    let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
+    for gain in [-3.0, 3.0] {
+        let jobs = search4_n9(Some(gain), soft, &groups());
+        check(&jobs, "search4-n9 louder", Limited::Allowed);
+    }
 }
 
 /// Collects one channel of DSD bytes.
