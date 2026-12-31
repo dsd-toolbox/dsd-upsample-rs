@@ -513,6 +513,41 @@ fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
     }
 }
 
+/// `search4-n9` with the soft bound, as the command uses it: the signals at the default gain, 3
+/// and 9 dB louder, and sines at 0 dB SACD; with `clip`, legal input at the default gain.
+#[test]
+fn search4_n9_never_overloads_with_the_soft_bound() {
+    let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
+    let groups = groups();
+    let job = |fs: u32, sigs: &Group, gain_db: Option<f64>, bound: InputBound| Job {
+        modulator: ModulatorKind::Search4N9,
+        band: Band::Audio,
+        order: 6,
+        mult: 64,
+        fs,
+        gain_db,
+        bound,
+        sigs: sigs.clone(),
+    };
+    for (gain, bound, what, rule) in [
+        (None, soft, "legal (soft)", Limited::NoneOnLegal),
+        (None, InputBound::Clip, "legal (clip)", Limited::NoneOnLegal),
+        (Some(-3.0), soft, "louder (soft)", Limited::Allowed),
+        (Some(3.0), soft, "hot (soft)", Limited::Allowed),
+    ] {
+        let jobs: Vec<Job> = groups
+            .iter()
+            .map(|(fs, sigs)| job(*fs, sigs, gain, bound))
+            .collect();
+        check(&jobs, &format!("search4-n9 {what}"), rule);
+    }
+    check(
+        &[job(88_200, &Group::new(holds()), Some(0.0), soft)],
+        "search4-n9 0 dB SACD (soft)",
+        Limited::Allowed,
+    );
+}
+
 /// Collects one channel of DSD bytes.
 struct Bytes(Vec<u8>);
 

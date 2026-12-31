@@ -39,6 +39,7 @@ OURS = {64: {
     "order 6, clip": ["--modulator", "crfb", "--order", "6", "--bound", "clip"],
     "h144, clip": ["--modulator", "crfb-dsd64-h144", "--bound", "clip"],
     "h144, soft": ["--modulator", "crfb-dsd64-h144", "--bound", "soft"],
+    "search4-n9, soft": ["--modulator", "search4-n9", "--bound", "soft"],
 }, 128: {
     "order 6, clip": ["--order", "6", "--bound", "clip"],
     "h144, clip": ["--modulator", "crfb-dsd128-h144", "--bound", "clip"],

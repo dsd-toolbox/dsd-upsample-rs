@@ -400,14 +400,14 @@ fn order_or_limit(a: &Args, preset: Option<&Preset>) -> bool {
 /// at any gain the command accepts (docs/quality.md, "The DSD64 modulator").
 const CLIP_MAX_RATE: u32 = 48_000;
 
-/// The settings for one input. Without `--bound`, `crfb-dsd128-h144` gets the soft bound, and so
-/// does `crfb-dsd64-h144`, except from PCM at 44.1 and 48 kHz. `in_rate` is `None` when the rate
+/// The settings for one input. Without `--bound`, `crfb-dsd128-h144` and `search4-n9` get the soft bound,
+/// and so does `crfb-dsd64-h144`, except from PCM at 44.1 and 48 kHz. `in_rate` is `None` when the rate
 /// could not be read: then the soft bound, which is stable at every rate.
 pub(crate) fn for_input(a: &Args, o: &Options, in_rate: Option<u32>) -> Options {
     let mut o = o.clone();
     let soft = match o.modulator {
         ModulatorKind::CrfbDsd64H144 => in_rate.is_none_or(|r| r > CLIP_MAX_RATE),
-        ModulatorKind::CrfbDsd128H144 => true,
+        ModulatorKind::CrfbDsd128H144 | ModulatorKind::Search4N9 => true,
         _ => false,
     };
     if let (true, None, Output::Dsd { mult }) = (soft, a.get("bound"), o.output) {

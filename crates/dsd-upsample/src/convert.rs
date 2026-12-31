@@ -35,6 +35,7 @@ use dsd2pcm::wav::{WavFormat, WavOptions, WavWriter};
 use dsd2pcm::PcmOptions;
 use dsd_dsp::convolve::Convolver;
 use dsd_dsp::dither::TpdfDither;
+use dsd_dsp::search::{SearchModulator, DECISION_DELAY};
 use prodash::Progress;
 use std::fs::File;
 use std::io::BufWriter;
@@ -98,9 +99,10 @@ pub struct Options {
     pub filter: FilterPreset,
     /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
     /// output byte-identical to releases before this field. DSD output only. The
-    /// `second-order`, `crfb-dsd64-h144` and `crfb-dsd128-h144` modulators ignore
-    /// [`Options::order`]; `crfb-dsd64-h144` supports DSD64 output only, `crfb-dsd128-h144`
-    /// DSD128 output only.
+    /// `second-order`, `crfb-dsd64-h144`, `crfb-dsd128-h144` and `search4-n9` modulators ignore
+    /// [`Options::order`]; `crfb-dsd64-h144` and `search4-n9` support DSD64 output only,
+    /// `crfb-dsd128-h144` DSD128 output only. `search4-n9` is made for
+    /// [`InputBound::Soft`] ([`InputBound::default_soft`]).
     pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
@@ -1097,6 +1099,7 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     let table = match opts.modulator {
         ModulatorKind::CrfbDsd64H144 => &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144,
         ModulatorKind::CrfbDsd128H144 => &dsd_dsp::dsd128_h144_table::MOD_DSD128_A7_H144,
+        ModulatorKind::Search4N9 => &dsd_dsp::search::MOD_DSD64_N9,
         m => {
             let order = if m == ModulatorKind::Crfb {
                 opts.order
@@ -1261,6 +1264,7 @@ impl FrontStage {
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Shaper {
     Crfb(Modulator),
+    Search(SearchModulator),
     SecondOrder(SecondOrder),
 }
 
@@ -1268,16 +1272,28 @@ impl Shaper {
     pub(crate) fn counters(&self) -> Counters {
         match self {
             Shaper::Crfb(m) => m.counters,
+            Shaper::Search(m) => m.counters,
             Shaper::SecondOrder(m) => m.counters(),
         }
     }
 }
 
 impl ModStage {
+    /// Output samples by which this channel lags its input: the filters' delay, which the packer
+    /// takes off, and the modulator's own, by which its bits come late.
+    pub(crate) fn delay(&self) -> u64 {
+        self.packer.skip
+            + match self.modulator {
+                Shaper::Search(_) => u64::from(DECISION_DELAY),
+                Shaper::Crfb(_) | Shaper::SecondOrder(_) => 0,
+            }
+    }
+
     pub(crate) fn process(&mut self, u: &[f64]) {
         let p = &mut self.packer;
         match &mut self.modulator {
             Shaper::Crfb(m) => m.run(u, &mut |bit| p.put(bit)),
+            Shaper::Search(m) => m.run(u, &mut |bit| p.put(bit)),
             Shaper::SecondOrder(m) => m.run(u, &mut |bit| p.put(bit)),
         }
     }
@@ -1544,6 +1560,11 @@ pub(crate) fn build_range(
                         .for_rate(mult)
                         .with_bound(opts.input_bound),
                 ),
+                ModulatorKind::Search4N9 => Shaper::Search(
+                    SearchModulator::new(table, limit)
+                        .for_rate(mult)
+                        .with_bound(opts.input_bound),
+                ),
                 ModulatorKind::SecondOrder => {
                     Shaper::SecondOrder(SecondOrder::new(limit).for_rate(mult))
                 }
@@ -1658,7 +1679,7 @@ pub fn convert_with(
         InputFormat::Dsd { .. } => 8 * IDLE_BYTES,
         InputFormat::Pcm { .. } => pcm_chunk,
     };
-    let delay = mods.first().map_or(0, |m| m.packer.skip);
+    let delay = mods.first().map_or(0, ModStage::delay);
     let mut reader = ChunkReader {
         input,
         ch: usize::from(channels),

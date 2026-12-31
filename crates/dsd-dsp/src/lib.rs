@@ -62,6 +62,8 @@ pub mod preset;
 pub mod preset_tables;
 pub mod registry;
 #[doc(hidden)]
+pub mod search;
+#[doc(hidden)]
 #[allow(missing_docs)]
 #[rustfmt::skip]
 pub mod resample_table;
