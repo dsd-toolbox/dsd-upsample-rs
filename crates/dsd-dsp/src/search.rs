@@ -2,12 +2,12 @@
 //! One-bit modulator that searches: the 4 cheapest paths through a CRFB loop of order 9.
 //!
 //! The loop is that of [`crate::modulator`], with a noise filter too steep for a plain sign
-//! decision (H_inf 1.70, one zero pair above the audio band). Every sample each path is extended
+//! decision (H_inf 1.70 at DSD64 and 1.55 at DSD128, one zero pair above the audio band). Every sample each path is extended
 //! by both bits; the cost of a path is the sum of its squared quantiser errors; the 4 cheapest
 //! extensions are kept. The bit that goes out is the one the cheapest path chose
 //! [`DECISION_DELAY`] samples ago, and paths that chose the other one are dropped. This is the
 //! M-algorithm; the design and its figures are in docs/research/quality-directions.md
-//! (experiment 5), the sources in PROVENANCE.md.
+//! (experiments 5 and 6), the sources in PROVENANCE.md.
 //!
 //! Overload handling is that of the plain loop: input bound, state clip, and a reset after
 //! sustained clipping. The cheapest path is watched and counted; when its states pass the clip,
@@ -59,6 +59,37 @@ pub static MOD_DSD64_N9: ModTable = ModTable {
     c: &[
         0x3fa0000000000000, 0x3fb0000000000000, 0x3fc0000000000000, 0x3fc0000000000000,
         0x3fc0000000000000, 0x3fd0000000000000, 0x3fe0000000000000, 0x3fe0000000000000,
+        0x4010000000000000,
+    ],
+};
+
+/// CRFB order 9 for DSD128: the same zeros, H_inf 1.55.
+///
+/// Generated offline by `tools/modulator/design.py`:
+/// `d = design(128, 9, 1.55, freqs=legendre_zero_freqs(7, 20000) + [85000])` and
+/// `scaled(d, [-22, -17, -13, -9, -6, -3, -1, 1, 2])`; `pole_err = 5.4451e-09`.
+#[doc(hidden)]
+#[allow(clippy::unreadable_literal)]
+#[rustfmt::skip]
+pub static MOD_DSD128_N9: ModTable = ModTable {
+    order: 9,
+    umax: 0x0000000000000000,
+    a: &[
+        0x3fbfbf8244bc3d57, 0x3fc29b22e3b206e7, 0x3fc5e41cb35f17e8, 0x3fc15413823f9321,
+        0x3fc28f14ba1c0221, 0x3fc05a23b4214bd0, 0x3fc29ddfb3320c4e, 0x3fc237c84ad2fbea,
+        0x3fc2becf63b4e9ec,
+    ],
+    g: &[
+        0x3f5565fa4fedc000, 0x3f61dbd8482ad000, 0x3f5d4194cd084000, 0x3f9251b6e2321100,
+    ],
+    b: &[
+        0x3fbfbf8244bc3d57, 0x3fc29b22e3b206e7, 0x3fc5e41cb35f17e8, 0x3fc15413823f9321,
+        0x3fc28f14ba1c0221, 0x3fc05a23b4214bd0, 0x3fc29ddfb3320c4e, 0x3fc237c84ad2fbea,
+        0x3fc2becf63b4e9ec, 0x3ff0000000000000,
+    ],
+    c: &[
+        0x3fa0000000000000, 0x3fb0000000000000, 0x3fb0000000000000, 0x3fc0000000000000,
+        0x3fc0000000000000, 0x3fd0000000000000, 0x3fd0000000000000, 0x3fe0000000000000,
         0x4010000000000000,
     ],
 };
@@ -526,15 +557,18 @@ mod tests {
         out
     }
 
+    const TABLES: [&ModTable; 2] = [&MOD_DSD64_N9, &MOD_DSD128_N9];
+
     #[test]
     fn gives_the_bits_of_the_definition() {
-        let n = if cfg!(miri) { 400 } else { 60_000 };
-        for (amp, freq) in [(0.0, 0.0), (0.5, 1000.0), (0.3, 9100.0)] {
+        let n = if cfg!(miri) { 200 } else { 60_000 };
+        let signals = [(0.0, 0.0), (0.5, 1000.0), (0.3, 9100.0)];
+        for (t, (amp, freq)) in TABLES.iter().flat_map(|t| signals.map(|s| (*t, s))) {
             // the offset keeps two paths from being mirror images with one cost
             let u: Vec<f64> = sine(amp, freq, n).iter().map(|x| x + 0.001).collect();
-            let got = bits(&mut SearchModulator::new(&MOD_DSD64_N9, 0.51), &u);
+            let got = bits(&mut SearchModulator::new(t, 0.51), &u);
             assert_eq!(got.len(), n - DECISION_DELAY as usize);
-            let want = by_definition(&MOD_DSD64_N9, &u);
+            let want = by_definition(t, &u);
             let first = got.iter().zip(&want).position(|(g, w)| g != w);
             assert_eq!(first, None, "{amp} at {freq} Hz: first difference");
         }
@@ -565,8 +599,11 @@ mod tests {
     fn legal_signals_leave_the_states_at_half_the_clip() {
         let n = if cfg!(miri) { 300 } else { 500_000 };
         let mut peak = 0.0f64;
-        for amp in [0.0, 0.25, 0.5] {
-            let mut m = SearchModulator::new(&MOD_DSD64_N9, 0.51);
+        for (t, amp) in TABLES
+            .iter()
+            .flat_map(|t| [0.0, 0.25, 0.5].map(|a| (*t, a)))
+        {
+            let mut m = SearchModulator::new(t, 0.51);
             for u in sine(amp, 1000.0, n).chunks(16) {
                 m.run(u, &mut |_| {});
                 let x = m.paths.x[m.paths.now][0];
@@ -581,15 +618,17 @@ mod tests {
     #[test]
     fn recovers_from_an_overload() {
         let n = if cfg!(miri) { 400 } else { 50_000 };
-        let mut m = SearchModulator::new(&MOD_DSD64_N9, 2.0);
-        bits(&mut m, &vec![1.5; n]);
-        assert!(m.counters.clipped > 0 && m.counters.resets > 0);
-        let before = m.counters;
-        bits(&mut m, &vec![0.0; 200]);
-        let after = m.counters;
-        bits(&mut m, &vec![0.0; n]);
-        assert_eq!(m.counters, after, "still clipping (before {before:?})");
-        assert!(bits(&mut m, &[f64::NAN, f64::INFINITY, -f64::INFINITY]).len() == 3);
+        for t in TABLES {
+            let mut m = SearchModulator::new(t, 2.0);
+            bits(&mut m, &vec![1.5; n]);
+            assert!(m.counters.clipped > 0 && m.counters.resets > 0);
+            let before = m.counters;
+            bits(&mut m, &vec![0.0; 200]);
+            let after = m.counters;
+            bits(&mut m, &vec![0.0; n]);
+            assert_eq!(m.counters, after, "still clipping (before {before:?})");
+            assert!(bits(&mut m, &[f64::NAN, f64::INFINITY, -f64::INFINITY]).len() == 3);
+        }
     }
 
     #[test]

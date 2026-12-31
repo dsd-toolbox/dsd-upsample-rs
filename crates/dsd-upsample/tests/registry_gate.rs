@@ -34,11 +34,21 @@ fn exception(list: &[registry::Entry], name: &str) -> Option<&'static str> {
     Some(why)
 }
 
-fn options(kind: ModulatorKind) -> Options {
-    let mult = kind.only_rate().unwrap_or(64);
+fn options(kind: ModulatorKind, mult: u32) -> Options {
     let mut o = Options::new(Output::Dsd { mult });
     o.modulator = kind;
     o
+}
+
+/// Every modulator without an exception, at DSD64 or at each rate it is made for.
+fn modulators() -> impl Iterator<Item = (ModulatorKind, u32)> {
+    ModulatorKind::ALL
+        .into_iter()
+        .filter(|kind| exception(registry::modulators(), kind.name()).is_none())
+        .flat_map(|kind| {
+            let rates = kind.only_rates().unwrap_or(&[64]);
+            rates.iter().map(move |&mult| (kind, mult))
+        })
 }
 
 fn filter_options(filter: FilterPreset) -> Options {
@@ -187,17 +197,14 @@ fn registry_names_exactly_the_selectable_filters() {
 #[test]
 fn every_registered_modulator_is_stable_on_hot_and_ultrasonic_input() {
     let mut bad = Vec::new();
-    for kind in ModulatorKind::ALL {
-        if exception(registry::modulators(), kind.name()).is_some() {
-            continue;
-        }
-        let o = options(kind);
+    for (kind, mult) in modulators() {
+        let o = options(kind, mult);
         // 88.2 kHz: full-scale squares and steps.
         let (sigs, names) = stability_signals(88_200.0);
         let (k, _) = convert(&o, 88_200, &sigs);
         for (c, name) in k.iter().zip(names) {
             if c.clipped > 0 || c.resets > 0 {
-                bad.push(format!("{kind}: {name}: {c:?}"));
+                bad.push(format!("{kind} DSD{mult}: {name}: {c:?}"));
             }
         }
         // 352.8 kHz: ultrasonic full-scale sines.
@@ -207,7 +214,7 @@ fn every_registered_modulator_is_stable_on_hot_and_ultrasonic_input() {
         let (k, _) = convert(&o, 352_800, &sigs);
         for (c, name) in k.iter().zip(["sine 100 kHz", "sine 150 kHz"]) {
             if c.clipped > 0 || c.resets > 0 {
-                bad.push(format!("{kind}: {name}: {c:?}"));
+                bad.push(format!("{kind} DSD{mult}: {name}: {c:?}"));
             }
         }
     }
@@ -217,21 +224,19 @@ fn every_registered_modulator_is_stable_on_hot_and_ultrasonic_input() {
 #[test]
 fn every_registered_modulator_meets_the_in_band_sinad_floor() {
     let mut bad = Vec::new();
-    for kind in ModulatorKind::ALL {
-        if exception(registry::modulators(), kind.name()).is_some() {
-            continue;
-        }
+    for (kind, mult) in modulators() {
         let x = vec![sine(88_200.0, 1000.0, 0.5, 88_200 / 2 + 10_000)];
-        let (_, bytes) = convert(&options(kind), 88_200, &x);
+        let (_, bytes) = convert(&options(kind, mult), 88_200, &x);
         let p = spectrum(&bytes);
-        let mult = kind.only_rate().unwrap_or(64);
         let (sig, noise) = tone_and_noise(&p, 44_100.0 * f64::from(mult), 1000.0, &[1000.0]);
         let sinad = 10.0 * (sig / noise).log10();
         println!(
             "registry-gate: {kind} sinad_db={sinad:.1} (1 kHz, -6 dBFS, 20 Hz-20 kHz, DSD{mult})"
         );
         if sinad.is_nan() || sinad < SINAD_FLOOR_DB {
-            bad.push(format!("{kind}: SINAD {sinad:.1} dB < {SINAD_FLOOR_DB}"));
+            bad.push(format!(
+                "{kind} DSD{mult}: SINAD {sinad:.1} dB < {SINAD_FLOOR_DB}"
+            ));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

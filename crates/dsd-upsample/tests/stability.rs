@@ -513,15 +513,20 @@ fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
     }
 }
 
-/// `search4-n9` on the signals at one gain.
-fn search4_n9(gain_db: Option<f64>, bound: InputBound, groups: &[(u32, Group)]) -> Vec<Job> {
+/// `search4-n9` at one output rate on the signals at one gain.
+fn search4_n9(
+    mult: u32,
+    gain_db: Option<f64>,
+    bound: InputBound,
+    groups: &[(u32, Group)],
+) -> Vec<Job> {
     groups
         .iter()
         .map(|(fs, sigs)| Job {
             modulator: ModulatorKind::Search4N9,
             band: Band::Audio,
             order: 6,
-            mult: 64,
+            mult,
             fs: *fs,
             gain_db,
             bound,
@@ -532,25 +537,43 @@ fn search4_n9(gain_db: Option<f64>, bound: InputBound, groups: &[(u32, Group)]) 
 
 /// `search4-n9` with the soft bound, as the command uses it, at the default gain, and with `clip`;
 /// sines at 0 dB SACD.
-#[test]
-fn search4_n9_within_full_scale_never_overloads() {
-    let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
+fn search4_n9_within_full_scale(mult: u32) {
+    let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
     for bound in [soft, InputBound::Clip] {
-        let jobs = search4_n9(None, bound, &groups());
+        let jobs = search4_n9(mult, None, bound, &groups());
         check(&jobs, "search4-n9 legal", Limited::NoneOnLegal);
     }
-    let jobs = search4_n9(Some(0.0), soft, &[(88_200, Group::new(holds()))]);
+    let jobs = search4_n9(mult, Some(0.0), soft, &[(88_200, Group::new(holds()))]);
     check(&jobs, "search4-n9 0 dB SACD", Limited::Allowed);
 }
 
 /// The same signals 3 and 9 dB louder, with the soft bound.
-#[test]
-fn search4_n9_never_overloads_on_louder_input() {
-    let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
+fn search4_n9_on_louder_input(mult: u32) {
+    let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
     for gain in [-3.0, 3.0] {
-        let jobs = search4_n9(Some(gain), soft, &groups());
+        let jobs = search4_n9(mult, Some(gain), soft, &groups());
         check(&jobs, "search4-n9 louder", Limited::Allowed);
     }
+}
+
+#[test]
+fn search4_n9_dsd64_within_full_scale_never_overloads() {
+    search4_n9_within_full_scale(64);
+}
+
+#[test]
+fn search4_n9_dsd128_within_full_scale_never_overloads() {
+    search4_n9_within_full_scale(128);
+}
+
+#[test]
+fn search4_n9_dsd64_never_overloads_on_louder_input() {
+    search4_n9_on_louder_input(64);
+}
+
+#[test]
+fn search4_n9_dsd128_never_overloads_on_louder_input() {
+    search4_n9_on_louder_input(128);
 }
 
 /// Collects one channel of DSD bytes.

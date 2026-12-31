@@ -165,7 +165,7 @@ const MODULATORS: [Entry; 5] = [
     Entry {
         kind: Kind::Modulator,
         name: "search4-n9",
-        description: "DSD64 only: a search over 4 paths with a CRFB filter of order 9 made for it, H_inf 1.70; less noise up to 100 kHz, slower; the order option does not apply; made for the soft bound",
+        description: "DSD64 and DSD128 only: a search over 4 paths with a CRFB filter of order 9 made for it, H_inf 1.70 and 1.55; less noise up to 100 kHz, slower; the order option does not apply; made for the soft bound",
         source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005; the M-algorithm (PROVENANCE.md)",
         figures: "docs/quality.md",
         gate_exception: None,
@@ -185,7 +185,7 @@ pub enum ModulatorKind {
     CrfbDsd64H144,
     /// DSD128-only CRFB order 7 with audio-band zeros (0 to 20 kHz) and H_inf 1.44.
     CrfbDsd128H144,
-    /// DSD64-only search over 4 paths with a CRFB filter of order 9 and H_inf 1.70.
+    /// Search over 4 paths with a CRFB filter of order 9, for DSD64 (H_inf 1.70) and DSD128 (1.55) only.
     Search4N9,
 }
 
@@ -210,12 +210,13 @@ impl ModulatorKind {
         }
     }
 
-    /// The only output rate of a modulator made for one, as a multiple of 44.1 kHz (64 for
-    /// DSD64), or `None` for one that takes every rate.
-    pub fn only_rate(self) -> Option<u32> {
+    /// The output rates of a modulator made for some only, as multiples of 44.1 kHz (64 for
+    /// DSD64), the lowest first, or `None` for one that takes every rate.
+    pub fn only_rates(self) -> Option<&'static [u32]> {
         match self {
-            ModulatorKind::CrfbDsd64H144 | ModulatorKind::Search4N9 => Some(64),
-            ModulatorKind::CrfbDsd128H144 => Some(128),
+            ModulatorKind::CrfbDsd64H144 => Some(&[64]),
+            ModulatorKind::CrfbDsd128H144 => Some(&[128]),
+            ModulatorKind::Search4N9 => Some(&[64, 128]),
             ModulatorKind::Crfb | ModulatorKind::SecondOrder => None,
         }
     }
