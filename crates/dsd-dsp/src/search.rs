@@ -63,22 +63,23 @@ pub static MOD_DSD64_N9: ModTable = ModTable {
     ],
 };
 
-/// The states of one path, in the order the update works on them: the first integrator, then
-/// the first and the second state of the four resonators.
+/// The states of one path, in the order the update works on them: the first and the second state
+/// of the four resonators, and the state before each resonator. That is the first integrator, and
+/// again the second state of the first three: kept twice, so that a read never spans two writes.
 #[derive(Clone, Copy, Debug, Default)]
 struct States {
-    x0: f64,
+    before: [f64; N / 2],
     p: [f64; N / 2],
     q: [f64; N / 2],
 }
 
-/// The coefficients in the order of [`States`].
-#[derive(Clone, Copy, Debug, Default)]
+/// The coefficients in the order of [`States`]. The feed-in `b` is the feedback `a`, and 1 into
+/// the quantiser, so a state gets `a * (u - v)` from the input `u` and the bit `v`.
+#[derive(Clone, Copy, Debug)]
 struct Coeffs {
-    a: States,
-    b: States,
-    /// Input to the quantiser.
-    direct: f64,
+    a0: f64,
+    ap: [f64; N / 2],
+    aq: [f64; N / 2],
     g: [f64; N / 2],
     /// Gain into the first and into the second state of each resonator.
     cp: [f64; N / 2],
@@ -136,16 +137,15 @@ impl SearchModulator {
     pub fn new(t: &ModTable, limit: f64) -> SearchModulator {
         let (a, g, b, c) = (f64s(t.a), f64s(t.g), f64s(t.b), f64s(t.c));
         assert_eq!((t.order, a.len(), g.len()), (N, N, N / 2));
-        let states = |v: &[f64]| States {
-            x0: v[0],
-            p: std::array::from_fn(|r| v[2 * r + 1]),
-            q: std::array::from_fn(|r| v[2 * r + 2]),
-        };
+        assert!(
+            b[..N] == a[..] && b[N] == 1.0,
+            "a table with another feed-in"
+        );
         SearchModulator {
             c: Coeffs {
-                a: states(&a),
-                b: states(&b),
-                direct: b[N],
+                a0: a[0],
+                ap: std::array::from_fn(|r| a[2 * r + 1]),
+                aq: std::array::from_fn(|r| a[2 * r + 2]),
                 g: std::array::from_fn(|r| g[r]),
                 cp: std::array::from_fn(|r| c[2 * r]),
                 cq: std::array::from_fn(|r| c[2 * r + 1]),
@@ -192,7 +192,7 @@ impl SearchModulator {
         for &u in u {
             let now = s.now & 1;
             let last = std::array::from_fn(|k| s.x[now][k].q[N / 2 - 1]);
-            let (keys, best) = choose(&last, &s.cost, c.last, c.direct * u);
+            let (keys, best) = choose(&last, &s.cost, c.last, u);
 
             // The bit that goes out, and the costs. Nothing here waits for the update below.
             let chosen = |key: u64| (s.hist[from(key)] << 1) | (key & 1);
@@ -213,20 +213,19 @@ impl SearchModulator {
             }
 
             // The new states for either bit differ only by what the input and the bit add.
-            let add = [drive(&c, u, -1.0), drive(&c, u, 1.0)];
+            let add = [drive(&c, u + 1.0), drive(&c, u - 1.0)];
             let mut peak = [0.0f64; N / 2];
-            let mut peak0 = 0.0f64;
             for (k, &key) in keys.iter().enumerate() {
                 let n = step(&s.x[now][from(key)], &add[(key & 1) as usize], &c);
-                peak0 = larger(peak0, n.x0);
                 for r in 0..N / 2 {
                     peak[r] = larger(larger(peak[r], n.p[r]), n.q[r]);
                 }
+                peak[0] = larger(peak[0], n.before[0]);
                 s.x[now ^ 1][k] = n;
             }
             s.now = now ^ 1;
 
-            let clipped = peak.iter().fold(peak0, |a, &b| if b > a { b } else { a }) > STATE_CLIP
+            let clipped = peak.iter().any(|&p| p > STATE_CLIP)
                 && clip(&mut s, keys.iter().position(|&k| k == best).unwrap_or(0));
             if clipped {
                 self.counters.clipped += 1;
@@ -299,13 +298,13 @@ fn sort4(v: [u64; 4]) -> [u64; 4] {
     [lo, x.min(y), x.max(y), hi]
 }
 
-/// What the input `u` and the bit `v` (+1 or -1) add to the states.
+/// What the difference `d` of the input and the bit adds to the states.
 #[inline(always)]
-fn drive(c: &Coeffs, u: f64, v: f64) -> States {
+fn drive(c: &Coeffs, d: f64) -> States {
     States {
-        x0: c.b.x0 * u - c.a.x0 * v,
-        p: std::array::from_fn(|r| c.b.p[r] * u - c.a.p[r] * v),
-        q: std::array::from_fn(|r| c.b.q[r] * u - c.a.q[r] * v),
+        before: [c.a0 * d, 0.0, 0.0, 0.0],
+        p: c.ap.map(|a| a * d),
+        q: c.aq.map(|a| a * d),
     }
 }
 
@@ -313,14 +312,18 @@ fn drive(c: &Coeffs, u: f64, v: f64) -> States {
 /// old state of the one before it.
 #[inline(always)]
 fn step(x: &States, add: &States, c: &Coeffs) -> States {
-    let (p, q) = (x.p, x.q);
-    let before = [x.x0, q[0], q[1], q[2]];
-    let t: [f64; N / 2] =
-        std::array::from_fn(|r| ((p[r] + c.cp[r] * before[r]) - c.g[r] * q[r]) + add.p[r]);
+    let mut p = [0.0; N / 2];
+    let mut q = [0.0; N / 2];
+    for r in 0..N / 2 {
+        p[r] = ((x.p[r] + c.cp[r] * x.before[r]) - c.g[r] * x.q[r]) + add.p[r];
+    }
+    for r in 0..N / 2 {
+        q[r] = (x.q[r] + add.q[r]) + c.cq[r] * p[r];
+    }
     States {
-        x0: x.x0 + add.x0,
-        p: t,
-        q: std::array::from_fn(|r| (q[r] + add.q[r]) + c.cq[r] * t[r]),
+        before: [x.before[0] + add.before[0], q[0], q[1], q[2]],
+        p,
+        q,
     }
 }
 
@@ -331,7 +334,7 @@ fn step(x: &States, add: &States, c: &Coeffs) -> States {
 fn clip(s: &mut Paths, best: usize) -> bool {
     let mut hit = [false; K];
     for (k, x) in s.x[s.now & 1].iter_mut().enumerate() {
-        for x in std::iter::once(&mut x.x0).chain(&mut x.p).chain(&mut x.q) {
+        for x in x.before.iter_mut().chain(&mut x.p).chain(&mut x.q) {
             hit[k] |= x.abs() > STATE_CLIP;
             *x = x.clamp(-STATE_CLIP, STATE_CLIP);
         }
@@ -383,7 +386,7 @@ mod tests {
             tag: usize,
             chosen: Vec<bool>,
         }
-        let (a, g, b, c) = (f64s(t.a), f64s(t.g), f64s(t.b), f64s(t.c));
+        let (a, g, c) = (f64s(t.a), f64s(t.g), f64s(t.c));
         let delay = DECISION_DELAY as usize;
         let mut paths = vec![Path {
             x: [0.0; N],
@@ -397,16 +400,14 @@ mod tests {
             for p in &paths {
                 for bit in [false, true] {
                     let v = if bit { 1.0 } else { -1.0 };
-                    let e = (c[N - 1] * p.x[N - 1] + b[N] * u) - v;
+                    let e = (c[N - 1] * p.x[N - 1] + u) - v;
                     let mut x = p.x;
-                    x[0] = p.x[0] + (b[0] * u - a[0] * v);
+                    x[0] = p.x[0] + a[0] * (u - v);
                     for (r, &g) in g.iter().enumerate() {
                         let (i, j) = (2 * r + 1, 2 * r + 2);
-                        x[i] =
-                            ((p.x[i] + c[i - 1] * p.x[i - 1]) - g * p.x[j]) + (b[i] * u - a[i] * v);
-                        x[j] = (p.x[j] + (b[j] * u - a[j] * v)) + c[i] * x[i];
+                        x[i] = ((p.x[i] + c[i - 1] * p.x[i - 1]) - g * p.x[j]) + a[i] * (u - v);
+                        x[j] = (p.x[j] + a[j] * (u - v)) + c[i] * x[i];
                     }
-                    assert!(x.iter().all(|x| x.abs() <= STATE_CLIP), "clipped at {t}");
                     let cost = p.cost + e * e;
                     let mut chosen = p.chosen.clone();
                     chosen.push(bit);
@@ -420,6 +421,11 @@ mod tests {
             }
             next.sort_by(|p, q| p.cost.total_cmp(&q.cost).then(p.tag.cmp(&q.tag)));
             next.truncate(K);
+            assert!(
+                next.iter()
+                    .all(|p| p.x.iter().all(|x| x.abs() <= STATE_CLIP)),
+                "clipped at {t}"
+            );
             let low = next[0].cost;
             if t >= delay {
                 let bit = next[0].chosen[0];
@@ -456,7 +462,7 @@ mod tests {
         let n = if cfg!(miri) { 300 } else { 20_000 };
         let u = sine(0.5, 3000.0, n);
         let new = || {
-            SearchModulator::new(&MOD_DSD64_N9, 0.51)
+            SearchModulator::new(&MOD_DSD64_N9, 0.4)
                 .for_rate(64)
                 .with_bound(InputBound::default_soft(64, 0.4))
         };
@@ -484,7 +490,7 @@ mod tests {
                 let x = m.paths.x[m.paths.now][best];
                 for (p, x) in peak
                     .iter_mut()
-                    .zip(std::iter::once(&x.x0).chain(&x.p).chain(&x.q))
+                    .zip(x.before[..1].iter().chain(&x.p).chain(&x.q))
                 {
                     *p = p.max(x.abs());
                 }
@@ -498,8 +504,8 @@ mod tests {
     #[test]
     fn recovers_from_an_overload() {
         let n = if cfg!(miri) { 400 } else { 50_000 };
-        let mut m = SearchModulator::new(&MOD_DSD64_N9, 1.0);
-        bits(&mut m, &vec![1.0; n]);
+        let mut m = SearchModulator::new(&MOD_DSD64_N9, 2.0);
+        bits(&mut m, &vec![1.5; n]);
         assert!(m.counters.clipped > 0 && m.counters.resets > 0);
         let before = m.counters;
         bits(&mut m, &vec![0.0; 200]);
