@@ -79,11 +79,11 @@ mod tests {
                 let y = c[7] * x[7] + b[8] * s;
                 let v = if y >= 0.0 { 1.0 } else { -1.0 };
                 let mut nx = x;
-                for k in 0..4 {
+                for (k, &gk) in g.iter().enumerate() {
                     let p = 2 * k;
                     let q = p + 1;
                     let from = if p == 0 { 0.0 } else { c[p - 1] * x[p - 1] };
-                    let mut tt = (x[p] + from) + (b[p] * s - g[k] * x[q]);
+                    let mut tt = (x[p] + from) + (b[p] * s - gk * x[q]);
                     tt -= a[p] * v;
                     let ss = (x[q] + (b[q] * s - a[q] * v)) + c[p] * tt;
                     nx[p] = tt;
