@@ -14,7 +14,7 @@ In short:
 - **At DSD128 a better noise filter costs almost nothing.** Order 7 with H_inf 1.44 has less noise than order 6 in every band
   up to 100 kHz and is stable behind the soft bound. It is the new default there.
 - **At DSD256 one pair of zeros at 90 kHz takes 21 to 26 dB off the noise from 22 to 96 kHz.** With order 7 it costs up to 4.6 dB in
-  the audio band on quiet music, which misses a limit set beforehand. With order 8 it costs nothing there, but time. No default has
+  the audio band on quiet music, which misses a limit set beforehand. With order 8 it costs nothing there and about 11 % more time. No default has
   changed yet (experiment 5).
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
@@ -424,10 +424,10 @@ built into the converter for a trial and measured on music.
 |---|---|---|
 | 1. SINAD at 0 / −6 dB SACD, modulator alone | 188.8 / 183.5 dB (order 6: 198.5 / 192.3) | yes |
 | 1. Strongest idle line | −195.3 against −197.3 dBFS | yes |
-| 1. Music, audible band | 6 of the 11 free passages measured: 3.6 to 4.6 dB **more** error on the 4 quiet ones (−186 to −188 instead of −190 to −193 dBFS), 0.1 dB more on the 2 loud ones | **no**, 0.5 dB allowed |
+| 1. Music, audible band | 8 of the 11 free passages measured: 3.6 to 4.6 dB **more** error on the 4 quiet ones (−186 to −188 instead of −190 to −193 dBFS), 0.1 to 0.2 dB more on the 4 loud ones | **no**, 0.5 dB allowed |
 | 2. 22 to 96 kHz | tone at 0 / −6 / −60 dB SACD: 25.8 / 25.7 / 25.0 dB less; silence: 23.6 dB less | yes |
 | 3. 20 to 50 kHz | tone: 5.6 / 6.1 / 5.1 dB less; silence: 3.8 dB less; quiet parts of music: 0.0 to 0.2 dB less | yes |
-| 3. 50 to 100 kHz | tone: 25.4 / 25.3 / 24.5 dB less; silence: 23.1 dB less; quiet parts of music: 24.6 to 25.9 dB less | yes |
+| 3. 50 to 100 kHz | tone: 25.4 / 25.3 / 24.5 dB less; silence: 23.1 dB less; quiet parts of music: 24.6 to 26.6 dB less | yes |
 | 4. 100 kHz to 1 MHz | at most 1.8 dB more | yes |
 | 5. 48 endings, loudest / median | 20 to 50 kHz: 11.1 / 0.4 dB less; 50 to 100 kHz: 26.6 / 19.8 dB less | yes |
 | 6. Stability | no clipped state, no reset: 60 s for each signal of the tests; twice full scale up to +24 dB, 2 s and 3 seeds at five input rates | yes |
@@ -446,10 +446,12 @@ order 6 in the audio band. It had no clipped state and no reset either (5 s for 
 | Dynamic range to 100 kHz | 76.3 dB | 95.6 dB | 97.9 dB | 101.2 dB |
 | THD+N, 1 kHz at 0 dB SACD | −187.0 dB | −190.7 dB | −193.4 dB | −178.0 dB |
 
-Its time is the open point (limit 7, 1.15 times). On shared machines, H_inf 1.38: 1.17, 1.02 and 1.13 times (medians of 9 runs; 44.1 and
+Its time (limit 7, 1.15 times) was hard to read. On shared machines, H_inf 1.38: 1.17, 1.02 and 1.13 times (medians of 9 runs; 44.1 and
 96 kHz PCM, DSD64), then 0.88, 1.08 and 1.04 times (medians of 25 runs). H_inf 1.40: 1.18, 1.04 and 1.17 times (medians of 9 runs).
 Order 8 computes one state more than order 7, so figures below the 1.04 to 1.12 times of order 7 are noise. The rule for the next measurement, set before it: the
-ratio of the medians of at least 25 runs, in turn with the reference, is at most 1.15 for each of the three inputs.
+ratio of the medians of at least 25 runs, in turn with the reference, is at most 1.15 for each of the three inputs. **Result for H_inf 1.40: 1.11, 1.11 and 1.10 times, so limit 7 is met.**
+
+Left for order 8 with H_inf 1.40: music, the 60 s stability runs, and twice full scale with 5 seeds and 5 s.
 
 ## Ruled out, so that nobody repeats it
 
@@ -484,7 +486,7 @@ Each needs its own issue and the full stability tests of the whole converter. No
    reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
 5. **DSD128: order 7 as the default.** Done with H_inf 1.44, see experiment 4.
 6. **DSD256: order 8 with a zero pair at 90 kHz as the default.** H_inf 1.40 or 1.38, see experiment 5.
-   *Limit:* those of experiment 5; time, music and the 60 s runs are left.
+   *Limit:* those of experiment 5; music and the longer stability runs are left.
 
 ## A like-for-like test plan
 
