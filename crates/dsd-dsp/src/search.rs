@@ -292,8 +292,9 @@ impl SearchModulator {
         let (mut wait, mut run) = (self.wait, self.run);
         for &u in u {
             now &= 1;
-            let y = std::array::from_fn(|k| c.last * x[now][k].q[1].0[1] + u);
-            let keys = choose(&y, &cost);
+            let last = |k: usize| Pair([x[now][k].q[1].0[1], x[now][k + 1].q[1].0[1]]);
+            let y = [last(0), last(2)].map(|x| Pair::both(c.last) * x + Pair::both(u));
+            let keys = choose(y, [Pair([cost[0], cost[1]]), Pair([cost[2], cost[3]])]);
 
             // The bit that goes out, and the costs. Nothing here waits for the update below.
             hist = keys.map(|key| (hist[from(key)] << 1) | (key & 1));
@@ -357,17 +358,18 @@ fn cost_of(key: u64) -> f64 {
 /// A candidate is one number: its cost, with its number in place of the lowest bits. That orders
 /// by cost and then by number, because costs are never negative.
 #[inline(always)]
-fn choose(y: &[f64; K], costs: &[f64; K]) -> [u64; K] {
-    let tagged = |k: usize| {
-        let e = Pair::both(y[k]) + Pair([1.0, -1.0]);
-        let q = Pair::both(costs[k]) + e * e;
+fn choose(y: [Pair; K / 2], costs: [Pair; K / 2]) -> [u64; K] {
+    // paths `k` and `k + 1` with one bit
+    let tagged = |k: usize, bit: usize| {
+        let e = y[k / 2] - Pair::both(if bit == 1 { 1.0 } else { -1.0 });
+        let q = costs[k / 2] + e * e;
         Pair([
-            f64::from_bits((q.0[0].to_bits() & !TAG) | (2 * k) as u64),
-            f64::from_bits((q.0[1].to_bits() & !TAG) | (2 * k + 1) as u64),
+            f64::from_bits((q.0[0].to_bits() & !TAG) | (2 * k + bit) as u64),
+            f64::from_bits((q.0[1].to_bits() & !TAG) | (2 * k + 2 + bit) as u64),
         ])
     };
-    // the bit -1 and the bit +1, each list sorted, both at once
-    let v = sort4([tagged(0), tagged(1), tagged(2), tagged(3)]);
+    // the candidates of paths 0 and 2 and those of paths 1 and 3, each list sorted, both at once
+    let v = sort4([tagged(0, 0), tagged(2, 0), tagged(0, 1), tagged(2, 1)]);
     // the smaller half of the two lists: each against the other one turned round
     let m: [f64; K] = std::array::from_fn(|k| lower(v[k].0[0], v[K - 1 - k].0[1]));
     // the first is the cheapest of one list, the last that of the other
@@ -600,7 +602,8 @@ mod tests {
         for _ in 0..if cfg!(miri) { 20 } else { 2000 } {
             let x: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9 - 1.0);
             let costs: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9);
-            let keys = choose(&x, &costs);
+            let two = |v: &[f64; K]| [Pair([v[0], v[1]]), Pair([v[2], v[3]])];
+            let keys = choose(two(&x), two(&costs));
             let mut all: Vec<f64> = (0..2 * K)
                 .map(|i| {
                     let e = x[i / 2] - if i % 2 == 1 { 1.0 } else { -1.0 };
