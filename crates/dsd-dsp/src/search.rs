@@ -282,53 +282,60 @@ impl SearchModulator {
 
     fn search(&mut self, u: &[f64], emit: &mut impl FnMut(bool)) {
         let c = self.c;
-        let mut s = self.paths;
+        // Each a variable of its own: what is never indexed at run time then stays in registers.
+        let Paths {
+            mut x,
+            mut now,
+            mut cost,
+            mut hist,
+        } = self.paths;
+        let (mut wait, mut run) = (self.wait, self.run);
         for &u in u {
-            let now = s.now & 1;
-            let y = std::array::from_fn(|k| c.last * s.x[now][k].q[1].0[1] + u);
-            let keys = choose(&y, &s.cost);
+            now &= 1;
+            let y = std::array::from_fn(|k| c.last * x[now][k].q[1].0[1] + u);
+            let keys = choose(&y, &cost);
 
             // The bit that goes out, and the costs. Nothing here waits for the update below.
-            let chosen = |key: u64| (s.hist[from(key)] << 1) | (key & 1);
-            let hist = keys.map(chosen);
+            hist = keys.map(|key| (hist[from(key)] << 1) | (key & 1));
             let out = (hist[0] >> DECISION_DELAY) & 1;
-            let low = cost(keys[0]);
-            for k in 0..K {
+            let low = cost_of(keys[0]);
+            cost = std::array::from_fn(|k| {
                 // All ones for a path that chose another bit. Before the first bit goes out all
                 // choices of that time are 0 and agree.
                 let other = (((hist[k] >> DECISION_DELAY) & 1) ^ out).wrapping_neg();
-                let q = (cost(keys[k]) - low).to_bits();
-                s.cost[k] = f64::from_bits((q & !other) | (DEAD.to_bits() & other));
-            }
-            s.hist = hist;
-            if self.wait == 0 {
+                let q = (cost_of(keys[k]) - low).to_bits();
+                f64::from_bits((q & !other) | (DEAD.to_bits() & other))
+            });
+            if wait == 0 {
                 emit(out == 1);
             } else {
-                self.wait -= 1;
+                wait -= 1;
             }
 
+            // The new states for either bit differ only by what the bit adds.
             let input = drive(&c.a, u);
             for (k, &key) in keys.iter().enumerate() {
                 let bit = &c.bit[(key & 1) as usize];
-                s.x[now ^ 1][k] = step(&s.x[now][from(key)], &input, bit, &c);
+                x[now ^ 1][k] = step(&x[now][from(key)], &input, bit, &c);
             }
-            s.now = now ^ 1;
+            now ^= 1;
 
             // Only the cheapest path can go out, so that one, the first, is watched.
-            if s.x[now ^ 1][0].peak() > STATE_CLIP {
-                clip(&mut s);
+            if x[now][0].peak() > STATE_CLIP {
+                clip(&mut x[now], &mut cost);
                 self.counters.clipped += 1;
-                self.run += 1;
-                if self.run >= self.reset_run {
-                    s = Paths::start(s.hist[0]);
-                    self.run = 0;
+                run += 1;
+                if run >= self.reset_run {
+                    Paths { x, now, cost, hist } = Paths::start(hist[0]);
+                    run = 0;
                     self.counters.resets += 1;
                 }
             } else {
-                self.run = 0;
+                run = 0;
             }
         }
-        self.paths = s;
+        self.paths = Paths { x, now, cost, hist };
+        (self.wait, self.run) = (wait, run);
     }
 }
 
@@ -340,7 +347,7 @@ fn from(key: u64) -> usize {
 
 /// The cost of a candidate.
 #[inline(always)]
-fn cost(key: u64) -> f64 {
+fn cost_of(key: u64) -> f64 {
     f64::from_bits(key & !TAG)
 }
 
@@ -407,8 +414,8 @@ fn step(x: &States, input: &States, bit: &States, c: &Coeffs) -> States {
 /// that a path that left the linear loop goes on only when every path did.
 #[cold]
 #[inline(never)]
-fn clip(s: &mut Paths) {
-    for (x, cost) in s.x[s.now & 1].iter_mut().zip(&mut s.cost) {
+fn clip(x: &mut [States; K], cost: &mut [f64; K]) {
+    for (x, cost) in x.iter_mut().zip(cost) {
         if x.peak() > STATE_CLIP {
             *cost += CLIP_PENALTY;
             for x in [&mut x.first].into_iter().chain(&mut x.p).chain(&mut x.q) {
@@ -601,13 +608,13 @@ mod tests {
                 })
                 .collect();
             for key in keys {
-                assert_eq!(all[2 * from(key) + (key & 1) as usize], cost(key));
+                assert_eq!(all[2 * from(key) + (key & 1) as usize], cost_of(key));
             }
-            let mut got = keys.map(cost);
+            let mut got = keys.map(cost_of);
             got.sort_by(f64::total_cmp);
             all.sort_by(f64::total_cmp);
             assert_eq!(got[..], all[..K]);
-            assert_eq!(cost(keys[0]), all[0]);
+            assert_eq!(cost_of(keys[0]), all[0]);
         }
     }
 }
