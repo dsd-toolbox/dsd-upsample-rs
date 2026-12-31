@@ -23,10 +23,20 @@ All notable changes to this project are listed here. The format follows
   to 1 MHz, and the conversion takes about 6 to 8 % more time. On 11 passages of music the error in the audible band is 3.5 to
   27.6 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
   library and of the C interface stay at order 6.
+- **The command's default for `--rate 256` is now the modulator `crfb-dsd256-h140`** with the soft input bound, so DSD256 files
+  made without `--order`, `--limit` or `--modulator` have other bytes than before. The gain is above the audio band: about 23 dB less
+  noise from 22 to 96 kHz with a tone, and a dynamic range to 100 kHz of 97.9 instead of 76.3 dB (audioproof with a 220 dB decoder). In the
+  audio band both are far below any source file. With a tone there is up to 1.8 dB more noise from 100 kHz to 1 MHz, and the
+  conversion takes about 11 % more time. On 11 passages of music the error in the audible band is up to 7.2 dB lower on the quiet
+  ones and the same within 0.1 dB on the loud ones. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps
+  `crfb`. The defaults of the library and of the C interface stay at order 6.
 - `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
   full scale. From 44.1 and 48 kHz input it stays `clip`.
 
 ### Added
+- DSD256 modulator `crfb-dsd256-h140` (`ModulatorKind::CrfbDsd256H140`, `DSDUP_MODULATOR_CRFB_DSD256_H140`): CRFB order 8,
+  zeros over 0 to 20 kHz and one pair at 90 kHz, H_inf 1.40, from a committed table. Refused outside DSD256. With `clip`, input over
+  full scale can overload it.
 - DSD128 modulator `crfb-dsd128-h144` (`ModulatorKind::CrfbDsd128H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`): CRFB order 7,
   zeros over 0 to 20 kHz, H_inf 1.44, from a committed table. Refused outside DSD128. With `clip`, input over full scale
   can overload it.

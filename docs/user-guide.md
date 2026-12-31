@@ -158,8 +158,8 @@ Each conversion prints its speed as a multiple of real time and, per channel, th
   raised `--gain`. A lower `--gain` avoids it.
 - **clipped** and **resets:** the modulator, the part that turns the audio into the one-bit DSD stream,
   overloaded. With the defaults this did not happen on the test signals
-  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144` and `crfb-dsd128-h144` with `--bound clip` can overload
-  on input over full scale ([Modulators](#modulators)).
+  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144`, `crfb-dsd128-h144` and `crfb-dsd256-h140` with `--bound clip`
+  can overload on input over full scale ([Modulators](#modulators)).
 
 When any sample was limited, a line gives the count and the share for the file, and batch mode ends with the
 total over all files. When 1 % or more of a channel's samples were limited, a warning names the likely cause:
@@ -202,7 +202,7 @@ are in [Measured quality](quality.md#filter-presets). `--list-filters` prints th
 
 The modulator is the part that turns the audio into the one-bit DSD stream. `--modulator NAME` chooses it:
 
-- `crfb` (the default from DSD256 up): order 5 to 8 with `--order` (5 to 7 at DSD128). The order is the number of
+- `crfb` (the default at DSD512 and DSD1024): order 5 to 8 with `--order` (5 to 7 at DSD128). The order is the number of
   noise-shaping stages. Keep the default, 6.
 - `second-order`: two integrators. It has far more noise in the audio band (THD+N of a 1 kHz tone at DSD512:
   −107.6 dB against −177.1 dB for `crfb`) and ignores `--order`.
@@ -216,8 +216,12 @@ The modulator is the part that turns the audio into the one-bit DSD stream. `--m
   up to 100 kHz (dynamic range in the audio band 173 dB against 155 dB). Samples above the limit always
   lower the gain for a moment (`--bound soft`), as above
   ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)).
+- `crfb-dsd256-h140` (the default at DSD256): for DSD256 output only, of order 8; it ignores `--order`. It has much less noise
+  above the audio band than `crfb` of order 6 (dynamic range to 100 kHz 98 dB against 76 dB). In the audio band both are far
+  below any source file. Conversion takes about 11 % more time. Samples above the limit always lower the gain for a moment
+  (`--bound soft`), as above ([figures](quality.md#the-dsd256-modulator-crfb-dsd256-h140)).
 
-At DSD64 and DSD128, `--order 6` gives the output of version 0.4.2 and earlier. Without `--modulator`, an `--order` or
+At DSD64, DSD128 and DSD256, `--order 6` gives the output of version 0.4.2 and earlier. Without `--modulator`, an `--order` or
 `--limit`, also one in a preset, selects `crfb`.
 
 `--list-modulators` prints the names.
