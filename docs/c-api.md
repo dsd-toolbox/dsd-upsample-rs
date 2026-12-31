@@ -141,8 +141,8 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
   above can overload it: check `clipped` and `resets` in the counters of the report or of
   `dsdup_stream_counters` ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
   The same holds for `DSDUP_MODULATOR_CRFB_DSD128_H144`, for DSD128 output only
-  ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)), and for `DSDUP_MODULATOR_SEARCH4_N9`, for DSD64 output
-  only ([figures](quality.md#the-dsd64-search-modulator-search4-n9)).
+  ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)), and for `DSDUP_MODULATOR_SEARCH4_N9`, for DSD64 and DSD128
+  output only ([figures](quality.md#the-search-modulator-search4-n9)).
 - **A whole file:** `dsdup_convert_file`, with an optional progress callback that can cancel and an optional
   report. The output goes to a hidden temporary file next to it and is renamed on success. An error or a
   cancel leaves no partial file. An existing output is replaced by the complete new one, unless `no_overwrite`

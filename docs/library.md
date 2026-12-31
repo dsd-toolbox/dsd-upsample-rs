@@ -31,7 +31,7 @@ At DSD64 and DSD128 the command uses other modulators ([why](quality.md#decision
 `options.modulator = ModulatorKind::CrfbDsd64H144` and, for input above 48 kHz,
 `options.input_bound = modulator::InputBound::default_soft(64, DEFAULT_INPUT_LIMIT)`. At DSD128, set
 `ModulatorKind::CrfbDsd128H144` and, for every input, `InputBound::default_soft(128, DEFAULT_INPUT_LIMIT)`. With
-`ModulatorKind::Search4N9` (DSD64 only) use `InputBound::default_soft(64, DEFAULT_INPUT_LIMIT)` for every input. Set fields to change the
+`ModulatorKind::Search4N9` (DSD64 and DSD128 only) use `InputBound::default_soft`, with 64 or 128, for every input. Set fields to change the
 defaults (`options.order = 7`). The structs and enums of the interface are `#[non_exhaustive]`, so build them with
 their constructors and keep a wildcard arm in a `match`.
 

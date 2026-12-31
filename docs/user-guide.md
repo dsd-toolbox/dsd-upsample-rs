@@ -216,10 +216,10 @@ The modulator is the part that turns the audio into the one-bit DSD stream. `--m
   up to 100 kHz (dynamic range in the audio band 173 dB against 155 dB). Samples above the limit always
   lower the gain for a moment (`--bound soft`), as above
   ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)).
-- `search4-n9`: for DSD64 output only, the choice for the least noise when time does not matter. Against the default there, THD+N of a
-  1 kHz tone is 8 dB lower, and with a tone the noise is about 10 dB lower from 20 to 50 kHz and 13 dB lower from 50 to 100 kHz. A
-  conversion takes 2.1 to 2.4 times as long. Samples above the limit always lower the gain for a moment (`--bound soft`), as above
-  ([figures](quality.md#the-dsd64-search-modulator-search4-n9)).
+- `search4-n9`: for DSD64 and DSD128 output only, the choice for the least noise when time does not matter. At DSD64, against the default, THD+N of a
+  1 kHz tone is 8 dB lower, and with a tone the noise is about 10 dB lower from 20 to 50 kHz and 13 dB lower from 50 to 100 kHz. At
+  DSD128 the gain is above the audio band: 16 to 18 dB less noise from 50 to 100 kHz. A conversion takes 2.1 to 2.5 times as long. Samples above the limit always lower the gain for a moment (`--bound soft`), as above
+  ([figures](quality.md#the-search-modulator-search4-n9)).
 
 At DSD64 and DSD128, `--order 6` gives the output of version 0.4.2 and earlier. Without `--modulator`, an `--order` or
 `--limit`, also one in a preset, selects `crfb`.
