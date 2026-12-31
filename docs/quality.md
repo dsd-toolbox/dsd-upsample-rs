@@ -328,6 +328,46 @@ lower from 44.1 kHz. A channel that never goes above the limit gives the same by
 
 The library and the C interface keep order 6 as their default at DSD128.
 
+## The DSD64 search modulator `search4-n9`
+
+An option for DSD64 output, never a default: less noise up to 100 kHz for more than twice the time. A usual modulator decides
+each bit at once. This one follows the 4 bit sequences with the smallest error so far and fixes a bit 60 samples later. That lets it hold a
+stronger noise filter: order 9, seven zeros from 0 to 20 kHz and a zero pair at 85 kHz, H_inf 1.70. No plain loop holds that filter. The
+converter removes the delay. Any other output rate is refused.
+
+Measured on 31 December 2026 by audioproof's `modcheck` with `--stop-band 220` from 44.1 kHz, 64-bit float PCM, both with the
+soft bound:
+
+| Figure | `search4-n9` | `crfb-dsd64-h144` (default) |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 134.6 dB | 132.1 dB |
+| Dynamic range 20 Hz to 50 kHz | 52.2 dB | 45.8 dB |
+| Dynamic range 20 Hz to 100 kHz | 23.2 dB | 19.1 dB |
+| THD+N, 1 kHz at 0 dB SACD | −133.7 dB | −125.6 dB |
+| Intermodulation, 19 + 20 kHz | −130.5 dB | −123.3 dB |
+| Noise 20 Hz to 20 kHz, silence | −140.9 dBFS | −139.5 dBFS |
+| Noise 20 Hz to 50 kHz, silence | −58.3 dBFS | −53.0 dBFS |
+| Noise 20 Hz to 100 kHz, silence | −29.3 dBFS | −26.2 dBFS |
+| Noise 100 kHz to 1 MHz, silence | +0.8 dBFS | +1.5 dBFS |
+| Dynamic range lost 0.5 s after a full-scale burst | 0.9 dB | 6.5 dB |
+
+On 11 freely available passages of music the error in the audible band is 7.1 to 10.5 dB lower, 8.1 dB on average.
+
+What it costs:
+
+- **Time.** 2.4 times that of the default from 44.1 kHz and 2.1 times from 96 kHz (whole conversion, medians of 7 runs, one
+  thread, on a shared machine). The modulator alone takes 2.9 times as long.
+- **Noise above 100 kHz.** Up to 1.4 dB more than the default with a tone, less in silence.
+
+**Stable, with the soft bound.** At twice full scale (the signals, gains and rates of the second run
+[above](#the-dsd64-modulator-crfb-dsd64-h144), with 5 seeds up to 88.2 kHz and 2 from 96 kHz) it clipped no state and was never reset. Nor
+did it on the signals within full scale and up to 9 dB louder of `crates/dsd-upsample/tests/stability.rs`, 60 s each. With `--bound clip`,
+input over full scale can overload it, so the command uses `soft` with it from every input rate. The C interface has no setting for the bound
+yet and always uses `clip`.
+
+The limits, written before the measurement, and every result are in the
+[research notes](research/quality-directions.md#experiment-5-a-filter-made-for-a-search-at-dsd64).
+
 ## Next to SoX-DSD
 
 One comparison, measured on 24 November 2026. Both converters got the same 32-bit integer WAV sources at

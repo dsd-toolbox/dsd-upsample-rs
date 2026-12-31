@@ -1,6 +1,6 @@
 # Research: how the converter can get better
 
-Status: research. One result is in the converter: the default at DSD128 (experiment 4). Measured on 30 December 2026 on Linux x86_64 with the
+Status: research. Two results are in the converter: the default at DSD128 (experiment 4) and the option `search4-n9` at DSD64 (experiment 5). Measured on 30 December 2026 on Linux x86_64 with the
 modulator alone, unless a line says otherwise. This is a first part; [what is left](#what-is-left) is at the end.
 
 In short:
@@ -13,6 +13,8 @@ In short:
   average, but in about one case of three it is up to 2.7 dB louder.
 - **At DSD128 a better noise filter costs almost nothing.** Order 7 with H_inf 1.44 has less noise than order 6 in every band
   up to 100 kHz and is stable behind the soft bound. It is the new default there.
+- **A noise filter made for the search changes that at DSD64.** Order 9 with 4 paths has 7 dB more SINAD and 9 to 15 dB less
+  noise from 20 to 100 kHz with a tone, and holds behind the soft bound. It takes 2.9 times the modulator time and is an option.
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
 - **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
@@ -396,6 +398,37 @@ read from the bit stream.
 
 It becomes an option, never the default, and only if it meets all of them.
 
+**Result: it meets every limit**, on the material named here. The converter has it as `--modulator search4-n9`. The reference is
+`crfb-dsd64-h144`. Rows marked "alone" are the modulator alone in `tools/trellis-proto`, with the reference as a plain loop without a
+bound; the others are whole conversions, both with the soft bound.
+
+| Limit | Figure | `search4-n9` | Reference |
+|---|---|--:|--:|
+| 1 | SINAD, 1 kHz at 0 / −6 dB SACD, alone | 144.2 / 139.5 dB | 137.4 / 131.4 dB |
+| 1 | SINAD, 1 kHz at 0 dB SACD, six input rates from 44.1 to 352.8 kHz | 144.1 to 144.3 dB | 137.2 to 137.3 dB |
+| 1 | Error on 11 free passages, against the reference | 7.1 to 10.5 dB less, 8.1 on average | |
+| 1 | Strongest idle line, alone | −165.9 dBFS | −154.1 dBFS |
+| 2 | 20 to 50 kHz, tone at 0 / −6 / −60 dB SACD, alone | −67.6 / −68.9 / −69.4 dBFS | −58.1 / −57.8 / −60.0 dBFS |
+| 2 | 50 to 100 kHz, the same tones, alone | −39.0 / −40.0 / −40.5 dBFS | −25.4 / −25.2 / −27.2 dBFS |
+| 2 | Quiet parts of the passages, 20 to 50 / 50 to 100 kHz, against the reference | 1.9 to 10.4 / 13.5 to 14.6 dB less | |
+| 3 | 100 kHz to 1 MHz, the same tones, alone | −0.1 / +0.1 / +0.3 dBFS | −0.6 / −1.3 / +0.4 dBFS |
+| 4 | 48 endings, 20 to 50 kHz, loudest / median, alone | −68.5 / −69.3 dBFS | −57.3 / −59.7 dBFS |
+| 4 | 48 endings, 50 to 100 kHz, loudest / median, alone | −39.3 / −40.3 dBFS | −23.7 / −26.0 dBFS |
+| 4 | Silence from the start, 20 to 50 / 50 to 100 kHz, alone | −70.1 / −41.5 dBFS | −65.1 / −38.2 dBFS |
+| 5 | Stability tests, 60 s per signal, clipped states and resets | none | |
+| 5 | Twice full scale at four gains, six input rates from 44.1 to 352.8 kHz, clipped states and resets | none | none |
+| 6 | Time of the modulator | 30.8 ns per bit, 2.94 times | 10.5 ns per bit |
+| 6 | Time of a conversion from 44.1 / 96 kHz (30 s, stereo, one thread) | 7.5 / 6.8 s, 2.4 / 2.1 times | 3.1 / 3.2 s |
+| 7 | Dynamic range to 20 kHz / to 100 kHz | 134.6 / 23.2 dB | 132.1 / 19.1 dB |
+| 7 | THD+N, 1 kHz at 0 dB SACD | −133.7 dB | −125.6 dB |
+
+- **The time is close to its limit.** 2.94 of 3 times, on a shared machine, so another processor may give more than 3.
+- **It needs the soft bound.** With a hard clip and the harshest signals the modulator alone still clipped 1,381 states and was reset 20
+  times (the reference 1,610,117 and 8,840). With the soft bound neither happened.
+- **The two states of silence after music are gone.** The 48 endings lie within 2 dB from 20 to 50 kHz, where the reference spreads over 7 dB.
+- **One code path.** The code uses no CPU-specific instructions, so the time and the bytes do not depend on AVX2 being there.
+- **Not measured:** passages from complete albums; listening; the same design at DSD128.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
@@ -420,8 +453,8 @@ Each needs its own issue and the full stability tests of the whole converter. No
    *Limit:* no clipped state and no reset in the tests that the default passes today.
 2. **One way to state a level.** Every SINAD figure names the level of the tone in the output, and
    [Measured quality](../quality.md) and the release checks use the same one. *Limit:* one conversion, one figure.
-3. **Order 8, H_inf 1.50, 4 paths, soft bound, as a slow option for DSD64.** Through the whole converter with
-   real input rates. *Limit:* the stability tests pass; at least 10 dB over step 1; at most 3 times the modulator time.
+3. **A search with 4 paths as a slow option for DSD64.** Done with a filter of order 9 instead of order 8 and H_inf 1.50, see
+   experiment 5. It gives 7 dB over step 1, not the 10 dB once hoped for here. Next: the same construction for DSD128.
 4. **Recovery after an overload.** In the runs above order 7 with H_inf 1.44 shows millions of clipped samples with few resets. The
    reset waits for 64 clipped samples in a row, so a loop that clips often but not in a row may never be reset. That
    reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
@@ -454,8 +487,9 @@ Only abstracts and catalogue entries were read, not the full papers.
 | Lipshitz, Vanderkooy, "Why 1-bit sigma-delta conversion is unsuitable for high-quality applications", AES 110, 2001, paper 5395 | one-bit loops cannot be dithered fully, so limit cycles and distortion never vanish completely | no |
 | Blech, Yang, AES 116, 2004 | hardly any listener told DSD from 176.4 kHz, 24-bit PCM in a blind test | no listening here |
 
-There are United States patents on look-ahead modulators (for example 7,084,798, 7,148,830 and 7,170,434). Whether any of
-them is still in force was **not** checked. That has to happen before a look-ahead option is offered (step 3).
+There are United States patents on look-ahead modulators. On 31 December 2026 Google Patents listed 7,084,798, 7,138,934, 7,148,830,
+7,170,434 and 7,218,263 as expired, and the application 2007/0290906 as abandoned. That listing is not a legal opinion, and other patents and
+other countries were not searched.
 
 ## What is left
 
@@ -483,6 +517,9 @@ python3 tools/modulator/research.py hot --designs 7:1.44 --cfgs plain,p4d32
 python3 tools/modulator/research.py speed --designs 7:1.44,7:1.5,8:1.5 --cfgs plain,p4d32,p8d32
 python3 tools/modulator/research.py lookahead --cfgs plain,p8d32,p8d62,p8d32b0.01,p8d32b0.1,m4d62,m8d62,m16d62,m32d62
 python3 tools/modulator/research.py lookahead --cfgs m8d62b0.001,m8d62b0.1,m8d62s0.1,m8d62s-0.02,m8d62s-0.1
+for w in lookahead endings silence ccif; do python3 tools/modulator/research.py $w --designs 9:1.7:20000+85000 --cfgs m4d60; done
+python3 tools/modulator/research.py hot --secs 2 --seeds 5 --designs 9:1.7:20000+85000 --cfgs m4d60
+python3 tools/modulator/dsd64_default.py target/release/dsd-upsample --only idle,hot,tone,loud,over
 python3 tools/modulator/research.py silence --cfgs plain,m4d62,m8d62,m16d62
 python3 tools/modulator/research.py ccif --cfgs plain,m4d62,m8d62,m16d62
 python3 tools/modulator/research.py hot --secs 2 --cfgs plain,p8d32,m4d62,m8d62
