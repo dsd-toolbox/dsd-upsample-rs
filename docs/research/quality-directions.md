@@ -366,6 +366,36 @@ the DSD64 default, and it went into the converter as `crfb-dsd128-h144` with the
 of that, and the new modulator reaches it. In quiet passages order 6 is at −122 to −125 dBFS, and there the gain is 26 to 28 dB. The same explains the passages where
 `--order 7` seemed to give nothing.
 
+## Experiment 5: a filter made for a search, at DSD64
+
+Experiments 1 to 3 put the search in front of a filter that the plain loop can hold as well. Here the filter is designed for the
+search: order 9, seven zeros over 0 to 20 kHz and one zero pair at 85 kHz, H_inf 1.70, which no plain loop holds. The 4 cheapest
+paths are kept, with a delay of 60 samples and the plain squared quantiser error as the cost. A desk study outside this repository
+found the design and gave the reason for this trial: about 6 dB more SINAD, 10 to 13 dB less noise from 20 to 100 kHz, and one
+quiet state after music instead of a quiet and a loud one. None of its figures counts here; all are measured again.
+
+**Limits**, written on 31 December 2026 before the first measurement in this repository, but with the figures of the desk study
+known. The reference is the default at DSD64, `crfb-dsd64-h144`, with the soft bound, the same input and the same gain. "Noise" is
+read from the bit stream.
+
+1. **Audio band** (20 Hz to 20 kHz): at least 5 dB more SINAD with 1 kHz at 0 and at −6 dB SACD. On the passages of real music at
+   least 3 dB less error on average, and on no passage more than 0.5 dB more. The strongest idle line (silence, and DC at −40,
+   −60 and −80 dB SACD) is at most 1 dB above that of the reference.
+2. **20 to 50 kHz and 50 to 100 kHz:** each at most 1 dB more noise with a tone at 0, −6 and −60 dB SACD and in the quiet parts of
+   every passage.
+3. **100 kHz to 1 MHz:** at most 3 dB more.
+4. **Silence after a signal:** the 48 endings of experiment 4. The loudest and the median are each at most 1 dB above those of the
+   reference, for 20 to 50 kHz and for 50 to 100 kHz. Silence from the start of a file is never louder than the reference's
+   loudest ending.
+5. **Stability:** the tests in `crates/dsd-upsample/tests/stability.rs` with no limit changed, 60 s signals included; and no
+   clipped state and no reset with the signals at twice full scale of `tools/modulator/dsd64_default.py` at gains of −6, 0, +6
+   and +24 dB, behind the soft bound.
+6. **Time:** the modulator takes at most 3 times that of the reference. The time of a whole conversion is reported.
+7. **audioproof** with `--stop-band 220`: dynamic range to 20 kHz and to 100 kHz each at most 1 dB lower than the reference, THD+N
+   of 1 kHz at 0 dB SACD at least 3 dB lower.
+
+It becomes an option, never the default, and only if it meets all of them.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
