@@ -27,14 +27,14 @@ import tempfile
 import time
 
 CASES = [  # name, source, extra args
-    # the same modulator in both builds: 0.4.2 and earlier have order 6 as the default at DSD64, DSD128 and DSD256, later ones do not
-    ("DSD64 to DSD256 order 6, all threads", "d64", ["--rate", "256", "--order", "6"]),
+    ("DSD64 to DSD256, all threads", "d64", ["--rate", "256"]),
+    # the same modulator in both builds: 0.4.2 and earlier have order 6 as the default at DSD64 and DSD128, later ones do not
     ("DSD64 to DSD128 order 6, all threads", "d64", ["--rate", "128", "--order", "6"]),
     ("44.1 kHz PCM to DSD64 order 6, all threads", "p44", ["--rate", "64", "--order", "6"]),
     ("44.1 kHz PCM to DSD128 order 6, all threads", "p44", ["--rate", "128", "--order", "6"]),
-    ("44.1 kHz PCM to DSD256 order 6, all threads", "p44", ["--rate", "256", "--order", "6"]),
-    ("176.4 kHz PCM to DSD256 order 6, all threads", "p176", ["--rate", "256", "--order", "6"]),
-    ("DSD64 to DSD256 order 6, one thread", "d64", ["--rate", "256", "--order", "6", "--single-thread"]),
+    ("44.1 kHz PCM to DSD256, all threads", "p44", ["--rate", "256"]),
+    ("176.4 kHz PCM to DSD256, all threads", "p176", ["--rate", "256"]),
+    ("DSD64 to DSD256, one thread", "d64", ["--rate", "256", "--single-thread"]),
     ("44.1 kHz PCM to DSD128 order 6, one thread", "p44", ["--rate", "128", "--order", "6", "--single-thread"]),
 ]
 # Measured and printed, not judged: the builds' defaults differ, so the change is the price of a decision
@@ -43,8 +43,6 @@ NOT_JUDGED = [
     ("44.1 kHz PCM to DSD64 at the defaults", "p44", ["--rate", "64"]),
     ("44.1 kHz PCM to DSD128 at the defaults", "p44", ["--rate", "128"]),
     ("DSD64 to DSD128 at the defaults", "d64", ["--rate", "128"]),
-    ("44.1 kHz PCM to DSD256 at the defaults", "p44", ["--rate", "256"]),
-    ("DSD64 to DSD256 at the defaults", "d64", ["--rate", "256"]),
 ]
 SECONDS = 60
 
