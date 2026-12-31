@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """DSD64: order 6 against `crfb-dsd64-h144` with the soft bound, beside SoX-DSD (issue #26 on GitHub).
+With --rate 128 the same at DSD128, order 6 against `crfb-dsd128-h144` with either bound.
 
-    dsd64_default.py CLI [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
+    dsd64_default.py CLI [--rate 64|128] [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
                          [--gains DB,...]
 
 Everything is read from the bit stream itself (Welch, 7-term Blackman-Harris, +-1 = 0 dBFS), no decoder. Sections:
@@ -34,25 +35,29 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import analyse  # noqa: E402
 import dsdio  # noqa: E402
 
-RATE = 2822400
-OURS = {
+OURS = {64: {
     "order 6, clip": ["--modulator", "crfb", "--order", "6", "--bound", "clip"],
     "h144, clip": ["--modulator", "crfb-dsd64-h144", "--bound", "clip"],
     "h144, soft": ["--modulator", "crfb-dsd64-h144", "--bound", "soft"],
-}
+}, 128: {
+    "order 6, clip": ["--order", "6", "--bound", "clip"],
+    "h144, clip": ["--modulator", "crfb-dsd128-h144", "--bound", "clip"],
+    "h144, soft": ["--modulator", "crfb-dsd128-h144", "--bound", "soft"],
+}}
 SOX = ("sdm-6", "sdm-7", "sdm-8")
 BANDS = ((20, 20000), (20000, 50000), (50000, 100000), (20000, 100000), (100000, 1000000))
 
 
 class Bench:
-    def __init__(self, cli, sox, work):
+    def __init__(self, cli, sox, work, mult):
         self.cli, self.sox, self.work = cli, sox, work
+        self.mult, self.rate, self.modulators = mult, 44100 * mult, OURS[mult]
 
     def ours(self, x, fs, gain, options):
         """(bits, limited, clipped, resets)"""
         src, dst = os.path.join(self.work, "in.wav"), os.path.join(self.work, "out.dsf")
         dsdio.write_wav(src, x, fs, "f64")
-        r = subprocess.run([self.cli, src, dst, "--rate", "64", "--gain", str(gain), "--overwrite", *options],
+        r = subprocess.run([self.cli, src, dst, "--rate", str(self.mult), "--gain", str(gain), "--overwrite", *options],
                            capture_output=True, text=True, check=True)
         m = re.search(r"channel 0: limited (\d+) clipped (\d+) resets (\d+)", r.stdout + r.stderr)
         return (dsdio.read_dsd(dst)[0], *map(int, m.groups()))
@@ -61,15 +66,15 @@ class Bench:
         """(bits, whether SoX said that it clipped); SoX's full scale is 0 dB SACD too, before the gain."""
         src, dst = os.path.join(self.work, "sox.wav"), os.path.join(self.work, "sox.dsf")
         dsdio.write_wav(src, x * 10 ** (gain / 20), fs, "f64")
-        r = subprocess.run([self.sox, "-D", src, "-t", "dsf", dst, "rate", "-v", str(RATE), "sdm", "-f", name],
+        r = subprocess.run([self.sox, "-D", src, "-t", "dsf", dst, "rate", "-v", str(self.rate), "sdm", "-f", name],
                            capture_output=True, text=True, check=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
         return dsdio.read_dsd(dst)[0], "clip" in r.stderr
 
 
-def bands(bits):
-    n = 1 << 20
-    y = bits[RATE // 2:].astype(np.float64) * 2 - 1
-    p, f, _ = analyse.spectrum(y, RATE, n, max(1, (len(y) - n) // (n // 2)))
+def bands(bits, rate):
+    n = (1 << 20) * (rate // 2822400)
+    y = bits[rate // 2:].astype(np.float64) * 2 - 1
+    p, f, _ = analyse.spectrum(y, rate, n, max(1, (len(y) - n) // (n // 2)))
     return [analyse.db(np.sum(p[analyse.band(f, lo, hi)]) / analyse.FS_POWER) for lo, hi in BANDS]
 
 
@@ -89,16 +94,16 @@ def hot(kind, n, seed):
 
 def section_bands(b, title, signals, fs, gain):
     head(title)
-    for name, options in OURS.items():
+    for name, options in b.modulators.items():
         rows, counts = [], np.zeros(3, np.int64)
         for x in signals:
             bits, *c = b.ours(x, fs, gain, options)
-            rows.append(bands(bits))
+            rows.append(bands(bits, b.rate))
             counts += c
         row(name, np.max(rows, axis=0), "{}, {}, {}".format(*counts))
     for name in SOX if b.sox else ():
         got = [b.reference(x, fs, gain, name) for x in signals]
-        row(name, np.max([bands(bits) for bits, _ in got], axis=0), "!" if any(c for _, c in got) else "")
+        row(name, np.max([bands(bits, b.rate) for bits, _ in got], axis=0), "!" if any(c for _, c in got) else "")
 
 
 def section_level(b, title, x, fs):
@@ -106,14 +111,14 @@ def section_level(b, title, x, fs):
     print(f"\n### {title}\n\n| Modulator | 1 kHz (dB SACD) | SINAD 20 kHz (dB) | Limited, clipped, resets |\n|---|--:|--:|--:|")
 
     def figures(bits):
-        n = 1 << 22
-        y = bits[RATE:].astype(np.float64) * 2 - 1
-        p, f, _ = analyse.spectrum(y, RATE, n, 2)
+        n = (1 << 22) * (b.mult // 64)
+        y = bits[b.rate:].astype(np.float64) * 2 - 1
+        p, f, _ = analyse.spectrum(y, b.rate, n, 2)
         line = analyse.line_mask(f, 1000.0, f[1] - f[0])
         s = np.sum(p[line])
         return analyse.db(s / analyse.FS_POWER) + 6.0206, analyse.db(s / np.sum(p[analyse.band(f, 20, 20000) & ~line]))
 
-    for name, options in OURS.items():
+    for name, options in b.modulators.items():
         bits, *c = b.ours(x, fs, 0, options)
         row(name, figures(bits), "{}, {}, {}".format(*c))
     if b.sox:
@@ -130,7 +135,7 @@ def section_over(b, fs, n, seeds, gains):
     signals["steps"] = 2 * np.sign(np.sin(2 * np.pi * 7 * t + 0.1))
     signals["dc"] = np.full(n, 2.0)
     print(f"\n### Twice full scale, {fs} Hz: clipped states / resets\n\n| Modulator | Gain (dB) | Sum | Signals that overloaded |\n|---|--:|--:|---|")
-    for name, options in OURS.items():
+    for name, options in b.modulators.items():
         for gain in gains:
             got = {k: b.ours(x, fs, gain, options)[2:] for k, x in signals.items()}
             total = np.sum(list(got.values()), axis=0)
@@ -145,7 +150,7 @@ def run(job, a):
     sine = np.sin(2 * np.pi * 1000 * np.arange(n) / fs)
     text = io.StringIO()
     with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(text):
-        b = Bench(os.path.abspath(a.cli), a.sox, work)
+        b = Bench(os.path.abspath(a.cli), a.sox, work, a.rate)
         if name == "idle":
             section_bands(b, f"Silence, {fs} Hz", [np.zeros(n)], fs, -6)
         elif name == "hot":
@@ -167,6 +172,7 @@ def run(job, a):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("cli")
+    p.add_argument("--rate", type=int, choices=sorted(OURS), default=64)
     p.add_argument("--sox")
     p.add_argument("--seconds", type=float, default=5)
     p.add_argument("--seeds", type=int, default=2)

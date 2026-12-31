@@ -2,10 +2,11 @@
 """Measurements of docs/research/quality-directions.md (issue 25 on GitHub); not part of the product.
 
     cargo build --release --manifest-path tools/trellis-proto/Cargo.toml
-    python3 tools/modulator/research.py control|lookahead|silence|ccif|holds|hot|same|speed|floor|words [--rate 64]
+    python3 tools/modulator/research.py control|lookahead|silence|endings|ccif|holds|hot|same|speed|floor|words [--rate 64]
         [--designs 7:1.44,7:1.6] [--cfgs plain,p8d32] [--secs 5] [--seeds 5] [--jobs 4]
 
-A design is ORDER:H_INF (zeros over 0 to 20 kHz). A configuration is `plain` (the loop of
+A design is ORDER:H_INF (zeros over 0 to 20 kHz) or ORDER:H_INF:BAND[+F...]: zeros over 0 to BAND Hz, and for each +F one pair
+at F Hz in place of one of these. A configuration is `plain` (the loop of
 modulator.rs) or `p<K>d<D>` / `m<K>d<D>`: K survivors, decision delay D, squared quantiser error as the
 cost, one survivor per pattern of the last bits (p) or the K cheapest (m). A suffix `b<W>`, `h<W>` or
 `q<W>` adds W times the squared error of a predictor of the next bit that expects power at a quarter
@@ -18,6 +19,7 @@ and at half (b), at half (h) or at a quarter (q) of the sampling rate. A suffix 
   hot        random steps and white noise at twice full scale behind the clip or the soft bound
   silence    noise by band for exact zeros from the start, zeros after a tone of three levels, and 24-bit
              dither, each in four windows of 2^20 (lowest, mean and highest); limit cycles depend on the start
+  endings    noise by band in exact zeros after 48 tones (six levels, eight frequencies): loudest and median
   ccif       19 and 20 kHz, each at -6 dB SACD: the lines at 1, 18 and 21 kHz
   same       whether the fast form of the search (used for p4 and p8) gives the bits of the general one
   speed      ns per output bit, one process at a time, best of 3
@@ -107,13 +109,16 @@ def write_coef(path, d):
 def make(rate, spec, tmp):
     """Coefficient file of a design, states scaled by powers of two to at most 0.75: the shipped
     exponents where there are any, else from the look-ahead loop on four signals at 0.51."""
-    order, hinf = int(spec.split(":")[0]), float(spec.split(":")[1])
-    d = D.design(rate, order, hinf, D.AUDIO_BAND)
-    path = os.path.join(tmp, f"c{rate}-{order}-{hinf}.txt")
+    part = spec.split(":")
+    order, hinf = int(part[0]), float(part[1])
+    band, *extra = (float(f) for f in (part[2] if len(part) > 2 else str(D.AUDIO_BAND)).split("+"))
+    own = band == D.AUDIO_BAND and not extra
+    d = D.design(rate, order, hinf, freqs=D.legendre_zero_freqs(order - 2 * len(extra), band) + extra)
+    path = os.path.join(tmp, f"c{rate}-{spec.replace(':', '-')}.txt")
     with open(os.path.join(HERE, "state_scale.json")) as fh:
         lib = json.load(fh)
-    exp = SHIPPED.get((rate, order, hinf))
-    if exp is None and D.AUDIO_HINF.get((rate, order)) == hinf:
+    exp = SHIPPED.get((rate, order, hinf)) if own else None
+    if exp is None and own and D.AUDIO_HINF.get((rate, order)) == hinf:
         exp = lib[f"{rate}:{order}"]["exp"]
     if exp is None:
         # Unscaled states of a stable loop: the last one stays near the quantiser's step (1). A run
@@ -201,6 +206,7 @@ def lookahead(job):
                 out.update({q: t[q] for q in ("n20k", "n50k", "n50_100k", "n100k", "n1m")})
             else:
                 out["sinad" + name] = t["sinad"]
+                out.update({q + "@" + name: t[q] for q in ("n50k", "n50_100k", "n1m")})
         worst = (-999.0, 0.0, "")
         for lab, dc in (("silence", 0.0), ("dc-40", 5e-3), ("dc-60", 5e-4), ("dc-80", 5e-5)):
             v, st = bits_of(coef, cfg, "dc", dc, 0.0, n + SETTLE, tmp)
@@ -232,6 +238,26 @@ def silence(job):
                 for b, (lo, hi) in bands.items():
                     res[b].append(float(np.sum(cut(p, df, lo, hi))))
             out[name] = {b: [round(db(x), 1) for x in (min(q), np.mean(q), max(q))] for b, q in res.items()}
+    return out
+
+
+def endings(job):
+    rate, spec, cfg = job
+    fs, n = BASE * rate, points(rate) // 2
+    bands = dict(n50k=(2e4, 5e4), n50_100k=(5e4, 1e5))
+    out = dict(what="endings", rate=rate, design=spec, cfg=cfg, clipped=0)
+    res = {b: [] for b in bands}
+    with tempfile.TemporaryDirectory() as tmp:
+        coef, _ = make(rate, spec, tmp)
+        for db_sacd in (-30, -24, -18, -12, -6, 0):
+            for f in (100, 300, 700, 1000, 2300, 5000, 9100, 12000):
+                v, st = bits_of(coef, cfg, "burst", 0.5 * 10 ** (db_sacd / 20), f / fs, n + SETTLE, tmp)
+                p, df = kaiser_fft(v[SETTLE:], fs)
+                out["clipped"] += st["clipped"]
+                for b, (lo, hi) in bands.items():
+                    res[b].append(db(np.sum(cut(p, df, lo, hi))))
+    for b, q in res.items():
+        out[b + "_loudest"], out[b + "_median"], out[b + "_quietest"] = max(q), float(np.median(q)), min(q)
     return out
 
 
@@ -376,7 +402,7 @@ def floor(rate):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=["control", "lookahead", "silence", "ccif", "holds", "hot", "same", "speed", "floor", "words"])
+    ap.add_argument("what", choices=["control", "lookahead", "silence", "endings", "ccif", "holds", "hot", "same", "speed", "floor", "words"])
     ap.add_argument("--rate", default="64")
     ap.add_argument("--designs", default="7:1.44")
     ap.add_argument("--cfgs", default="plain,p8d32")
@@ -405,7 +431,7 @@ def main():
                     put(words(r, d, tmp))
     else:
         fn, jobs = {"control": (control, cfgs), "lookahead": (lookahead, grid),
-                    "silence": (silence, grid), "ccif": (ccif, grid),
+                    "silence": (silence, grid), "endings": (endings, grid), "ccif": (ccif, grid),
                     "holds": (holds, [(*g, a.secs, a.seeds, a.level) for g in grid]),
                     "hot": (hot, [(*g, a.secs, a.seeds, b) for g in grid for b in ("clip", "soft")])}[a.what]
         with ProcessPoolExecutor(a.jobs) as ex:

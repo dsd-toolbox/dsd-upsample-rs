@@ -13,12 +13,23 @@ All notable changes to this project are listed here. The format follows
   128.5 instead of 111.5 dB, noise floor (A-weighted) about −141.7 instead of −117.2 dBFS, noise from 20 to 50 kHz about 12 dB lower.
   The noise above 100 kHz is about 2.7 dB higher (as high as that of SoX-DSD's `sdm-8`), and the conversion takes about
   3 to 13 % more time. `--order 6` gives the bytes of the old default. An `--order` or `--limit` on the command
-  line or in a preset keeps `crfb`, as before. The other output rates do not change, nor do the defaults
-  of the library and of the C interface (order 6).
+  line or in a preset keeps `crfb`, as before. The defaults
+  of the library and of the C interface do not change (order 6).
+- **The command's default for `--rate 128` is now the modulator `crfb-dsd128-h144`** with the soft input bound, so DSD128 files
+  made without `--order`, `--limit` or `--modulator` have other bytes than before. Against the old default, order 6, from
+  44.1 and 48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 166.4 instead of 147.7 dB, dynamic range (A-weighted)
+  about 167.5 instead of 149.3 dB, noise floor (A-weighted) about −173.2 instead of −165.3 dBFS. From DSD64 input the source
+  sets the figures (SINAD +0.9 dB). Noise from 20 to 100 kHz is lower too. With a tone there is up to 1.2 dB more from 100 kHz
+  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 38 passages of music the error in the audible band is 2.9 to
+  28.1 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
+  library and of the C interface stay at order 6.
 - `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
   full scale. From 44.1 and 48 kHz input it stays `clip`.
 
 ### Added
+- DSD128 modulator `crfb-dsd128-h144` (`ModulatorKind::CrfbDsd128H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`): CRFB order 7,
+  zeros over 0 to 20 kHz, H_inf 1.44, from a committed table. Refused outside DSD128. With `clip`, input over full scale
+  can overload it.
 - Optional DSD64 modulator registry entry `crfb-dsd64-h144` (`ModulatorKind::CrfbDsd64H144`,
   `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
   H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).

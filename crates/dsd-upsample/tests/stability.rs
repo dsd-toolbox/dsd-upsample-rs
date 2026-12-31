@@ -472,6 +472,47 @@ fn crfb_dsd64_h144_within_full_scale_never_overloads_with_clip() {
     );
 }
 
+/// `crfb-dsd128-h144` with the soft bound, as the command uses it at DSD128: the signals at the
+/// default gain, sines at 0 dB SACD, and the signals 3 and 9 dB louder. With `clip`, legal input
+/// at the default gain gives the same (the bound of the library's and the C interface's default).
+#[test]
+fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
+    let soft = InputBound::default_soft(128, dsd_upsample::DEFAULT_INPUT_LIMIT);
+    let groups = groups();
+    let job = |fs: u32, sigs: &Group, gain_db: Option<f64>, bound: InputBound| Job {
+        modulator: ModulatorKind::CrfbDsd128H144,
+        band: Band::Audio,
+        order: 7,
+        mult: 128,
+        fs,
+        gain_db,
+        bound,
+        sigs: sigs.clone(),
+    };
+    let all = |gain_db: Option<f64>, bound: InputBound| -> Vec<Job> {
+        groups
+            .iter()
+            .map(|(fs, sigs)| job(*fs, sigs, gain_db, bound))
+            .collect()
+    };
+    for (gain, bound, what, rule) in [
+        (None, soft, "legal (soft)", Limited::NoneOnLegal),
+        (None, InputBound::Clip, "legal (clip)", Limited::NoneOnLegal),
+        (Some(-3.0), soft, "louder (soft)", Limited::Allowed),
+        (Some(3.0), soft, "hot (soft)", Limited::Allowed),
+    ] {
+        check(&all(gain, bound), &format!("crfb-dsd128-h144 {what}"), rule);
+    }
+    let holds = Group::new(holds());
+    for bound in [soft, InputBound::Clip] {
+        check(
+            &[job(88_200, &holds, Some(0.0), bound)],
+            "crfb-dsd128-h144 0 dB SACD",
+            Limited::Allowed,
+        );
+    }
+}
+
 /// Collects one channel of DSD bytes.
 struct Bytes(Vec<u8>);
 
@@ -486,7 +527,7 @@ impl DsdWrite for Bytes {
 }
 
 /// DSD tones held at the Super Audio CD peak level, from DSD64, DSD128 and DSD256, to every
-/// accepted DSD128 and DSD256 combination at the defaults: nothing limited, clipped or
+/// accepted DSD128 and DSD256 combination and to `crfb-dsd128-h144` at the defaults: nothing limited, clipped or
 /// reset. The tones are 1, 10 and 19 kHz at +3.1 dB SACD (71.4 % modulation) from the
 /// test-signal generator, whose second-order modulator carries that level without
 /// overload.
@@ -510,11 +551,17 @@ fn dsd_tones_at_the_sacd_peak_level_are_not_limited() {
                 (format!("{freq} Hz at {level_db:+} dB SACD"), w.0)
             })
             .collect();
-        for (band, order, mult) in accepted() {
+        let mut kinds: Vec<_> = accepted()
+            .into_iter()
+            .map(|(band, order, mult)| (ModulatorKind::Crfb, band, order, mult))
+            .collect();
+        kinds.push((ModulatorKind::CrfbDsd128H144, Band::Audio, 7, 128));
+        for (modulator, band, order, mult) in kinds {
             if mult == 64 {
                 continue; // DSD64 output is for PCM input
             }
             let mut o = Options::new(Output::Dsd { mult });
+            o.modulator = modulator;
             o.band = band;
             o.order = order;
             let fmt = InputFormat::Dsd {
@@ -529,7 +576,7 @@ fn dsd_tones_at_the_sacd_peak_level_are_not_limited() {
                 n += 1;
                 if k.limited > 0 || k.clipped > 0 || k.resets > 0 {
                     bad.push(format!(
-                        "DSD{in_mult} to DSD{mult} order {order}, {name}: {k:?}"
+                        "DSD{in_mult} to DSD{mult} {modulator} order {order}, {name}: {k:?}"
                     ));
                 }
             }
