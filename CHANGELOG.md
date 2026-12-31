@@ -27,6 +27,10 @@ All notable changes to this project are listed here. The format follows
   full scale. From 44.1 and 48 kHz input it stays `clip`.
 
 ### Added
+- Optional DSD64 modulator `crfb-dsd64-o8` (`ModulatorKind::CrfbDsd64O8`, `DSDUP_MODULATOR_CRFB_DSD64_O8`) for less noise
+  in the audio band: CRFB order 8, zeros over 0 to 20 kHz, H_inf 1.42, from a committed table. Against the default
+  `crfb-dsd64-h144`: dynamic range to 20 kHz 137.5 instead of 132.1 dB, THD+N of a 1 kHz tone −131.4 instead of −125.6 dB, and
+  7 to 10 dB more noise from 20 to 50 kHz with a tone or in silence. The command uses the soft bound with it. Refused outside DSD64. No default changes.
 - Modulator `search4-n9` for DSD64 and DSD128 (`ModulatorKind::Search4N9`, `DSDUP_MODULATOR_SEARCH4_N9`), an option for the lowest noise: a
   noise filter of order 9 made for a search that keeps the 4 cheapest paths. Against the default `crfb-dsd64-h144` (audioproof,
   44.1 kHz) at DSD64: THD+N of a 1 kHz tone about −133.7 instead of −125.6 dB, dynamic range about 134.6 instead of 132.1 dB. With a tone it has

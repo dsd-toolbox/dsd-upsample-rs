@@ -129,7 +129,7 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 5] = [
+const MODULATORS: [Entry; 6] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb",
@@ -164,6 +164,14 @@ const MODULATORS: [Entry; 5] = [
     },
     Entry {
         kind: Kind::Modulator,
+        name: "crfb-dsd64-o8",
+        description: "DSD64 only: CRFB order 8, audio-band zeros 0 to 20 kHz, H_inf 1.42; less noise in the audio band than crfb-dsd64-h144, more from 20 to 50 kHz; the order option does not apply; the command uses the soft bound",
+        source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
+        figures: "docs/quality.md",
+        gate_exception: None,
+    },
+    Entry {
+        kind: Kind::Modulator,
         name: "search4-n9",
         description: "DSD64 and DSD128 only: a search over 4 paths with a CRFB filter of order 9 made for it, H_inf 1.70 and 1.55; less noise up to 100 kHz, slower; the order option does not apply; made for the soft bound",
         source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005; the M-algorithm (PROVENANCE.md)",
@@ -185,6 +193,8 @@ pub enum ModulatorKind {
     CrfbDsd64H144,
     /// DSD128-only CRFB order 7 with audio-band zeros (0 to 20 kHz) and H_inf 1.44.
     CrfbDsd128H144,
+    /// DSD64-only CRFB order 8 with audio-band zeros (0 to 20 kHz) and H_inf 1.42.
+    CrfbDsd64O8,
     /// Search over 4 paths with a CRFB filter of order 9, for DSD64 (H_inf 1.70) and DSD128 (1.55) only.
     Search4N9,
 }
@@ -196,6 +206,7 @@ impl ModulatorKind {
         ModulatorKind::SecondOrder,
         ModulatorKind::CrfbDsd64H144,
         ModulatorKind::CrfbDsd128H144,
+        ModulatorKind::CrfbDsd64O8,
         ModulatorKind::Search4N9,
     ];
 
@@ -206,6 +217,7 @@ impl ModulatorKind {
             ModulatorKind::SecondOrder => "second-order",
             ModulatorKind::CrfbDsd64H144 => "crfb-dsd64-h144",
             ModulatorKind::CrfbDsd128H144 => "crfb-dsd128-h144",
+            ModulatorKind::CrfbDsd64O8 => "crfb-dsd64-o8",
             ModulatorKind::Search4N9 => "search4-n9",
         }
     }
@@ -214,7 +226,7 @@ impl ModulatorKind {
     /// DSD64), the lowest first, or `None` for one that takes every rate.
     pub fn only_rates(self) -> Option<&'static [u32]> {
         match self {
-            ModulatorKind::CrfbDsd64H144 => Some(&[64]),
+            ModulatorKind::CrfbDsd64H144 | ModulatorKind::CrfbDsd64O8 => Some(&[64]),
             ModulatorKind::CrfbDsd128H144 => Some(&[128]),
             ModulatorKind::Search4N9 => Some(&[64, 128]),
             ModulatorKind::Crfb | ModulatorKind::SecondOrder => None,

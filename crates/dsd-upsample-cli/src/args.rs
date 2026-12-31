@@ -400,14 +400,16 @@ fn order_or_limit(a: &Args, preset: Option<&Preset>) -> bool {
 /// at any gain the command accepts (docs/quality.md, "The DSD64 modulator").
 const CLIP_MAX_RATE: u32 = 48_000;
 
-/// The settings for one input. Without `--bound`, `crfb-dsd128-h144` and `search4-n9` get the soft bound,
-/// and so does `crfb-dsd64-h144`, except from PCM at 44.1 and 48 kHz. `in_rate` is `None` when the rate
+/// The settings for one input. Without `--bound`, `crfb-dsd128-h144`, `crfb-dsd64-o8` and `search4-n9`
+/// get the soft bound, and so does `crfb-dsd64-h144`, except from PCM at 44.1 and 48 kHz. `in_rate` is `None` when the rate
 /// could not be read: then the soft bound, which is stable at every rate.
 pub(crate) fn for_input(a: &Args, o: &Options, in_rate: Option<u32>) -> Options {
     let mut o = o.clone();
     let soft = match o.modulator {
         ModulatorKind::CrfbDsd64H144 => in_rate.is_none_or(|r| r > CLIP_MAX_RATE),
-        ModulatorKind::CrfbDsd128H144 | ModulatorKind::Search4N9 => true,
+        ModulatorKind::CrfbDsd128H144 | ModulatorKind::CrfbDsd64O8 | ModulatorKind::Search4N9 => {
+            true
+        }
         _ => false,
     };
     if let (true, None, Output::Dsd { mult }) = (soft, a.get("bound"), o.output) {
@@ -699,6 +701,14 @@ mod tests {
             }
             let clip = &["x", "--rate", "128", "--bound", "clip"][..];
             assert_eq!(get(clip, None, rate), (h144, InputBound::Clip));
+        }
+        // `crfb-dsd64-o8` is chosen by name only, with the soft bound from every input
+        let soft = InputBound::default_soft(64, dsd_upsample::DEFAULT_INPUT_LIMIT);
+        let o8 = &["x", "--rate", "64", "--modulator", "crfb-dsd64-o8"][..];
+        for rate in [Some(44_100), Some(48_000), Some(352_800), None] {
+            assert_eq!(get(o8, None, rate), (ModulatorKind::CrfbDsd64O8, soft));
+            let clip = [o8, &["--bound", "clip"][..]].concat();
+            assert_eq!(get(&clip, None, rate).1, InputBound::Clip);
         }
         // the soft bound follows the limit
         let own = &["x", "--rate", "64", "--modulator", "crfb-dsd64-h144"][..];

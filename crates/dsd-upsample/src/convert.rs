@@ -99,10 +99,9 @@ pub struct Options {
     pub filter: FilterPreset,
     /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
     /// output byte-identical to releases before this field. DSD output only. The
-    /// `second-order`, `crfb-dsd64-h144`, `crfb-dsd128-h144` and `search4-n9` modulators ignore
-    /// [`Options::order`]; `crfb-dsd64-h144` supports DSD64 output only,
-    /// `crfb-dsd128-h144` DSD128 output only and `search4-n9` these two. It is made for
-    /// [`InputBound::Soft`] ([`InputBound::default_soft`]).
+    /// other modulators ignore [`Options::order`]; `crfb-dsd64-h144` and `crfb-dsd64-o8`
+    /// support DSD64 output only, `crfb-dsd128-h144` DSD128 output only and `search4-n9` these
+    /// two. `search4-n9` is made for [`InputBound::Soft`] ([`InputBound::default_soft`]).
     pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
@@ -1102,6 +1101,7 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     let table = match opts.modulator {
         ModulatorKind::CrfbDsd64H144 => &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144,
         ModulatorKind::CrfbDsd128H144 => &dsd_dsp::dsd128_h144_table::MOD_DSD128_A7_H144,
+        ModulatorKind::CrfbDsd64O8 => &dsd_dsp::dsd64_o8_table::MOD_DSD64_A8_H142,
         ModulatorKind::Search4N9 if mult == 128 => &dsd_dsp::search::MOD_DSD128_N9,
         ModulatorKind::Search4N9 => &dsd_dsp::search::MOD_DSD64_N9,
         m => {
@@ -1559,7 +1559,8 @@ pub(crate) fn build_range(
             modulator: match opts.modulator {
                 ModulatorKind::Crfb
                 | ModulatorKind::CrfbDsd64H144
-                | ModulatorKind::CrfbDsd128H144 => Shaper::Crfb(
+                | ModulatorKind::CrfbDsd128H144
+                | ModulatorKind::CrfbDsd64O8 => Shaper::Crfb(
                     Modulator::new(table, limit)
                         .for_rate(mult)
                         .with_bound(opts.input_bound),
@@ -2438,19 +2439,21 @@ mod gate {
     }
 
     #[test]
-    fn crfb_dsd64_h144_is_dsd64_only_and_ignores_order() {
+    fn dsd64_modulators_are_dsd64_only_and_ignore_order() {
         for mult in [64, 128, 256, 512, 1024] {
             let mut o = Options::new(Output::Dsd { mult });
-            o.modulator = ModulatorKind::CrfbDsd64H144;
             o.order = 8;
-            if mult == 64 {
-                assert!(o.validate().is_ok(), "DSD64 must accept crfb-dsd64-h144");
-            } else {
-                let err = o.validate().unwrap_err().to_string();
-                assert!(
-                    err.contains("crfb-dsd64-h144") && err.contains("DSD64"),
-                    "DSD{mult}: {err}"
-                );
+            for m in [ModulatorKind::CrfbDsd64H144, ModulatorKind::CrfbDsd64O8] {
+                o.modulator = m;
+                if mult == 64 {
+                    assert!(o.validate().is_ok(), "DSD64 must accept {m}");
+                } else {
+                    let err = o.validate().unwrap_err().to_string();
+                    assert!(
+                        err.contains(m.name()) && err.contains("DSD64"),
+                        "DSD{mult}: {err}"
+                    );
+                }
             }
         }
         let mut p = Options::new(Output::Pcm(PcmRate::Hz352800));
@@ -2485,6 +2488,10 @@ mod gate {
         assert!(!a.is_empty());
         assert_eq!(a, b);
         assert_ne!(a, d);
+        let o8 = run_one(ModulatorKind::CrfbDsd64O8, 5);
+        assert_eq!(o8, run_one(ModulatorKind::CrfbDsd64O8, 6));
+        assert_ne!(o8, a);
+        assert_ne!(o8, run_one(ModulatorKind::Crfb, 8));
     }
 
     #[test]
