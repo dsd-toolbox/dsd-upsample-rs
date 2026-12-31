@@ -135,19 +135,19 @@ fn higher(a: f64, b: f64) -> f64 {
     }
 }
 
-/// One value for each of the four resonators, in two pairs.
+/// One value for each of the four resonators: the first and the third, the second and the fourth.
+/// The state that goes into the second and the fourth resonator is then a pair as it was written.
 type Four = [Pair; 2];
 
 fn four(f: impl Fn(usize) -> f64) -> Four {
-    [Pair([f(0), f(1)]), Pair([f(2), f(3)])]
+    [Pair([f(0), f(2)]), Pair([f(1), f(3)])]
 }
 
-/// The states of one path, in the order the update works on them: the first and the second state
-/// of the four resonators, and the state before each resonator. That is the first integrator, and
-/// again the second state of the first three: kept twice, so that a read never spans two writes.
+/// The states of one path, in the order the update works on them: the first integrator (and a 0),
+/// then the first and the second state of the four resonators.
 #[derive(Clone, Copy, Debug, Default)]
 struct States {
-    before: Four,
+    first: Pair,
     p: Four,
     q: Four,
 }
@@ -156,8 +156,7 @@ struct States {
 /// the quantiser, so a state gets `a * (u - v)` from the input `u` and the bit `v`.
 #[derive(Clone, Copy, Debug)]
 struct Coeffs {
-    /// Of the first integrator, and 0 for the three copies beside it.
-    before: Four,
+    first: Pair,
     ap: Four,
     aq: Four,
     g: Four,
@@ -223,7 +222,7 @@ impl SearchModulator {
         );
         SearchModulator {
             c: Coeffs {
-                before: [Pair([a[0], 0.0]), Pair::default()],
+                first: Pair([a[0], 0.0]),
                 ap: four(|r| a[2 * r + 1]),
                 aq: four(|r| a[2 * r + 2]),
                 g: four(|r| g[r]),
@@ -298,7 +297,7 @@ impl SearchModulator {
             let mut peak = Pair::default();
             for (k, &key) in keys.iter().enumerate() {
                 let n = step(&s.x[now][from(key)], &add[(key & 1) as usize], &c);
-                for x in [n.before[0], n.p[0], n.p[1], n.q[0], n.q[1]] {
+                for x in [n.first, n.p[0], n.p[1], n.q[0], n.q[1]] {
                     peak = peak.max(x.abs());
                 }
                 s.x[now ^ 1][k] = n;
@@ -374,7 +373,7 @@ fn drive(c: &Coeffs, d: f64) -> States {
     let d = Pair::both(d);
     let of = |a: &Four| [a[0] * d, a[1] * d];
     States {
-        before: of(&c.before),
+        first: c.first * d,
         p: of(&c.ap),
         q: of(&c.aq),
     }
@@ -384,15 +383,14 @@ fn drive(c: &Coeffs, d: f64) -> States {
 /// old state of the one before it.
 #[inline(always)]
 fn step(x: &States, add: &States, c: &Coeffs) -> States {
-    let p = |h: usize| ((x.p[h] + c.cp[h] * x.before[h]) - c.g[h] * x.q[h]) + add.p[h];
+    let before = [Pair([x.first.0[0], x.q[1].0[0]]), x.q[0]];
+    let p = |h: usize| ((x.p[h] + c.cp[h] * before[h]) - c.g[h] * x.q[h]) + add.p[h];
     let p = [p(0), p(1)];
     let q = |h: usize| (x.q[h] + add.q[h]) + c.cq[h] * p[h];
-    let q = [q(0), q(1)];
-    let first = x.before[0].0[0] + add.before[0].0[0];
     States {
-        before: [Pair([first, q[0].0[0]]), Pair([q[0].0[1], q[1].0[0]])],
+        first: x.first + add.first,
         p,
-        q,
+        q: [q(0), q(1)],
     }
 }
 
@@ -403,7 +401,9 @@ fn step(x: &States, add: &States, c: &Coeffs) -> States {
 fn clip(s: &mut Paths, best: usize) -> bool {
     let mut hit = [false; K];
     for (k, x) in s.x[s.now & 1].iter_mut().enumerate() {
-        let all = x.before.iter_mut().chain(&mut x.p).chain(&mut x.q);
+        let all = std::iter::once(&mut x.first)
+            .chain(&mut x.p)
+            .chain(&mut x.q);
         for x in all.flat_map(|x| &mut x.0) {
             hit[k] |= x.abs() > STATE_CLIP;
             *x = x.clamp(-STATE_CLIP, STATE_CLIP);
@@ -551,24 +551,20 @@ mod tests {
     #[test]
     fn legal_signals_leave_the_states_at_half_the_clip() {
         let n = if cfg!(miri) { 300 } else { 500_000 };
-        let mut peak = [0.0f64; N];
+        let mut peak = 0.0f64;
         for amp in [0.0, 0.25, 0.5] {
             let mut m = SearchModulator::new(&MOD_DSD64_N9, 0.51);
             for u in sine(amp, 1000.0, n).chunks(16) {
                 m.run(u, &mut |_| {});
                 let best = m.paths.cost.iter().position(|&q| q == 0.0).unwrap();
                 let x = m.paths.x[m.paths.now][best];
-                let resonators = x.p.iter().chain(&x.q).flat_map(|x| x.0);
-                for (p, x) in peak
-                    .iter_mut()
-                    .zip(std::iter::once(x.before[0].0[0]).chain(resonators))
-                {
-                    *p = p.max(x.abs());
+                for x in [x.first, x.p[0], x.p[1], x.q[0], x.q[1]] {
+                    peak = peak.max(x.abs().0[0]).max(x.abs().0[1]);
                 }
             }
             assert_eq!((m.counters.clipped, m.counters.resets), (0, 0), "{amp}");
         }
-        assert!(peak.iter().all(|&p| p <= 0.5 * STATE_CLIP), "{peak:?}");
+        assert!(peak <= 0.5 * STATE_CLIP, "{peak}");
     }
 
     /// An input far over the limit clips the states and resets them, and the loop recovers.
