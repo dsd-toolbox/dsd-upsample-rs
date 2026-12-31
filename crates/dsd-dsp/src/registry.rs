@@ -201,7 +201,7 @@ pub enum ModulatorKind {
 
 impl ModulatorKind {
     /// Every kind, the default first; the same order as [`modulators`].
-    pub const ALL: [ModulatorKind; 5] = [
+    pub const ALL: [ModulatorKind; 6] = [
         ModulatorKind::Crfb,
         ModulatorKind::SecondOrder,
         ModulatorKind::CrfbDsd64H144,
