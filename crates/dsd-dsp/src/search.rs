@@ -63,14 +63,37 @@ pub static MOD_DSD64_N9: ModTable = ModTable {
     ],
 };
 
-/// One value of each path.
-type Lanes = [f64; K];
+/// The states of one path, in the order the update works on them: the first integrator, then
+/// the first and the second state of the four resonators.
+#[derive(Clone, Copy, Debug, Default)]
+struct States {
+    x0: f64,
+    p: [f64; N / 2],
+    q: [f64; N / 2],
+}
 
-/// The state of the search: the paths, by state variable and then by path.
+/// The coefficients in the order of [`States`].
+#[derive(Clone, Copy, Debug, Default)]
+struct Coeffs {
+    a: States,
+    b: States,
+    /// Input to the quantiser.
+    direct: f64,
+    g: [f64; N / 2],
+    /// Gain into the first and into the second state of each resonator.
+    cp: [f64; N / 2],
+    cq: [f64; N / 2],
+    /// Last state to the quantiser.
+    last: f64,
+}
+
+/// The state of the search.
 #[derive(Clone, Copy, Debug)]
 struct Paths {
-    x: [Lanes; N],
-    cost: Lanes,
+    /// The states of the paths now (`x[now]`) and room for the next ones.
+    x: [[States; K]; 2],
+    now: usize,
+    cost: [f64; K],
     /// The bits each path chose, the newest in bit 0.
     hist: [u64; K],
 }
@@ -79,7 +102,8 @@ impl Paths {
     /// One path at rest with the choices `hist`; the others can never win.
     fn start(hist: u64) -> Paths {
         Paths {
-            x: [[0.0; K]; N],
+            x: [[States::default(); K]; 2],
+            now: 0,
             cost: [0.0, DEAD, DEAD, DEAD],
             hist: [hist; K],
         }
@@ -95,10 +119,7 @@ impl Paths {
 #[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct SearchModulator {
-    a: [f64; N],
-    g: [f64; N / 2],
-    b: [f64; N + 1],
-    c: [f64; N],
+    c: Coeffs,
     paths: Paths,
     /// Samples still to come before the first bit goes out.
     wait: u32,
@@ -113,11 +134,23 @@ pub struct SearchModulator {
 impl SearchModulator {
     /// A modulator from a coefficient table of order 9, hard-limiting its input to `limit`.
     pub fn new(t: &ModTable, limit: f64) -> SearchModulator {
-        let mut m = SearchModulator {
-            a: [0.0; N],
-            g: [0.0; N / 2],
-            b: [0.0; N + 1],
-            c: [0.0; N],
+        let (a, g, b, c) = (f64s(t.a), f64s(t.g), f64s(t.b), f64s(t.c));
+        assert_eq!((t.order, a.len(), g.len()), (N, N, N / 2));
+        let states = |v: &[f64]| States {
+            x0: v[0],
+            p: std::array::from_fn(|r| v[2 * r + 1]),
+            q: std::array::from_fn(|r| v[2 * r + 2]),
+        };
+        SearchModulator {
+            c: Coeffs {
+                a: states(&a),
+                b: states(&b),
+                direct: b[N],
+                g: std::array::from_fn(|r| g[r]),
+                cp: std::array::from_fn(|r| c[2 * r]),
+                cq: std::array::from_fn(|r| c[2 * r + 1]),
+                last: c[N - 1],
+            },
             paths: Paths::start(0),
             wait: DECISION_DELAY,
             limit,
@@ -125,12 +158,7 @@ impl SearchModulator {
             run: 0,
             reset_run: RESET_RUN,
             counters: Counters::default(),
-        };
-        m.a.copy_from_slice(&f64s(t.a));
-        m.g.copy_from_slice(&f64s(t.g));
-        m.b.copy_from_slice(&f64s(t.b));
-        m.c.copy_from_slice(&f64s(t.c));
-        m
+        }
     }
 
     /// Sets the clipped-state run that triggers a reset for DSD at `44.1 kHz x mult`.
@@ -159,51 +187,52 @@ impl SearchModulator {
     }
 
     fn search(&mut self, u: &[f64], emit: &mut impl FnMut(bool)) {
-        let (a, g, b, c) = (self.a, self.g, self.b, self.c);
+        let c = self.c;
         let mut s = self.paths;
         for &u in u {
-            let (from, v, cost) = choose(&s, c[N - 1], b[N] * u);
-            let mut hist = [0u64; K];
+            let now = s.now & 1;
+            let last = std::array::from_fn(|k| s.x[now][k].q[N / 2 - 1]);
+            let (keys, best) = choose(&last, &s.cost, c.last, c.direct * u);
+
+            // The bit that goes out, and the costs. Nothing here waits for the update below.
+            let chosen = |key: u64| (s.hist[from(key)] << 1) | (key & 1);
+            let out = (chosen(best) >> DECISION_DELAY) & 1;
+            let low = cost(best);
+            let hist = keys.map(chosen);
             for k in 0..K {
-                hist[k] = (s.hist[from[k]] << 1) | u64::from(v[k] > 0.0);
+                let agrees = (hist[k] >> DECISION_DELAY) & 1 == out;
+                let q = cost(keys[k]) - low;
+                // before the first bit goes out all choices of that time are 0 and agree
+                s.cost[k] = if agrees { q } else { DEAD };
             }
             s.hist = hist;
-            s.cost = cost;
-            s.x = step(&s.x, &from, &v, u, &a, &g, &b, &c);
-
-            let mut peak = [0.0f64; K];
-            for x in &s.x {
-                for k in 0..K {
-                    let m = x[k].abs();
-                    peak[k] = if m > peak[k] { m } else { peak[k] };
-                }
-            }
-            let hit = peak.map(|p| p > STATE_CLIP);
-            let any = hit[0] | hit[1] | hit[2] | hit[3];
-            if any {
-                clip(&mut s, &hit);
-            }
-
-            let best = cheapest(&s.cost);
-            let low = s.cost[best];
-            let bit = (s.hist[best] >> DECISION_DELAY) & 1;
             if self.wait == 0 {
-                emit(bit == 1);
-                for k in 0..K {
-                    let agrees = (s.hist[k] >> DECISION_DELAY) & 1 == bit;
-                    s.cost[k] = if agrees { s.cost[k] - low } else { DEAD };
-                }
+                emit(out == 1);
             } else {
                 self.wait -= 1;
-                for q in &mut s.cost {
-                    *q -= low;
-                }
             }
 
-            if any && hit[best] {
+            // The new states for either bit differ only by what the input and the bit add.
+            let add = [drive(&c, u, -1.0), drive(&c, u, 1.0)];
+            let mut peak = [0.0f64; N / 2];
+            let mut peak0 = 0.0f64;
+            for (k, &key) in keys.iter().enumerate() {
+                let n = step(&s.x[now][from(key)], &add[(key & 1) as usize], &c);
+                peak0 = larger(peak0, n.x0);
+                for r in 0..N / 2 {
+                    peak[r] = larger(larger(peak[r], n.p[r]), n.q[r]);
+                }
+                s.x[now ^ 1][k] = n;
+            }
+            s.now = now ^ 1;
+
+            let clipped = peak.iter().fold(peak0, |a, &b| if b > a { b } else { a }) > STATE_CLIP
+                && clip(&mut s, keys.iter().position(|&k| k == best).unwrap_or(0));
+            if clipped {
                 self.counters.clipped += 1;
                 self.run += 1;
                 if self.run >= self.reset_run {
+                    let best = keys.iter().position(|&k| k == best).unwrap_or(0);
                     s = Paths::start(s.hist[best]);
                     self.run = 0;
                     self.counters.resets += 1;
@@ -216,34 +245,48 @@ impl SearchModulator {
     }
 }
 
-/// The 4 cheapest of the 8 extensions: the path each comes from, its new bit as +1 or -1, and
-/// its cost. `last * x[N - 1] + direct` is a path's quantiser input.
-///
-/// The number of a candidate takes the place of the lowest bits of its cost, so that one integer
-/// orders by cost and then by number; costs are never negative, and there their bit patterns
-/// have the order of their values.
+/// The path a candidate of [`choose`] comes from; its new bit is bit 0 of the key.
 #[inline(always)]
-fn choose(s: &Paths, last: f64, direct: f64) -> ([usize; K], Lanes, Lanes) {
+fn from(key: u64) -> usize {
+    ((key & TAG) >> 1) as usize
+}
+
+/// The cost of a candidate.
+#[inline(always)]
+fn cost(key: u64) -> f64 {
+    f64::from_bits(key & !TAG)
+}
+
+#[inline(always)]
+fn larger(peak: f64, x: f64) -> f64 {
+    let m = x.abs();
+    if m > peak {
+        m
+    } else {
+        peak
+    }
+}
+
+/// The 4 cheapest of the 8 extensions of the paths, and the cheapest of all. `last * x + direct`
+/// is a path's quantiser input, `x` its last state.
+///
+/// A candidate is one integer: its cost with its number in place of the lowest bits. That orders
+/// by cost and then by number, because costs are never negative and there bit patterns have the
+/// order of their values.
+#[inline(always)]
+fn choose(x: &[f64; K], costs: &[f64; K], last: f64, direct: f64) -> ([u64; K], u64) {
     let mut plus = [0u64; K];
     let mut minus = [0u64; K];
     for k in 0..K {
-        let y = last * s.x[N - 1][k] + direct;
+        let y = last * x[k] + direct;
         let (p, m) = (y - 1.0, y + 1.0);
-        plus[k] = ((s.cost[k] + p * p).to_bits() & !TAG) | (2 * k + 1) as u64;
-        minus[k] = ((s.cost[k] + m * m).to_bits() & !TAG) | (2 * k) as u64;
+        plus[k] = ((costs[k] + p * p).to_bits() & !TAG) | (2 * k + 1) as u64;
+        minus[k] = ((costs[k] + m * m).to_bits() & !TAG) | (2 * k) as u64;
     }
     let (p, m) = (sort4(plus), sort4(minus));
-    let mut from = [0usize; K];
-    let mut v = [0.0; K];
-    let mut cost = [0.0; K];
-    for k in 0..K {
-        // the smaller half of two sorted lists: each against the other one turned round
-        let key = p[k].min(m[K - 1 - k]);
-        from[k] = ((key & TAG) >> 1) as usize;
-        v[k] = if key & 1 == 1 { 1.0 } else { -1.0 };
-        cost[k] = f64::from_bits(key & !TAG);
-    }
-    (from, v, cost)
+    // the smaller half of two sorted lists: each against the other one turned round
+    let keys = std::array::from_fn(|k| p[k].min(m[K - 1 - k]));
+    (keys, p[0].min(m[0]))
 }
 
 /// Sorts four numbers without a branch.
@@ -256,63 +299,47 @@ fn sort4(v: [u64; 4]) -> [u64; 4] {
     [lo, x.min(y), x.max(y), hi]
 }
 
-/// The path with the lowest cost, the first of equals.
+/// What the input `u` and the bit `v` (+1 or -1) add to the states.
 #[inline(always)]
-fn cheapest(cost: &Lanes) -> usize {
-    let two = |i: usize, j: usize| if cost[j] < cost[i] { j } else { i };
-    two(two(0, 1), two(2, 3))
+fn drive(c: &Coeffs, u: f64, v: f64) -> States {
+    States {
+        x0: c.b.x0 * u - c.a.x0 * v,
+        p: std::array::from_fn(|r| c.b.p[r] * u - c.a.p[r] * v),
+        q: std::array::from_fn(|r| c.b.q[r] * u - c.a.q[r] * v),
+    }
 }
 
-/// The CRFB update of [`crate::modulator`] for all paths: path `k` goes on from path `from[k]`
-/// with the bit `v[k]`.
+/// The CRFB update of [`crate::modulator`] for one path, all resonators at once: each reads the
+/// old state of the one before it.
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
-fn step(
-    old: &[Lanes; N],
-    from: &[usize; K],
-    v: &Lanes,
-    u: f64,
-    a: &[f64; N],
-    g: &[f64; N / 2],
-    b: &[f64; N + 1],
-    c: &[f64; N],
-) -> [Lanes; N] {
-    let mut x = [[0.0; K]; N];
-    for (x, old) in x.iter_mut().zip(old) {
-        for k in 0..K {
-            x[k] = old[from[k] & (K - 1)];
-        }
+fn step(x: &States, add: &States, c: &Coeffs) -> States {
+    let (p, q) = (x.p, x.q);
+    let before = [x.x0, q[0], q[1], q[2]];
+    let t: [f64; N / 2] =
+        std::array::from_fn(|r| ((p[r] + c.cp[r] * before[r]) - c.g[r] * q[r]) + add.p[r]);
+    States {
+        x0: x.x0 + add.x0,
+        p: t,
+        q: std::array::from_fn(|r| (q[r] + add.q[r]) + c.cq[r] * t[r]),
     }
-    let mut n = [[0.0; K]; N];
-    for k in 0..K {
-        n[0][k] = x[0][k] + (b[0] * u - a[0] * v[k]);
-    }
-    for (r, &g) in g.iter().enumerate() {
-        let (p, q) = (2 * r + 1, 2 * r + 2);
-        let (up, uq) = (b[p] * u, b[q] * u);
-        for k in 0..K {
-            let t = ((x[p][k] + c[p - 1] * x[p - 1][k]) - g * x[q][k]) + (up - a[p] * v[k]);
-            n[p][k] = t;
-            n[q][k] = (x[q][k] + (uq - a[q] * v[k])) + c[p] * t;
-        }
-    }
-    n
 }
 
-/// Clips the states of the paths of `hit` and makes these paths dear.
+/// Clips the states and makes the paths dear in which that changed something; whether path
+/// `best` is one of them.
 #[cold]
 #[inline(never)]
-fn clip(s: &mut Paths, hit: &[bool; K]) {
-    for x in &mut s.x {
-        for x in x.iter_mut() {
+fn clip(s: &mut Paths, best: usize) -> bool {
+    let mut hit = [false; K];
+    for (k, x) in s.x[s.now & 1].iter_mut().enumerate() {
+        for x in std::iter::once(&mut x.x0).chain(&mut x.p).chain(&mut x.q) {
+            hit[k] |= x.abs() > STATE_CLIP;
             *x = x.clamp(-STATE_CLIP, STATE_CLIP);
         }
-    }
-    for (q, &hit) in s.cost.iter_mut().zip(hit) {
-        if hit {
-            *q += CLIP_PENALTY;
+        if hit[k] {
+            s.cost[k] += CLIP_PENALTY;
         }
     }
+    hit[best]
 }
 
 impl crate::registry::BitModulator for SearchModulator {
@@ -373,10 +400,10 @@ mod tests {
                     let e = (c[N - 1] * p.x[N - 1] + b[N] * u) - v;
                     let mut x = p.x;
                     x[0] = p.x[0] + (b[0] * u - a[0] * v);
-                    for r in 0..N / 2 {
+                    for (r, &g) in g.iter().enumerate() {
                         let (i, j) = (2 * r + 1, 2 * r + 2);
-                        x[i] = ((p.x[i] + c[i - 1] * p.x[i - 1]) - g[r] * p.x[j])
-                            + (b[i] * u - a[i] * v);
+                        x[i] =
+                            ((p.x[i] + c[i - 1] * p.x[i - 1]) - g * p.x[j]) + (b[i] * u - a[i] * v);
                         x[j] = (p.x[j] + (b[j] * u - a[j] * v)) + c[i] * x[i];
                     }
                     assert!(x.iter().all(|x| x.abs() <= STATE_CLIP), "clipped at {t}");
@@ -453,9 +480,13 @@ mod tests {
             let mut m = SearchModulator::new(&MOD_DSD64_N9, 0.51);
             for u in sine(amp, 1000.0, n).chunks(16) {
                 m.run(u, &mut |_| {});
-                let best = cheapest(&m.paths.cost);
-                for (p, x) in peak.iter_mut().zip(&m.paths.x) {
-                    *p = p.max(x[best].abs());
+                let best = m.paths.cost.iter().position(|&q| q == 0.0).unwrap();
+                let x = m.paths.x[m.paths.now][best];
+                for (p, x) in peak
+                    .iter_mut()
+                    .zip(std::iter::once(&x.x0).chain(&x.p).chain(&x.q))
+                {
+                    *p = p.max(x.abs());
                 }
             }
             assert_eq!((m.counters.clipped, m.counters.resets), (0, 0), "{amp}");
@@ -486,26 +517,23 @@ mod tests {
             r >> 33
         };
         for _ in 0..if cfg!(miri) { 20 } else { 2000 } {
-            let mut s = Paths::start(0);
-            for k in 0..K {
-                s.x[N - 1][k] = next() as f64 / 1e9 - 1.0;
-                s.cost[k] = next() as f64 / 1e9;
-            }
-            let (from, v, cost) = choose(&s, 1.0, 0.1);
-            let mut got = cost;
-            got.sort_by(f64::total_cmp);
+            let x: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9 - 1.0);
+            let costs: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9);
+            let (keys, best) = choose(&x, &costs, 1.0, 0.1);
             let mut all: Vec<f64> = (0..2 * K)
                 .map(|i| {
-                    let e = s.x[N - 1][i / 2] + 0.1 - if i % 2 == 1 { 1.0 } else { -1.0 };
-                    f64::from_bits((s.cost[i / 2] + e * e).to_bits() & !TAG)
+                    let e = (x[i / 2] + 0.1) - if i % 2 == 1 { 1.0 } else { -1.0 };
+                    f64::from_bits((costs[i / 2] + e * e).to_bits() & !TAG)
                 })
                 .collect();
-            for k in 0..K {
-                let i = 2 * from[k] + usize::from(v[k] > 0.0);
-                assert_eq!(all[i], cost[k]);
+            for key in keys {
+                assert_eq!(all[2 * from(key) + (key & 1) as usize], cost(key));
             }
+            let mut got = keys.map(cost);
+            got.sort_by(f64::total_cmp);
             all.sort_by(f64::total_cmp);
             assert_eq!(got[..], all[..K]);
+            assert_eq!(cost(best), all[0]);
         }
     }
 }
