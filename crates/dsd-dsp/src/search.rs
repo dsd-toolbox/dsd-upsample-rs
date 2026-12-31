@@ -282,13 +282,13 @@ impl SearchModulator {
         for &u in u {
             let now = s.now & 1;
             let y = std::array::from_fn(|k| c.last * s.x[now][k].q[1].0[1] + u);
-            let (keys, best) = choose(&y, &s.cost);
+            let keys = choose(&y, &s.cost);
 
             // The bit that goes out, and the costs. Nothing here waits for the update below.
             let chosen = |key: u64| (s.hist[from(key)] << 1) | (key & 1);
             let hist = keys.map(chosen);
-            let out = (hist[best] >> DECISION_DELAY) & 1;
-            let low = cost(keys[best]);
+            let out = (hist[0] >> DECISION_DELAY) & 1;
+            let low = cost(keys[0]);
             for k in 0..K {
                 // All ones for a path that chose another bit. Before the first bit goes out all
                 // choices of that time are 0 and agree.
@@ -310,13 +310,13 @@ impl SearchModulator {
             }
             s.now = now ^ 1;
 
-            // Only the cheapest path can go out, so it is the one that is watched.
-            if s.x[now ^ 1][best].peak() > STATE_CLIP {
+            // Only the cheapest path can go out, so that one, the first, is watched.
+            if s.x[now ^ 1][0].peak() > STATE_CLIP {
                 clip(&mut s);
                 self.counters.clipped += 1;
                 self.run += 1;
                 if self.run >= self.reset_run {
-                    s = Paths::start(s.hist[best]);
+                    s = Paths::start(s.hist[0]);
                     self.run = 0;
                     self.counters.resets += 1;
                 }
@@ -340,13 +340,13 @@ fn cost(key: u64) -> f64 {
     f64::from_bits(key & !TAG)
 }
 
-/// The 4 cheapest of the 8 extensions of the paths, and which of them is the cheapest. `y` are the paths'
+/// The 4 cheapest of the 8 extensions of the paths, the cheapest of all first. `y` are the paths'
 /// quantiser inputs.
 ///
 /// A candidate is one number: its cost, with its number in place of the lowest bits. That orders
 /// by cost and then by number, because costs are never negative.
 #[inline(always)]
-fn choose(y: &[f64; K], costs: &[f64; K]) -> ([u64; K], usize) {
+fn choose(y: &[f64; K], costs: &[f64; K]) -> [u64; K] {
     let tagged = |k: usize| {
         let e = Pair::both(y[k]) + Pair([1.0, -1.0]);
         let q = Pair::both(costs[k]) + e * e;
@@ -358,9 +358,9 @@ fn choose(y: &[f64; K], costs: &[f64; K]) -> ([u64; K], usize) {
     // the bit -1 and the bit +1, each list sorted, both at once
     let v = sort4([tagged(0), tagged(1), tagged(2), tagged(3)]);
     // the smaller half of the two lists: each against the other one turned round
-    let keys: [u64; K] = std::array::from_fn(|k| lower(v[k].0[0], v[K - 1 - k].0[1]).to_bits());
-    // the cheapest of one list or of the other
-    (keys, if keys[0] < keys[K - 1] { 0 } else { K - 1 })
+    let m: [f64; K] = std::array::from_fn(|k| lower(v[k].0[0], v[K - 1 - k].0[1]));
+    // the first is the cheapest of one list, the last that of the other
+    [lower(m[0], m[3]), m[1], m[2], higher(m[0], m[3])].map(f64::to_bits)
 }
 
 /// Sorts four numbers, twice, without a branch.
@@ -589,7 +589,7 @@ mod tests {
         for _ in 0..if cfg!(miri) { 20 } else { 2000 } {
             let x: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9 - 1.0);
             let costs: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9);
-            let (keys, best) = choose(&x, &costs);
+            let keys = choose(&x, &costs);
             let mut all: Vec<f64> = (0..2 * K)
                 .map(|i| {
                     let e = x[i / 2] - if i % 2 == 1 { 1.0 } else { -1.0 };
@@ -603,7 +603,7 @@ mod tests {
             got.sort_by(f64::total_cmp);
             all.sort_by(f64::total_cmp);
             assert_eq!(got[..], all[..K]);
-            assert_eq!(cost(keys[best]), all[0]);
+            assert_eq!(cost(keys[0]), all[0]);
         }
     }
 }
