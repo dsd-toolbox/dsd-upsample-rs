@@ -129,7 +129,7 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 4] = [
+const MODULATORS: [Entry; 5] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb",
@@ -162,6 +162,14 @@ const MODULATORS: [Entry; 4] = [
         figures: "docs/quality.md",
         gate_exception: None,
     },
+    Entry {
+        kind: Kind::Modulator,
+        name: "crfb-dsd64-o8",
+        description: "DSD64 only: CRFB order 8, audio-band zeros 0 to 20 kHz, H_inf 1.42; less noise in the audio band than crfb-dsd64-h144, more from 20 to 50 kHz; the order option does not apply; the command uses the soft bound",
+        source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
+        figures: "docs/quality.md",
+        gate_exception: None,
+    },
 ];
 
 /// A selectable modulator: one per entry of [`modulators`], in the same order.
@@ -177,15 +185,18 @@ pub enum ModulatorKind {
     CrfbDsd64H144,
     /// DSD128-only CRFB order 7 with audio-band zeros (0 to 20 kHz) and H_inf 1.44.
     CrfbDsd128H144,
+    /// DSD64-only CRFB order 8 with audio-band zeros (0 to 20 kHz) and H_inf 1.42.
+    CrfbDsd64O8,
 }
 
 impl ModulatorKind {
     /// Every kind, the default first; the same order as [`modulators`].
-    pub const ALL: [ModulatorKind; 4] = [
+    pub const ALL: [ModulatorKind; 5] = [
         ModulatorKind::Crfb,
         ModulatorKind::SecondOrder,
         ModulatorKind::CrfbDsd64H144,
         ModulatorKind::CrfbDsd128H144,
+        ModulatorKind::CrfbDsd64O8,
     ];
 
     /// The registry name.
@@ -195,6 +206,7 @@ impl ModulatorKind {
             ModulatorKind::SecondOrder => "second-order",
             ModulatorKind::CrfbDsd64H144 => "crfb-dsd64-h144",
             ModulatorKind::CrfbDsd128H144 => "crfb-dsd128-h144",
+            ModulatorKind::CrfbDsd64O8 => "crfb-dsd64-o8",
         }
     }
 
@@ -202,7 +214,7 @@ impl ModulatorKind {
     /// DSD64), or `None` for one that takes every rate.
     pub fn only_rate(self) -> Option<u32> {
         match self {
-            ModulatorKind::CrfbDsd64H144 => Some(64),
+            ModulatorKind::CrfbDsd64H144 | ModulatorKind::CrfbDsd64O8 => Some(64),
             ModulatorKind::CrfbDsd128H144 => Some(128),
             ModulatorKind::Crfb | ModulatorKind::SecondOrder => None,
         }
