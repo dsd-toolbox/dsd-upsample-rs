@@ -129,7 +129,7 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 5] = [
+const MODULATORS: [Entry; 4] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb",
@@ -162,14 +162,6 @@ const MODULATORS: [Entry; 5] = [
         figures: "docs/quality.md",
         gate_exception: None,
     },
-    Entry {
-        kind: Kind::Modulator,
-        name: "crfb-dsd256-h144",
-        description: "DSD256 only: CRFB order 7, zeros over 0 to 20 kHz and at 90 kHz, H_inf 1.44; the order option does not apply; the command's default at DSD256, with the soft bound",
-        source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
-        figures: "docs/quality.md",
-        gate_exception: None,
-    },
 ];
 
 /// A selectable modulator: one per entry of [`modulators`], in the same order.
@@ -185,18 +177,15 @@ pub enum ModulatorKind {
     CrfbDsd64H144,
     /// DSD128-only CRFB order 7 with audio-band zeros (0 to 20 kHz) and H_inf 1.44.
     CrfbDsd128H144,
-    /// DSD256-only CRFB order 7 with zeros over 0 to 20 kHz and at 90 kHz, and H_inf 1.44.
-    CrfbDsd256H144,
 }
 
 impl ModulatorKind {
     /// Every kind, the default first; the same order as [`modulators`].
-    pub const ALL: [ModulatorKind; 5] = [
+    pub const ALL: [ModulatorKind; 4] = [
         ModulatorKind::Crfb,
         ModulatorKind::SecondOrder,
         ModulatorKind::CrfbDsd64H144,
         ModulatorKind::CrfbDsd128H144,
-        ModulatorKind::CrfbDsd256H144,
     ];
 
     /// The registry name.
@@ -206,7 +195,6 @@ impl ModulatorKind {
             ModulatorKind::SecondOrder => "second-order",
             ModulatorKind::CrfbDsd64H144 => "crfb-dsd64-h144",
             ModulatorKind::CrfbDsd128H144 => "crfb-dsd128-h144",
-            ModulatorKind::CrfbDsd256H144 => "crfb-dsd256-h144",
         }
     }
 
@@ -216,7 +204,6 @@ impl ModulatorKind {
         match self {
             ModulatorKind::CrfbDsd64H144 => Some(64),
             ModulatorKind::CrfbDsd128H144 => Some(128),
-            ModulatorKind::CrfbDsd256H144 => Some(256),
             ModulatorKind::Crfb | ModulatorKind::SecondOrder => None,
         }
     }

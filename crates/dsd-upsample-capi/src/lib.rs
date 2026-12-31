@@ -67,7 +67,6 @@ pub const DSDUP_MODULATOR_CRFB: u32 = 0;
 pub const DSDUP_MODULATOR_SECOND_ORDER: u32 = 1;
 pub const DSDUP_MODULATOR_CRFB_DSD64_H144: u32 = 2;
 pub const DSDUP_MODULATOR_CRFB_DSD128_H144: u32 = 3;
-pub const DSDUP_MODULATOR_CRFB_DSD256_H144: u32 = 4;
 
 pub const DSDUP_MAX_CHANNELS: usize = 6;
 
@@ -366,7 +365,6 @@ fn options_of(s: &DsdupSettings) -> Result<Options, Fail> {
             DSDUP_MODULATOR_SECOND_ORDER => ModulatorKind::SecondOrder,
             DSDUP_MODULATOR_CRFB_DSD64_H144 => ModulatorKind::CrfbDsd64H144,
             DSDUP_MODULATOR_CRFB_DSD128_H144 => ModulatorKind::CrfbDsd128H144,
-            DSDUP_MODULATOR_CRFB_DSD256_H144 => ModulatorKind::CrfbDsd256H144,
             v => {
                 return Err(invalid(format!(
                     "modulator {v}: not a DSDUP_MODULATOR_* value"
@@ -1672,8 +1670,6 @@ mod tests {
         assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::CrfbDsd64H144));
         s.modulator = DSDUP_MODULATOR_CRFB_DSD128_H144;
         assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::CrfbDsd128H144));
-        s.modulator = DSDUP_MODULATOR_CRFB_DSD256_H144;
-        assert!(options_of(&s).is_ok_and(|o| o.modulator == ModulatorKind::CrfbDsd256H144));
         for (i, k) in ModulatorKind::ALL.iter().enumerate() {
             s.modulator = i as u32;
             assert!(options_of(&s).is_ok_and(|o| o.modulator == *k));

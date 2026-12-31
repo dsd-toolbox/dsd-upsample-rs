@@ -97,9 +97,6 @@ extern "C" {
 #define DSDUP_MODULATOR_CRFB_DSD128_H144 3 /* DSD128 only, CRFB order 7 H_inf 1.44; order ignored.
                                              Input over full scale can overload it in the same
                                              way, from 352.8 kHz input at the default gain. */
-#define DSDUP_MODULATOR_CRFB_DSD256_H144 4 /* DSD256 only, CRFB order 7 H_inf 1.44, a zero pair at
-                                             90 kHz; order ignored. Input over full scale at a
-                                             raised gain can overload it: check the counters. */
 
 /* Stream input kinds. */
 #define DSDUP_IN_DSD 0
