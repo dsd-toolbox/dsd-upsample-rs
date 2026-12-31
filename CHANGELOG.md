@@ -20,8 +20,8 @@ All notable changes to this project are listed here. The format follows
   44.1 and 48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 166.4 instead of 147.7 dB, dynamic range (A-weighted)
   about 167.5 instead of 149.3 dB, noise floor (A-weighted) about −173.2 instead of −165.3 dBFS. From DSD64 input the source
   sets the figures (SINAD +0.9 dB). Noise from 20 to 100 kHz is lower too. With a tone there is up to 1.2 dB more from 100 kHz
-  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 11 passages of music the error in the audible band is 3.5 to
-  27.6 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
+  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 38 passages of music the error in the audible band is 2.9 to
+  28.1 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
   library and of the C interface stay at order 6.
 - `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
   full scale. From 44.1 and 48 kHz input it stays `clip`.

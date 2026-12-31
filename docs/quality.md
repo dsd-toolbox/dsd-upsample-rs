@@ -486,7 +486,8 @@ File reading and writing, and the DSD64 filters behind `--cutoff` and PCM output
   the check allows −140 dBFS. The new default stays clean on every test signal because loud input from above 48 kHz goes
   through the soft bound. An `--order` or `--limit` keeps `crfb`, and `--order 6` gives the earlier bytes.
 - **At DSD128 the command's default is `crfb-dsd128-h144`** (after 0.4.2). It has less noise than order 6 in the audio band
-  and also from 20 to 100 kHz, and it met every limit that was written down before the first measurement
+  and also from 20 to 100 kHz, and in everything measured so far it met the limits written down before the first
+  measurement. Five passages of music are still to be measured before the next release
   ([limits and results](research/quality-directions.md#experiment-4-a-better-noise-filter-at-dsd128)). `--order 7` was no
   such gain: its table has H_inf 1.36 and 5 dB more noise from 50 to 100 kHz than order 6. The noise of order 6 in the
   audio band was already below that of any 24-bit source. The new default always uses the soft bound. An `--order` or
