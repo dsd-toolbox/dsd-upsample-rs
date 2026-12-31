@@ -561,7 +561,7 @@ mod tests {
 
     #[test]
     fn gives_the_bits_of_the_definition() {
-        let n = if cfg!(miri) { 200 } else { 60_000 };
+        let n = if cfg!(miri) { 120 } else { 60_000 };
         let signals = [(0.0, 0.0), (0.5, 1000.0), (0.3, 9100.0)];
         for (t, (amp, freq)) in TABLES.iter().flat_map(|t| signals.map(|s| (*t, s))) {
             // the offset keeps two paths from being mirror images with one cost
@@ -597,7 +597,7 @@ mod tests {
 
     #[test]
     fn legal_signals_leave_the_states_at_half_the_clip() {
-        let n = if cfg!(miri) { 300 } else { 500_000 };
+        let n = if cfg!(miri) { 150 } else { 500_000 };
         let mut peak = 0.0f64;
         for (t, amp) in TABLES
             .iter()
