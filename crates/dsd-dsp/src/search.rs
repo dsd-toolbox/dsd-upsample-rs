@@ -556,8 +556,7 @@ mod tests {
             let mut m = SearchModulator::new(&MOD_DSD64_N9, 0.51);
             for u in sine(amp, 1000.0, n).chunks(16) {
                 m.run(u, &mut |_| {});
-                let best = m.paths.cost.iter().position(|&q| q == 0.0).unwrap();
-                let x = m.paths.x[m.paths.now][best];
+                let x = m.paths.x[m.paths.now][0];
                 peak = peak.max(x.peak());
             }
             assert_eq!((m.counters.clipped, m.counters.resets), (0, 0), "{amp}");
