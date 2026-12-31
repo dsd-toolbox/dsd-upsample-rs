@@ -429,6 +429,31 @@ bound; the others are whole conversions, both with the soft bound.
 - **One code path.** The code uses no CPU-specific instructions, so the time and the bytes do not depend on AVX2 being there.
 - **Not measured:** passages from complete albums; listening; the same design at DSD128.
 
+## Experiment 6: the same construction at DSD128
+
+Experiment 5 with the DSD128 modulator as the reference: a filter of order 9 made for the search with 4 paths, zeros over 0 to
+20 kHz and one or two zero pairs above them. At DSD128 the audio band is already below what a 24-bit file holds, so the aim here is less
+noise from 20 to 100 kHz.
+
+**Limits**, written on 31 December 2026 before the first measurement at DSD128. The reference is the default at DSD128,
+`crfb-dsd128-h144`, with the soft bound, the same input and the same gain. "Noise" is read from the bit stream.
+
+1. **Audio band** (20 Hz to 20 kHz): SINAD with 1 kHz at 0 and at −6 dB SACD at most 1 dB lower. On no passage of real music more than
+   0.5 dB more error. The strongest idle line (silence, and DC at −40, −60 and −80 dB SACD) at most −180 dBFS.
+2. **20 to 50 kHz:** at most 1 dB more noise with a tone at 0, −6 and −60 dB SACD and in the quiet parts of every passage.
+3. **50 to 100 kHz:** with the same tones at least 10 dB less noise; in the quiet parts of every passage at most 1 dB more.
+4. **100 kHz to 1 MHz:** at most 3 dB more.
+5. **Silence after a signal:** the 48 endings of experiment 4. The loudest and the median are each at most 1 dB above those of the
+   reference, for 20 to 50 kHz and for 50 to 100 kHz.
+6. **Stability:** the tests in `crates/dsd-upsample/tests/stability.rs` with no limit changed, 60 s signals included; and no
+   clipped state and no reset with the signals at twice full scale of `tools/modulator/dsd64_default.py` at gains of −6, 0, +6
+   and +24 dB, behind the soft bound.
+7. **Time:** the modulator takes at most 3 times that of the reference.
+8. **audioproof** with `--stop-band 220`: dynamic range to 20 kHz at most 1 dB lower, to 100 kHz at least 6 dB higher, THD+N of 1 kHz at
+   0 dB SACD at most 1 dB higher.
+
+It becomes an option, never the default, and only if it meets all of them.
+
 ## Ruled out, so that nobody repeats it
 
 | Idea | Result | Where |
