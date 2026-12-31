@@ -351,7 +351,9 @@ Measured on 31 December 2026 (0.4.2 plus this modulator), at the command's defau
 | Noise 100 kHz to 1 MHz, silence | −21.8 dBFS | −21.7 dBFS |
 | Dynamic range lost 0.5 s after a full-scale burst | 1.2 dB | 0.4 dB |
 
-**The gain is above the audio band.** In the band both modulators are far below any source file.
+**The gain is above the audio band.** In the band both modulators are far below any source file. The release comparison, with
+audioproof's usual decoder, cannot tell them apart there: it reads a SINAD of 167 dB for both, and an A-weighted
+noise floor of −171.4 instead of −172.7 dBFS, both near the floor of that measurement.
 
 What it costs against order 6: with a tone, up to 1.8 dB more noise from 100 kHz to 1 MHz, and 1.10 to 1.11 times the
 processor time (medians of 25 runs, one thread, from 44.1 and 96 kHz PCM and from DSD64).
