@@ -779,27 +779,29 @@ fn dsd64_default_is_h144_with_the_bound_of_the_input_rate() {
     }
 }
 
-/// DSD128 without options is `crfb-dsd128-h144` with the soft bound; `--order 6` is the default
-/// of the releases before it.
+/// DSD128 without options is `crfb-dsd128-h144` and DSD256 is `crfb-dsd256-h144`, both with the
+/// soft bound; `--order 6` is the default of the releases before them.
 #[test]
-fn dsd128_default_is_h144_with_the_soft_bound() {
-    let (_guard, d) = scratch("dsd128-default");
-    let (inp, out) = (d.join("in.wav"), d.join("out.dsf"));
-    wav_with_burst_at(&inp, 44_100, 40);
-    let run = |args: &[&str]| {
-        let mut c = bin();
-        c.arg(&inp).arg(&out).args(["--rate", "128", "--overwrite"]);
-        let (code, err) = outcome(c.args(args));
-        assert_eq!(code, Some(0), "{err}");
-        std::fs::read(&out).unwrap()
-    };
-    let default = run(&[]);
-    let h144 = |b: &str| run(&["--modulator", "crfb-dsd128-h144", "--bound", b]);
-    assert_eq!(default, h144("soft"));
-    assert_ne!(default, h144("clip"), "the burst must be limited");
-    let crfb = run(&["--modulator", "crfb", "--order", "6"]);
-    assert_eq!(run(&["--order", "6"]), crfb);
-    assert_ne!(default, crfb);
+fn dsd128_and_dsd256_defaults_are_h144_with_the_soft_bound() {
+    for (rate, name) in [("128", "crfb-dsd128-h144"), ("256", "crfb-dsd256-h144")] {
+        let (_guard, d) = scratch(&format!("dsd{rate}-default"));
+        let (inp, out) = (d.join("in.wav"), d.join("out.dsf"));
+        wav_with_burst_at(&inp, 44_100, 40);
+        let run = |args: &[&str]| {
+            let mut c = bin();
+            c.arg(&inp).arg(&out).args(["--rate", rate, "--overwrite"]);
+            let (code, err) = outcome(c.args(args));
+            assert_eq!(code, Some(0), "{err}");
+            std::fs::read(&out).unwrap()
+        };
+        let default = run(&[]);
+        let h144 = |b: &str| run(&["--modulator", name, "--bound", b]);
+        assert_eq!(default, h144("soft"), "DSD{rate}");
+        assert_ne!(default, h144("clip"), "the burst must be limited");
+        let crfb = run(&["--modulator", "crfb", "--order", "6"]);
+        assert_eq!(run(&["--order", "6"]), crfb, "DSD{rate}");
+        assert_ne!(default, crfb, "DSD{rate}");
+    }
 }
 
 /// Every limited sample shows in the normal output: a file with a few limited samples (far
