@@ -63,27 +63,107 @@ pub static MOD_DSD64_N9: ModTable = ModTable {
     ],
 };
 
+/// Two values worked on together. Every CPU we build for has instructions for a pair of `f64`;
+/// a type of its own makes the compiler use them in the same way for the whole update.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(align(16))]
+struct Pair([f64; 2]);
+
+impl Pair {
+    #[inline(always)]
+    fn both(x: f64) -> Pair {
+        Pair([x, x])
+    }
+
+    #[inline(always)]
+    fn min(self, o: Pair) -> Pair {
+        Pair([lower(self.0[0], o.0[0]), lower(self.0[1], o.0[1])])
+    }
+
+    #[inline(always)]
+    fn max(self, o: Pair) -> Pair {
+        Pair([higher(self.0[0], o.0[0]), higher(self.0[1], o.0[1])])
+    }
+
+    #[inline(always)]
+    fn abs(self) -> Pair {
+        Pair([self.0[0].abs(), self.0[1].abs()])
+    }
+}
+
+impl std::ops::Add for Pair {
+    type Output = Pair;
+    #[inline(always)]
+    fn add(self, o: Pair) -> Pair {
+        Pair([self.0[0] + o.0[0], self.0[1] + o.0[1]])
+    }
+}
+
+impl std::ops::Sub for Pair {
+    type Output = Pair;
+    #[inline(always)]
+    fn sub(self, o: Pair) -> Pair {
+        Pair([self.0[0] - o.0[0], self.0[1] - o.0[1]])
+    }
+}
+
+impl std::ops::Mul for Pair {
+    type Output = Pair;
+    #[inline(always)]
+    fn mul(self, o: Pair) -> Pair {
+        Pair([self.0[0] * o.0[0], self.0[1] * o.0[1]])
+    }
+}
+
+/// The lower of two numbers, one instruction (`f64::min` also handles NaN).
+#[inline(always)]
+fn lower(a: f64, b: f64) -> f64 {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+/// The higher of two numbers, one instruction.
+#[inline(always)]
+fn higher(a: f64, b: f64) -> f64 {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+/// One value for each of the four resonators, in two pairs.
+type Four = [Pair; 2];
+
+fn four(f: impl Fn(usize) -> f64) -> Four {
+    [Pair([f(0), f(1)]), Pair([f(2), f(3)])]
+}
+
 /// The states of one path, in the order the update works on them: the first and the second state
 /// of the four resonators, and the state before each resonator. That is the first integrator, and
 /// again the second state of the first three: kept twice, so that a read never spans two writes.
 #[derive(Clone, Copy, Debug, Default)]
 struct States {
-    before: [f64; N / 2],
-    p: [f64; N / 2],
-    q: [f64; N / 2],
+    before: Four,
+    p: Four,
+    q: Four,
 }
 
 /// The coefficients in the order of [`States`]. The feed-in `b` is the feedback `a`, and 1 into
 /// the quantiser, so a state gets `a * (u - v)` from the input `u` and the bit `v`.
 #[derive(Clone, Copy, Debug)]
 struct Coeffs {
-    a0: f64,
-    ap: [f64; N / 2],
-    aq: [f64; N / 2],
-    g: [f64; N / 2],
+    /// Of the first integrator, and 0 for the three copies beside it.
+    before: Four,
+    ap: Four,
+    aq: Four,
+    g: Four,
     /// Gain into the first and into the second state of each resonator.
-    cp: [f64; N / 2],
-    cq: [f64; N / 2],
+    cp: Four,
+    cq: Four,
     /// Last state to the quantiser.
     last: f64,
 }
@@ -143,12 +223,12 @@ impl SearchModulator {
         );
         SearchModulator {
             c: Coeffs {
-                a0: a[0],
-                ap: std::array::from_fn(|r| a[2 * r + 1]),
-                aq: std::array::from_fn(|r| a[2 * r + 2]),
-                g: std::array::from_fn(|r| g[r]),
-                cp: std::array::from_fn(|r| c[2 * r]),
-                cq: std::array::from_fn(|r| c[2 * r + 1]),
+                before: [Pair([a[0], 0.0]), Pair::default()],
+                ap: four(|r| a[2 * r + 1]),
+                aq: four(|r| a[2 * r + 2]),
+                g: four(|r| g[r]),
+                cp: four(|r| c[2 * r]),
+                cq: four(|r| c[2 * r + 1]),
                 last: c[N - 1],
             },
             paths: Paths::start(0),
@@ -191,8 +271,8 @@ impl SearchModulator {
         let mut s = self.paths;
         for &u in u {
             let now = s.now & 1;
-            let last = std::array::from_fn(|k| s.x[now][k].q[N / 2 - 1]);
-            let (keys, best) = choose(&last, &s.cost, c.last, u);
+            let y = std::array::from_fn(|k| c.last * s.x[now][k].q[1].0[1] + u);
+            let (keys, best) = choose(&y, &s.cost);
 
             // The bit that goes out, and the costs. Nothing here waits for the update below.
             let chosen = |key: u64| (s.hist[from(key)] << 1) | (key & 1);
@@ -200,10 +280,11 @@ impl SearchModulator {
             let low = cost(best);
             let hist = keys.map(chosen);
             for k in 0..K {
-                let agrees = (hist[k] >> DECISION_DELAY) & 1 == out;
-                let q = cost(keys[k]) - low;
-                // before the first bit goes out all choices of that time are 0 and agree
-                s.cost[k] = if agrees { q } else { DEAD };
+                // All ones for a path that chose another bit. Before the first bit goes out all
+                // choices of that time are 0 and agree.
+                let other = (((hist[k] >> DECISION_DELAY) & 1) ^ out).wrapping_neg();
+                let q = (cost(keys[k]) - low).to_bits();
+                s.cost[k] = f64::from_bits((q & !other) | (DEAD.to_bits() & other));
             }
             s.hist = hist;
             if self.wait == 0 {
@@ -214,18 +295,17 @@ impl SearchModulator {
 
             // The new states for either bit differ only by what the input and the bit add.
             let add = [drive(&c, u + 1.0), drive(&c, u - 1.0)];
-            let mut peak = [0.0f64; N / 2];
+            let mut peak = Pair::default();
             for (k, &key) in keys.iter().enumerate() {
                 let n = step(&s.x[now][from(key)], &add[(key & 1) as usize], &c);
-                for r in 0..N / 2 {
-                    peak[r] = larger(larger(peak[r], n.p[r]), n.q[r]);
+                for x in [n.before[0], n.p[0], n.p[1], n.q[0], n.q[1]] {
+                    peak = peak.max(x.abs());
                 }
-                peak[0] = larger(peak[0], n.before[0]);
                 s.x[now ^ 1][k] = n;
             }
             s.now = now ^ 1;
 
-            let clipped = peak.iter().any(|&p| p > STATE_CLIP)
+            let clipped = higher(peak.0[0], peak.0[1]) > STATE_CLIP
                 && clip(&mut s, keys.iter().position(|&k| k == best).unwrap_or(0));
             if clipped {
                 self.counters.clipped += 1;
@@ -256,41 +336,31 @@ fn cost(key: u64) -> f64 {
     f64::from_bits(key & !TAG)
 }
 
-#[inline(always)]
-fn larger(peak: f64, x: f64) -> f64 {
-    let m = x.abs();
-    if m > peak {
-        m
-    } else {
-        peak
-    }
-}
-
-/// The 4 cheapest of the 8 extensions of the paths, and the cheapest of all. `last * x + direct`
-/// is a path's quantiser input, `x` its last state.
+/// The 4 cheapest of the 8 extensions of the paths, and the cheapest of all. `y` are the paths'
+/// quantiser inputs.
 ///
-/// A candidate is one integer: its cost with its number in place of the lowest bits. That orders
-/// by cost and then by number, because costs are never negative and there bit patterns have the
-/// order of their values.
+/// A candidate is one number: its cost, with its number in place of the lowest bits. That orders
+/// by cost and then by number, because costs are never negative.
 #[inline(always)]
-fn choose(x: &[f64; K], costs: &[f64; K], last: f64, direct: f64) -> ([u64; K], u64) {
-    let mut plus = [0u64; K];
-    let mut minus = [0u64; K];
-    for k in 0..K {
-        let y = last * x[k] + direct;
-        let (p, m) = (y - 1.0, y + 1.0);
-        plus[k] = ((costs[k] + p * p).to_bits() & !TAG) | (2 * k + 1) as u64;
-        minus[k] = ((costs[k] + m * m).to_bits() & !TAG) | (2 * k) as u64;
-    }
-    let (p, m) = (sort4(plus), sort4(minus));
-    // the smaller half of two sorted lists: each against the other one turned round
-    let keys = std::array::from_fn(|k| p[k].min(m[K - 1 - k]));
-    (keys, p[0].min(m[0]))
+fn choose(y: &[f64; K], costs: &[f64; K]) -> ([u64; K], u64) {
+    let tagged = |k: usize| {
+        let e = Pair::both(y[k]) + Pair([1.0, -1.0]);
+        let q = Pair::both(costs[k]) + e * e;
+        Pair([
+            f64::from_bits((q.0[0].to_bits() & !TAG) | (2 * k) as u64),
+            f64::from_bits((q.0[1].to_bits() & !TAG) | (2 * k + 1) as u64),
+        ])
+    };
+    // the bit -1 and the bit +1, each list sorted, both at once
+    let v = sort4([tagged(0), tagged(1), tagged(2), tagged(3)]);
+    // the smaller half of the two lists: each against the other one turned round
+    let keys = std::array::from_fn(|k| lower(v[k].0[0], v[K - 1 - k].0[1]).to_bits());
+    (keys, lower(v[0].0[0], v[0].0[1]).to_bits())
 }
 
-/// Sorts four numbers without a branch.
+/// Sorts four numbers, twice, without a branch.
 #[inline(always)]
-fn sort4(v: [u64; 4]) -> [u64; 4] {
+fn sort4(v: [Pair; 4]) -> [Pair; 4] {
     let (a, b) = (v[0].min(v[1]), v[0].max(v[1]));
     let (c, d) = (v[2].min(v[3]), v[2].max(v[3]));
     let (lo, x) = (a.min(c), a.max(c));
@@ -301,10 +371,12 @@ fn sort4(v: [u64; 4]) -> [u64; 4] {
 /// What the difference `d` of the input and the bit adds to the states.
 #[inline(always)]
 fn drive(c: &Coeffs, d: f64) -> States {
+    let d = Pair::both(d);
+    let of = |a: &Four| [a[0] * d, a[1] * d];
     States {
-        before: [c.a0 * d, 0.0, 0.0, 0.0],
-        p: c.ap.map(|a| a * d),
-        q: c.aq.map(|a| a * d),
+        before: of(&c.before),
+        p: of(&c.ap),
+        q: of(&c.aq),
     }
 }
 
@@ -312,16 +384,13 @@ fn drive(c: &Coeffs, d: f64) -> States {
 /// old state of the one before it.
 #[inline(always)]
 fn step(x: &States, add: &States, c: &Coeffs) -> States {
-    let mut p = [0.0; N / 2];
-    let mut q = [0.0; N / 2];
-    for r in 0..N / 2 {
-        p[r] = ((x.p[r] + c.cp[r] * x.before[r]) - c.g[r] * x.q[r]) + add.p[r];
-    }
-    for r in 0..N / 2 {
-        q[r] = (x.q[r] + add.q[r]) + c.cq[r] * p[r];
-    }
+    let p = |h: usize| ((x.p[h] + c.cp[h] * x.before[h]) - c.g[h] * x.q[h]) + add.p[h];
+    let p = [p(0), p(1)];
+    let q = |h: usize| (x.q[h] + add.q[h]) + c.cq[h] * p[h];
+    let q = [q(0), q(1)];
+    let first = x.before[0].0[0] + add.before[0].0[0];
     States {
-        before: [x.before[0] + add.before[0], q[0], q[1], q[2]],
+        before: [Pair([first, q[0].0[0]]), Pair([q[0].0[1], q[1].0[0]])],
         p,
         q,
     }
@@ -334,7 +403,8 @@ fn step(x: &States, add: &States, c: &Coeffs) -> States {
 fn clip(s: &mut Paths, best: usize) -> bool {
     let mut hit = [false; K];
     for (k, x) in s.x[s.now & 1].iter_mut().enumerate() {
-        for x in x.before.iter_mut().chain(&mut x.p).chain(&mut x.q) {
+        let all = x.before.iter_mut().chain(&mut x.p).chain(&mut x.q);
+        for x in all.flat_map(|x| &mut x.0) {
             hit[k] |= x.abs() > STATE_CLIP;
             *x = x.clamp(-STATE_CLIP, STATE_CLIP);
         }
@@ -488,9 +558,10 @@ mod tests {
                 m.run(u, &mut |_| {});
                 let best = m.paths.cost.iter().position(|&q| q == 0.0).unwrap();
                 let x = m.paths.x[m.paths.now][best];
+                let resonators = x.p.iter().chain(&x.q).flat_map(|x| x.0);
                 for (p, x) in peak
                     .iter_mut()
-                    .zip(x.before[..1].iter().chain(&x.p).chain(&x.q))
+                    .zip(std::iter::once(x.before[0].0[0]).chain(resonators))
                 {
                     *p = p.max(x.abs());
                 }
@@ -525,10 +596,10 @@ mod tests {
         for _ in 0..if cfg!(miri) { 20 } else { 2000 } {
             let x: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9 - 1.0);
             let costs: [f64; K] = std::array::from_fn(|_| next() as f64 / 1e9);
-            let (keys, best) = choose(&x, &costs, 1.0, 0.1);
+            let (keys, best) = choose(&x, &costs);
             let mut all: Vec<f64> = (0..2 * K)
                 .map(|i| {
-                    let e = (x[i / 2] + 0.1) - if i % 2 == 1 { 1.0 } else { -1.0 };
+                    let e = x[i / 2] - if i % 2 == 1 { 1.0 } else { -1.0 };
                     f64::from_bits((costs[i / 2] + e * e).to_bits() & !TAG)
                 })
                 .collect();
