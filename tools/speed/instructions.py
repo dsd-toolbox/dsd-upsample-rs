@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 STORE = HERE / "instructions.json"
 LIMIT = 1.0  # percent
 CASES = {
-    "DSD64 to DSD256": (["gen", "in.dsf", "--rate", "64"], ["in.dsf", "out.dsf", "--rate", "256"]),
+    "DSD64 to DSD256": (["gen", "in.dsf", "--rate", "64"], ["in.dsf", "out.dsf", "--rate", "256", "--order", "6"]),
     "44.1 kHz PCM to DSD128": (["gen", "in.wav", "--fs", "44100", "--bits", "24"], ["in.wav", "out.dsf", "--rate", "128", "--order", "6"]),
 }
 
