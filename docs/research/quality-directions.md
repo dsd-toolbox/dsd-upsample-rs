@@ -13,6 +13,9 @@ In short:
   average, but in about one case of three it is up to 2.7 dB louder.
 - **At DSD128 a better noise filter costs almost nothing.** Order 7 with H_inf 1.44 has less noise than order 6 in every band
   up to 100 kHz and is stable behind the soft bound. It is the new default there.
+- **At DSD256 one pair of zeros at 90 kHz takes 21 to 26 dB off the noise from 22 to 96 kHz.** With order 7 it costs up to 4.6 dB in
+  the audio band on quiet music, which misses a limit set beforehand. With order 8 it costs nothing there, but time. No default has
+  changed yet (experiment 5).
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
 - **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
@@ -392,7 +395,61 @@ and −60 dB SACD.
 8. **audioproof** with `--stop-band 220`: dynamic range to 100 kHz at least 3 dB higher than the reference; dynamic range to 20 kHz at
    least 160 dB; THD+N of 1 kHz at 0 dB SACD at most −165 dB.
 
-A candidate becomes the default only if it meets all of them. Beside each figure stands what the measurement itself reads.
+A candidate becomes the default only if it meets all of them.
+
+**Candidates.** Orders 7 and 8, zeros over 0 to 20 kHz and one pair above. From the modulator alone, dBFS; "tone" is 1 kHz at
+0 dB SACD, "endings" the median of the 48. The analysis itself reads 267.8 dB SINAD, so its own error plays no part here.
+
+| Order, H_inf, pair at | SINAD (dB) | 22 to 96 kHz, tone | 20 to 50 kHz, tone | 50 to 100 kHz, tone | 100 kHz to 1 MHz, tone | Strongest idle line | 20 to 50 kHz, endings | 50 to 100 kHz, endings |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| 6, 1.36, none (reference) | 198.5 | −94.3 | −133.4 | −91.9 | −18.3 | −197.3 | −138.6 | −98.1 |
+| 7, 1.38, 75 kHz | 185.4 | −107.7 | −137.5 | −103.8 | −17.8 | −187.8 | −138.4 | −105.9 |
+| 7, 1.38, 110 kHz | 178.7 | −103.0 | −128.5 | −102.3 | −18.0 | −180.1 | −130.5 | −105.3 |
+| 7, 1.36, 90 kHz | 179.6 | −111.6 | −130.6 | −108.9 | −18.3 | −180.7 | −134.0 | −113.1 |
+| 7, 1.38, 90 kHz | 182.1 | −114.0 | −132.8 | −111.1 | −17.9 | −184.2 | −134.0 | −113.4 |
+| 7, 1.40, 90 kHz | 184.6 | −116.1 | −135.0 | −113.3 | −17.5 | −187.8 | −135.2 | −115.0 |
+| **7, 1.44, 90 kHz** | 188.8 | −120.1 | −139.0 | −117.3 | −16.8 | −195.3 | −139.0 | −117.9 |
+| 8, 1.36, 90 kHz | 199.3 | −112.8 | −136.4 | −108.8 | −18.1 | −203.0 | −136.7 | −109.4 |
+| 8, 1.38, 90 kHz | 202.2 | −115.5 | −139.2 | −111.4 | −17.7 | −207.4 | −139.4 | −111.8 |
+| 8, 1.40, 90 kHz | 204.8 | −118.0 | −141.7 | −114.0 | −17.3 | −211.6 | −141.9 | −114.4 |
+
+With H_inf 1.36 to 1.40, order 7 and a pair at 90 or 110 kHz have 3 to 8 dB more noise from 20 to 50 kHz in the median of the endings
+(limit 5), and two of them also 3 to 5 dB more with a tone (limit 3). The pair at 75 kHz met every noise limit, but takes only 13 dB off 22 to
+96 kHz. Order 7 with H_inf 1.44 met limits 2 to 8, so it was
+built into the converter for a trial and measured on music.
+
+**Order 7, H_inf 1.44, pair at 90 kHz, soft bound, against each limit**
+
+| Limit | Against the reference | Met |
+|---|---|---|
+| 1. SINAD at 0 / −6 dB SACD, modulator alone | 188.8 / 183.5 dB (order 6: 198.5 / 192.3) | yes |
+| 1. Strongest idle line | −195.3 against −197.3 dBFS | yes |
+| 1. Music, audible band | 6 of the 11 free passages measured: 3.6 to 4.6 dB **more** error on the 4 quiet ones (−186 to −188 instead of −190 to −193 dBFS), 0.1 dB more on the 2 loud ones | **no**, 0.5 dB allowed |
+| 2. 22 to 96 kHz | tone at 0 / −6 / −60 dB SACD: 25.8 / 25.7 / 25.0 dB less; silence: 23.6 dB less | yes |
+| 3. 20 to 50 kHz | tone: 5.6 / 6.1 / 5.1 dB less; silence: 3.8 dB less; quiet parts of music: 0.0 to 0.2 dB less | yes |
+| 3. 50 to 100 kHz | tone: 25.4 / 25.3 / 24.5 dB less; silence: 23.1 dB less; quiet parts of music: 24.6 to 25.9 dB less | yes |
+| 4. 100 kHz to 1 MHz | at most 1.8 dB more | yes |
+| 5. 48 endings, loudest / median | 20 to 50 kHz: 11.1 / 0.4 dB less; 50 to 100 kHz: 26.6 / 19.8 dB less | yes |
+| 6. Stability | no clipped state, no reset: 60 s for each signal of the tests; twice full scale up to +24 dB, 2 s and 3 seeds at five input rates | yes |
+| 7. Time | 1.04 to 1.12 times (medians of 25 runs; 44.1 and 96 kHz PCM, DSD64) | yes |
+| 8. audioproof | dynamic range to 100 kHz +24.9 dB, to 20 kHz 177.9 dB (order 6: 183.7); THD+N −178.0 dB (order 6: −187.0) | yes |
+
+**Order 7 is not a new default.** The error that it adds is far below any source (a 24-bit file has −147 dBFS), but the limit did not make
+that exception, and a limit is not moved after the result.
+
+**Order 8 is the candidate that is left.** With H_inf 1.38 or 1.40 and the pair at 90 kHz it met limits 2 to 5 and 8 and has 4 to 6 dB less noise than
+order 6 in the audio band. It had no clipped state and no reset either (5 s for each signal of the tests, 2 s at twice full scale).
+
+| audioproof, `--stop-band 220`, 44.1 kHz | Order 6 | Order 8, 1.38 | Order 8, 1.40 | Order 7, 1.44 |
+|---|--:|--:|--:|--:|
+| Dynamic range to 20 kHz | 183.7 dB | 189.4 dB | 192.7 dB | 177.9 dB |
+| Dynamic range to 100 kHz | 76.3 dB | 95.6 dB | 97.9 dB | 101.2 dB |
+| THD+N, 1 kHz at 0 dB SACD | −187.0 dB | −190.7 dB | −193.4 dB | −178.0 dB |
+
+Its time is the open point (limit 7, 1.15 times). On shared machines, H_inf 1.38: 1.17, 1.02 and 1.13 times (medians of 9 runs; 44.1 and
+96 kHz PCM, DSD64), then 0.88, 1.08 and 1.04 times (medians of 25 runs). H_inf 1.40: 1.18, 1.04 and 1.17 times (medians of 9 runs).
+Order 8 computes one state more than order 7, so figures below the 1.04 to 1.12 times of order 7 are noise. The rule for the next measurement, set before it: the
+ratio of the medians of at least 25 runs, in turn with the reference, is at most 1.15 for each of the three inputs.
 
 ## Ruled out, so that nobody repeats it
 
@@ -407,6 +464,8 @@ A candidate becomes the default only if it meets all of them. Beside each figure
 | The 8 cheapest paths behind the soft bound, in the converter itself | 5 dB better in the audio band; up to 2.7 dB more noise from 20 to 100 kHz in silence after about one signal in three; 17 times the time | this page |
 | Order 7 with H_inf 1.48 at DSD128 | one overload at twice full scale even behind the soft bound | this page |
 | Orders 7 and 8 at DSD128 with a zero pair above the audio band (30 to 60 kHz) | 12 to 17 dB less SINAD than order 7 without it; 4 to 16 dB less noise from 20 to 50 kHz, but at most 1 dB less from 50 to 100 kHz | this page |
+| Order 7 at DSD256 with H_inf 1.44 and a zero pair at 90 kHz | 26 dB less noise from 22 to 96 kHz, but up to 4.6 dB more error in the audio band on quiet music | this page |
+| Order 7 at DSD256 with H_inf 1.36 to 1.40 and a zero pair at 90 or 110 kHz | 3 to 8 dB more noise from 20 to 50 kHz in silence after a signal | this page |
 | 80-bit arithmetic in the modulator | no gain up to DSD512 | this page |
 
 ## Next steps, by gain for the effort
@@ -424,6 +483,8 @@ Each needs its own issue and the full stability tests of the whole converter. No
    reset waits for 64 clipped samples in a row, so a loop that clips often but not in a row may never be reset. That
    reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
 5. **DSD128: order 7 as the default.** Done with H_inf 1.44, see experiment 4.
+6. **DSD256: order 8 with a zero pair at 90 kHz as the default.** H_inf 1.40 or 1.38, see experiment 5.
+   *Limit:* those of experiment 5; time, music and the 60 s runs are left.
 
 ## A like-for-like test plan
 
@@ -476,6 +537,10 @@ python3 tools/modulator/research.py lookahead --rate 128 --designs 6:1.36,7:1.36
 python3 tools/modulator/research.py lookahead --rate 128 --designs 7:1.44:20000+30000,7:1.48:20000+30000,8:1.44:20000+50000,8:1.48:20000+50000,8:1.48:20000+60000 --cfgs plain
 python3 tools/modulator/research.py endings --rate 128 --designs 6:1.36,7:1.36,7:1.44 --cfgs plain
 python3 tools/modulator/dsd64_default.py target/release/dsd-upsample --rate 128
+python3 tools/modulator/research.py lookahead --rate 256 --cfgs plain --designs 6:1.36,7:1.36:20000+90000,7:1.38:20000+90000,7:1.40:20000+90000,7:1.44:20000+90000
+python3 tools/modulator/research.py lookahead --rate 256 --cfgs plain --designs 7:1.38:20000+75000,7:1.38:20000+110000,8:1.36:20000+90000,8:1.38:20000+90000,8:1.40:20000+90000
+python3 tools/modulator/research.py endings --rate 256 --cfgs plain --designs 6:1.36,7:1.44:20000+90000
+python3 tools/modulator/dsd64_default.py target/release/dsd-upsample --rate 256
 python3 tools/modulator/research.py holds --designs 6:1.36,7:1.44,7:1.5,8:1.42,8:1.5 --cfgs plain,p4d32,p8d32
 python3 tools/modulator/research.py hot --designs 7:1.44 --cfgs plain,p4d32
 python3 tools/modulator/research.py speed --designs 7:1.44,7:1.5,8:1.5 --cfgs plain,p4d32,p8d32
