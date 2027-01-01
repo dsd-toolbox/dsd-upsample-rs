@@ -5,9 +5,11 @@
 use dsd_upsample::dsd2pcm::dsf::{DsfReader, DsfWriter};
 use dsd_upsample::dsd2pcm::wav::{WavFormat, WavReader};
 use dsd_upsample::io::{DsdRead, DsdWrite, PcmRead};
+use dsd_upsample::modulator::InputBound;
 use dsd_upsample::testsignal::{self, Sine};
 use dsd_upsample::Input;
-use dsd_upsample::{convert, convert_with, is_cancelled, InputFormat, Options, Output, Stream};
+use dsd_upsample::{convert, convert_with, is_cancelled};
+use dsd_upsample::{InputFormat, ModulatorKind, Options, Output, Stream};
 use std::io::Cursor;
 
 mod common;
@@ -278,6 +280,76 @@ fn finish_exact_and_delay() {
         .finish_exact(1, &mut emit)
         .is_err());
     assert_eq!(st.finish_exact(797, &mut emit).unwrap(), 797 * 2);
+}
+
+/// How many samples the 10 kHz tone in `dsd` (most significant bit first, at `fout`) is late
+/// against a sine that starts at the first sample, from its phase over 0.03 s.
+fn lag_of_10k(dsd: &[u8], fout: u32) -> f64 {
+    let (from, n) = (fout as usize / 100, fout as usize * 3 / 100);
+    let (mut s, mut c) = (0.0, 0.0);
+    for k in 0..n {
+        let i = from + k;
+        let bit = if (dsd[i / 8] >> (7 - i % 8)) & 1 == 1 {
+            1.0
+        } else {
+            -1.0
+        };
+        // a Hann window keeps the shaped noise out
+        let w = testsignal::sin_turns(k as u64, 2 * n as u64).powi(2);
+        let turns = i as u64 * 10_000;
+        s += bit * w * testsignal::sin_turns(turns, u64::from(fout));
+        c += bit * w * testsignal::sin_turns(turns + u64::from(fout / 4), u64::from(fout));
+    }
+    (-c).atan2(s) * f64::from(fout) / (2.0 * std::f64::consts::PI * 10_000.0)
+}
+
+/// The search of `search4-n9` adds its 60 samples to `delay()`, and they are taken off the
+/// output: it starts at the input's first sample, from a file and from a stream.
+#[test]
+fn search4_n9_delay_is_reported_and_taken_off() {
+    let fs = 44_100;
+    let tone = Sine {
+        freq: 10_000,
+        level_db: -6.0,
+        seconds: 0.05,
+        channels: 1,
+    };
+    let wav = testsignal::write_wav_to(Cursor::new(Vec::new()), fs, WavFormat::F64, &tone)
+        .unwrap()
+        .into_inner();
+    let mut r = WavReader::new(Cursor::new(wav.clone())).unwrap();
+    let mut x = vec![Vec::new()];
+    while r.read_frames(1 << 20, &mut x).unwrap() > 0 {}
+    for mult in [64, 128] {
+        let plain = Options::new(Output::Dsd { mult });
+        let mut o = plain.clone();
+        o.modulator = ModulatorKind::Search4N9;
+        o.input_bound = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
+        for fmt in [
+            InputFormat::Pcm { rate: fs },
+            InputFormat::Pcm { rate: 48_000 },
+            InputFormat::Dsd { rate: 2_822_400 },
+        ] {
+            let delay = |o: &Options| Stream::new(fmt, 1, o).unwrap().delay();
+            assert_eq!(delay(&o), delay(&plain) + 60, "{fmt:?} to DSD{mult}");
+        }
+
+        let input = Input::Pcm(Box::new(WavReader::new(Cursor::new(wav.clone())).unwrap()));
+        let file = whole(input, 1, mult, &o);
+        let pushed = streamed(InputFormat::Pcm { rate: fs }, 1, mult, &o, |st, emit| {
+            st.push_pcm(&[&x[0]], emit).unwrap();
+        });
+        assert!(
+            pushed == file,
+            "DSD{mult}: the stream differs from the file"
+        );
+
+        let mut r = DsfReader::new(Cursor::new(file)).unwrap();
+        let mut dsd = vec![Vec::new()];
+        while r.read_bytes(1 << 20, &mut dsd).unwrap() > 0 {}
+        let lag = lag_of_10k(&dsd[0], 44_100 * mult);
+        assert!(lag.abs() < 0.25, "DSD{mult}: {lag} samples late");
+    }
 }
 
 /// finish_exact accepts only a declared length that drops the padding of the last byte
