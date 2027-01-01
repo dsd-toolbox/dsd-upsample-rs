@@ -199,11 +199,18 @@ def audible(y):
 
 
 def align(y, ref):
-    """(ref delayed and scaled to fit y best, gain, delay in s). The delay may be a fraction of a sample."""
+    """(ref delayed and scaled to fit y best, gain, delay in s). The delay may be a fraction of a sample.
+
+    The start and the stop of a DSD stream are clicks that the source does not have. They are not judged, so
+    they must not pull the delay either: 1 ns reads as an error of about -145 dBFS. Both ends are faded for the fit."""
     nfft = 2 ** int(np.ceil(np.log2(len(y) + 4096)))
     f = np.fft.rfftfreq(nfft, 1 / LOW)
     use = (f > 20) & (f < 18000)
-    R, Y = np.fft.rfft(ref, nfft), np.fft.rfft(y, nfft)
+    k = round(EDGE_S * LOW)
+    fade = np.ones(len(y))
+    fade[:k] = 0.5 - 0.5 * np.cos(np.pi * np.arange(k) / k)
+    fade[-k:] = fade[:k][::-1]
+    R, Y = np.fft.rfft(ref * fade, nfft), np.fft.rfft(y * fade, nfft)
     c = np.fft.irfft(Y * np.conj(R), nfft)
     lag = int(np.argmax(np.abs(c)))
     delay = (lag - nfft if lag > nfft // 2 else lag) / LOW
@@ -211,8 +218,7 @@ def align(y, ref):
         z = Y[use] * np.conj(R[use]) * np.exp(2j * np.pi * f[use] * delay)
         w = f[use]
         delay -= np.sum(w * z.imag) / (2 * np.pi * np.sum(w ** 2 * np.abs(z)))
-    fit = np.fft.irfft(R * np.exp(-2j * np.pi * f * delay), nfft)[:len(y)]
-    k = round(EDGE_S * LOW)
+    fit = np.fft.irfft(np.fft.rfft(ref, nfft) * np.exp(-2j * np.pi * f * delay), nfft)[:len(y)]
     gain = float(np.dot(y[k:-k], fit[k:-k]) / np.dot(fit[k:-k], fit[k:-k]))
     return gain * fit, gain, delay
 
@@ -507,6 +513,11 @@ def cmd_selftest(_):
             check(f"{fs} Hz, {name}: gain", r["gain_db"], 20 * np.log10(0.25), 1e-4)
             print(f"     {fs} Hz, {name}: floor of the comparison {r['error_db']:.1f} dB")
             bad += r["error_db"] > -140
+        clicks = y.copy()
+        clicks[40:44] += 0.1
+        clicks[-44:-40] -= 0.05
+        late = judge(to_ref_rate(x, fs), np.zeros(160, bool), clicks)["delay_ns"] - r["delay_ns"]
+        check(f"{fs} Hz, a click at each end: change of the delay in ns", late, 0, 0.01)
         noise = rng.standard_normal(len(tf))
         noise = signal.sosfiltfilt(signal.butter(8, 15000, fs=FS, output="sos"), noise)
         noise *= 1e-5 * np.sqrt(0.5) / np.std(noise)
