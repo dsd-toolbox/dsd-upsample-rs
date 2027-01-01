@@ -325,11 +325,13 @@ fn search4_n9_delay_is_reported_and_taken_off() {
         let mut o = plain.clone();
         o.modulator = ModulatorKind::Search4N9;
         o.input_bound = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
-        for fmt in [
+        let fmts = [
             InputFormat::Pcm { rate: fs },
             InputFormat::Pcm { rate: 48_000 },
             InputFormat::Dsd { rate: 2_822_400 },
-        ] {
+        ];
+        // DSD64 output is for PCM input only
+        for &fmt in &fmts[..if mult == 64 { 2 } else { 3 }] {
             let delay = |o: &Options| Stream::new(fmt, 1, o).unwrap().delay();
             assert_eq!(delay(&o), delay(&plain) + 60, "{fmt:?} to DSD{mult}");
         }
