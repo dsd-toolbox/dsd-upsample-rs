@@ -477,13 +477,24 @@ fn crfb_dsd64_h144_within_full_scale_never_overloads_with_clip() {
 /// at the default gain gives the same (the bound of the library's and the C interface's default).
 #[test]
 fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
-    let soft = InputBound::default_soft(128, dsd_upsample::DEFAULT_INPUT_LIMIT);
+    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd128H144, 7);
+}
+
+/// The same for the option `crfb-dsd64-o8` at DSD64.
+#[test]
+fn crfb_dsd64_o8_never_overloads_with_the_soft_bound() {
+    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd64O8, 8);
+}
+
+fn never_overloads_with_the_soft_bound(modulator: ModulatorKind, order: usize) {
+    let mult = modulator.only_rate().unwrap();
+    let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
     let groups = groups();
     let job = |fs: u32, sigs: &Group, gain_db: Option<f64>, bound: InputBound| Job {
-        modulator: ModulatorKind::CrfbDsd128H144,
+        modulator,
         band: Band::Audio,
-        order: 7,
-        mult: 128,
+        order,
+        mult,
         fs,
         gain_db,
         bound,
@@ -501,13 +512,13 @@ fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
         (Some(-3.0), soft, "louder (soft)", Limited::Allowed),
         (Some(3.0), soft, "hot (soft)", Limited::Allowed),
     ] {
-        check(&all(gain, bound), &format!("crfb-dsd128-h144 {what}"), rule);
+        check(&all(gain, bound), &format!("{modulator} {what}"), rule);
     }
     let holds = Group::new(holds());
     for bound in [soft, InputBound::Clip] {
         check(
             &[job(88_200, &holds, Some(0.0), bound)],
-            "crfb-dsd128-h144 0 dB SACD",
+            &format!("{modulator} 0 dB SACD"),
             Limited::Allowed,
         );
     }

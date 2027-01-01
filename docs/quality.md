@@ -328,6 +328,49 @@ lower from 44.1 kHz. A channel that never goes above the limit gives the same by
 
 The library and the C interface keep order 6 as their default at DSD128.
 
+## The DSD64 option `crfb-dsd64-o8`
+
+An option for DSD64 output, never a default: the least noise in the audio band, for more noise just above it. Order 8, zeros from
+0 to 20 kHz, H_inf 1.42. Its table is `crates/dsd-dsp/src/dsd64_o8_table.rs`, calculated by `tools/modulator/design.py`. Any other
+output rate is refused.
+
+Measured on 31 December 2026 by audioproof's `modcheck` with `--stop-band 220` from 44.1 kHz, 64-bit float PCM, both with the
+soft bound:
+
+| Figure | `crfb-dsd64-o8` | `crfb-dsd64-h144` (default) |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 137.5 dB | 132.1 dB |
+| Dynamic range 20 Hz to 50 kHz | 37.5 dB | 45.8 dB |
+| Dynamic range 20 Hz to 100 kHz | 16.0 dB | 19.1 dB |
+| THD+N, 1 kHz at 0 dB SACD | −131.4 dB | −125.6 dB |
+| Intermodulation, 19 + 20 kHz | −123.9 dB | −123.3 dB |
+| Intermodulation, 60 Hz + 7 kHz | −134.2 dB | −138.2 dB |
+| Noise 20 Hz to 20 kHz, silence | −144.6 dBFS | −139.5 dBFS |
+| Noise 20 Hz to 50 kHz, silence | −43.7 dBFS | −53.0 dBFS |
+| Noise 20 Hz to 100 kHz, silence | −23.9 dBFS | −26.2 dBFS |
+| Noise 100 kHz to 1 MHz, silence | +1.5 dBFS | +1.5 dBFS |
+| Largest spurious tone to 20 kHz, tone at −100 dB SACD with DC | −144.3 dBFS | −166.2 dBFS |
+| Dynamic range lost 0.5 s after a full-scale burst | 6.4 dB | 6.5 dB |
+
+With `--gain 0` a 1 kHz tone at 0 dB SACD reads 143.5 dB SINAD from 44.1 kHz, against 137.3 dB.
+
+What it costs:
+
+- **Noise from 20 to 50 kHz.** 7 dB more with a tone, 9 dB more in silence, up to 10 dB more in digital black between passages. In silence after 48 endings of a tone (the modulator alone) it is
+  7 dB louder both at its loudest and in the median. From 50 to 100 kHz it is 1 to 2 dB louder as a rule, up to
+  6 dB in digital black.
+- **Time.** 3 to 4 % more for the whole conversion (medians of 9 runs, one thread, from 44.1 and 96 kHz, on a shared machine).
+
+On 11 freely available passages of music the error in the audible band is 4.6 to 5.8 dB lower than with the default, 5.2 dB on
+average. In their quiet parts there is 4.2 to 7.6 dB more from 20 to 50 kHz and 1.2 to 2.0 dB more from 50 to 100 kHz.
+
+**Stable, with the soft bound.** At twice full scale (white noise and random signs with 5 seeds, sines and squares from 1 to
+20 kHz, steps, DC; 5 s each; gain −6, 0, +6 and +24 dB; 44.1, 48, 88.2, 96, 176.4 and 352.8 kHz) it clipped no state and was never
+reset. Nor did it on the signals within full scale and up to 9 dB louder of `crates/dsd-upsample/tests/stability.rs`, 60 s each.
+With `--bound clip` it overloads sooner than the default: from 176.4 and 352.8 kHz at every gain, from 88.2 kHz from 0 dB and from
+44.1, 48 and 96 kHz from +6 dB. On input within full scale at the default gain `clip` holds too. So the command uses `soft` with
+it from every input rate. The C interface has no setting for the bound yet and always uses `clip`.
+
 ## Next to SoX-DSD
 
 One comparison, measured on 24 November 2026. Both converters got the same 32-bit integer WAV sources at
