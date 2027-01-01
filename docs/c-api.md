@@ -126,7 +126,7 @@ void dsdup_stream_free(dsdup_stream *stream);
 ```
 
 `input_kind` is `DSDUP_IN_PCM` or `DSDUP_IN_DSD`. `dsdup_stream_delay` gives the number of output samples that
-the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers them to the output function.
+the stream holds back, the delay of its filters (and 60 samples with `search4-n9`); `dsdup_stream_finish` delivers them to the output function.
 
 ## Functions
 
