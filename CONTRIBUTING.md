@@ -63,6 +63,9 @@ a merge.
 
 So a change that breaks only macOS or Windows is found the next night, not before the merge.
 
+**Every week**, GitHub runs OpenSSF Scorecard, which rates the repository's supply-chain practices. It publishes the
+score and sends its findings to code scanning.
+
 **For a release candidate**, on our own test machines:
 
 - the quality checks of [Measured quality](docs/quality.md#what-is-measured-again-for-every-release);
