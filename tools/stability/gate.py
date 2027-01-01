@@ -9,7 +9,8 @@ set, through the command-line tool. Counters only (no decoding). One JSON file p
     python tools/stability/gate.py table --work DIR
     python tools/stability/gate.py headroom --work DIR [--jobs 4]
 
-A candidate is rate:order:limit; limit `default` passes no --limit. The set, at the
+A candidate is rate:order:limit; limit `default` passes no --limit, order `default` no --order: with both, the command's default
+modulator and input bound for that rate. For such a candidate the 10 hot signals always run and count. The set, at the
 default gain:
 - the 29 PCM signals of the stability study (docs/modulator-design.md at tag v0.3.0), 64-bit float WAV
   at 88.2 or 352.8 kHz, every sample within full scale;
@@ -180,7 +181,9 @@ def one(t):
         return f"{cname(c)} {tag} skip"
     os.makedirs(os.path.dirname(res), exist_ok=True)
     dst = os.path.join(work, "counts", cname(c), tag + ".dsf")
-    args = ["--rate", str(c[0]), "--order", str(c[1]), "--single-thread"]
+    args = ["--rate", str(c[0]), "--single-thread"]
+    if c[1] != "default":
+        args += ["--order", str(c[1])]
     if c[2] != "default":
         args += ["--limit", c[2]]
     if group == "hot":
@@ -209,7 +212,7 @@ def run(a):
     cands = []
     for x in a.cands.split(","):
         p = x.split(":")
-        cands.append((int(p[0]), int(p[1]), p[2]))
+        cands.append((int(p[0]), p[1] if p[1] == "default" else int(p[1]), p[2]))
     pcm = LEGAL + RESAMPLED
     tasks = []
     for c in cands:
@@ -218,7 +221,7 @@ def run(a):
             tasks += [(a.work, a.bin, n, "legal", c) for n in DSDIN]
         if a.louder:
             tasks += [(a.work, a.bin, n, "louder", c) for n in pcm]
-        if a.hot:
+        if a.hot or c[1] == "default":
             tasks += [(a.work, a.bin, n, "hot", c) for n in HOT]
     for n in pcm + HOLDS + DSDIN:
         source(a.work, a.bin, n)
@@ -243,7 +246,7 @@ def table(a):
 
     def key(c):
         p = c.split("-")
-        return int(p[0][3:]), int(p[1][1:]), p[2]
+        return int(p[0][3:]), 0 if p[1] == "odefault" else int(p[1][1:]), p[2]
     groups = ("legal", "hold", "beyond", "louder", "hot")
     print("| Candidate | Legal signals | Legal: limited / clipped / resets | Holds at 0 dB SACD: "
           "limited / clipped / resets | Beyond +6 dBTP: limited / "
@@ -264,8 +267,8 @@ def table(a):
                 if n["clipped"] or n["resets"] or (grp == "legal" and n["limited"]):
                     bad.append(f"{grp} {d['signal']} {n['limited']}/{n['clipped']}/{n['resets']}")
         n = sum(1 for d in rows[c] if group_now(d) == "legal")
-        # the hot group does not decide
-        ok = not [b for b in bad if not b.startswith("hot")]
+        # the hot group decides for the command's defaults only
+        ok = not [b for b in bad if not b.startswith("hot") or "-odefault-" in c]
         print(f"| {c} | {n} | {' | '.join(cell)} | {'yes' if ok else 'no'} | "
               f"{', '.join(sorted(bad)) or 'none'} |")
 

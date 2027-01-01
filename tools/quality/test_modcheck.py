@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Unit tests of modcheck.py: what counts as a pass. No audioproof needed (`python3 -I test_modcheck.py`)."""
+import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -63,6 +65,44 @@ class KnownMiss(unittest.TestCase):
         self.assertFalse(self.judge("order6-pcm", 113.9))
         self.assertFalse(self.judge("order5-pcm", 109.0, rate="DSD1024"))
         self.assertFalse(self.judge("order5-pcm", 113.0, key="dr_50k_db"))
+
+
+class BelowDsd512(unittest.TestCase):
+    """The defaults at DSD64 to DSD256: only the rows that do not depend on the rate."""
+
+    def judge(self, bad=(), leave_out=(), case="default-dsd128", rate="DSD128"):
+        keys = [k for k in (*mc.BEHAVIOUR, "noise_100k_dbfs") if k not in leave_out]
+        rows = [{"key": k, "kind": "max", "value": 9.0, "limit": 0.0, "pass": k not in bad} for k in keys]
+        res = {"rates": [{"name": rate, "verdict": rows, "errors": []}]}
+        return mc.verdict(res, [rate[3:]], case, mc.BEHAVIOUR)[0]
+
+    def test_noise_above_the_band_is_not_judged(self):
+        self.assertTrue(self.judge(bad=["noise_100k_dbfs"]))
+
+    def test_every_behaviour_row_counts_and_must_be_there(self):
+        for k in mc.BEHAVIOUR:
+            self.assertFalse(self.judge(bad=[k]), k)
+            self.assertFalse(self.judge(leave_out=[k]), k)
+
+    def test_the_cases_exist_and_one_is_a_control(self):
+        self.assertEqual([c for c in mc.LOW if not mc.CASES[c][2]], ["control-order6-dsd64"])
+
+
+class Ramp(unittest.TestCase):
+    def test_a_line_stands_out_and_the_ramp_itself_does_not_count(self):
+        f = [100, 200, 1000, 5000, 20000, 30000]
+        self.assertEqual(mc.line_over_median({"f": f, "db": [[50, 1, 1, 1, 2, 60]]}), 1)
+        self.assertEqual(mc.line_over_median({"f": f, "db": [[50, 1, 31, 1, 1, 60]]}), 30)
+
+    def test_the_file_is_a_ramp(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "r.wav"
+            mc.write_ramp(p, 1)
+            self.assertEqual(mc.dut.wav(p), (44100, 1, 44100))
+            x = struct.unpack("<44100f", p.read_bytes()[44:])
+        self.assertAlmostEqual(x[0], -0.02, 6)
+        self.assertAlmostEqual(x[22050], 0.0, 6)
+        self.assertAlmostEqual(x[-1], 0.02, 5)
 
 
 class Control(unittest.TestCase):
