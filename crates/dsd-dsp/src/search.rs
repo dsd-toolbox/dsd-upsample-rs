@@ -2,12 +2,12 @@
 //! One-bit modulator that searches: the 4 cheapest paths through a CRFB loop of order 9.
 //!
 //! The loop is that of [`crate::modulator`], with a noise filter too steep for a plain sign
-//! decision (H_inf 1.70 at DSD64 and 1.55 at DSD128, one zero pair above the audio band). Every sample each path is extended
-//! by both bits; the cost of a path is the sum of its squared quantiser errors; the 4 cheapest
-//! extensions are kept. The bit that goes out is the one the cheapest path chose
-//! [`DECISION_DELAY`] samples ago, and paths that chose the other one are dropped. This is the
-//! M-algorithm; the design and its figures are in docs/research/quality-directions.md
-//! (experiments 5 and 6), the sources in PROVENANCE.md.
+//! decision (H_inf 1.70 at DSD64 and 1.55 at DSD128, one zero pair above the audio band). Every
+//! sample each path is extended by both bits; the cost of a path is the sum of its squared
+//! quantiser errors; the 4 cheapest extensions are kept. The bit that goes out is the one the
+//! cheapest path chose [`DECISION_DELAY`] samples ago, and paths that chose the other one are
+//! dropped. This is the M-algorithm; the design and its figures are in
+//! docs/research/quality-directions.md (experiments 5 and 6), the sources in PROVENANCE.md.
 //!
 //! Overload handling is that of the plain loop: input bound, state clip, and a reset after
 //! sustained clipping. The cheapest path is watched and counted; when its states pass the clip,

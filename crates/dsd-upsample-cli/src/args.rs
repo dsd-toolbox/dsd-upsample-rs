@@ -710,6 +710,17 @@ mod tests {
             let clip = [o8, &["--bound", "clip"][..]].concat();
             assert_eq!(get(&clip, None, rate).1, InputBound::Clip);
         }
+        // `search4-n9` likewise, at both of its rates
+        for (mult, name) in [(64, "64"), (128, "128")] {
+            let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
+            let n9 = &["x", "--rate", name, "--modulator", "search4-n9"][..];
+            for rate in [Some(44_100), Some(48_000), Some(352_800), None] {
+                let want = (ModulatorKind::Search4N9, soft);
+                assert_eq!(get(n9, None, rate), want, "DSD{mult} {rate:?}");
+                let clip = [n9, &["--bound", "clip"][..]].concat();
+                assert_eq!(get(&clip, None, rate).1, InputBound::Clip);
+            }
+        }
         // the soft bound follows the limit
         let own = &["x", "--rate", "64", "--modulator", "crfb-dsd64-h144"][..];
         let lower = [own, &["--limit", "0.3"][..]].concat();
