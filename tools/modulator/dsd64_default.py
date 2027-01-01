@@ -42,10 +42,12 @@ OURS = {64: {
     "h144, soft": ["--modulator", "crfb-dsd64-h144", "--bound", "soft"],
     "o8, clip": ["--modulator", "crfb-dsd64-o8", "--bound", "clip"],
     "o8, soft": ["--modulator", "crfb-dsd64-o8", "--bound", "soft"],
+    "search4-n9, soft": ["--modulator", "search4-n9", "--bound", "soft"],
 }, 128: {
     "order 6, clip": ["--order", "6", "--bound", "clip"],
     "h144, clip": ["--modulator", "crfb-dsd128-h144", "--bound", "clip"],
     "h144, soft": ["--modulator", "crfb-dsd128-h144", "--bound", "soft"],
+    "search4-n9, soft": ["--modulator", "search4-n9", "--bound", "soft"],
 }}
 SOX = ("sdm-6", "sdm-7", "sdm-8")
 BANDS = ((20, 20000), (20000, 50000), (50000, 100000), (20000, 100000), (100000, 1000000))

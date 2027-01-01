@@ -30,7 +30,8 @@ fn main() -> Result<(), dsd_upsample::Error> {
 At DSD64 and DSD128 the command uses other modulators ([why](quality.md#decisions)). For the same bytes at DSD64, set
 `options.modulator = ModulatorKind::CrfbDsd64H144` and, for input above 48 kHz,
 `options.input_bound = modulator::InputBound::default_soft(64, DEFAULT_INPUT_LIMIT)`. At DSD128, set
-`ModulatorKind::CrfbDsd128H144` and, for every input, `InputBound::default_soft(128, DEFAULT_INPUT_LIMIT)`. Set fields to change the
+`ModulatorKind::CrfbDsd128H144` and, for every input, `InputBound::default_soft(128, DEFAULT_INPUT_LIMIT)`. With
+`ModulatorKind::Search4N9` (DSD64 and DSD128 only) use `InputBound::default_soft`, with 64 or 128, for every input. Set fields to change the
 defaults (`options.order = 7`). The structs and enums of the interface are `#[non_exhaustive]`, so build them with
 their constructors and keep a wildcard arm in a `match`.
 
@@ -108,7 +109,7 @@ fn main() -> Result<(), dsd_upsample::Error> {
 It prints `stream: the output lags by 13869 DSD samples` and
 `stream: 5644800 DSD samples per channel in 705600 bytes`.
 
-- **Delay.** The stream holds back `delay()` output samples, the delay of its filters, so that the output
+- **Delay.** The stream holds back `delay()` output samples, the delay of its filters (60 more with `search4-n9`), so that the output
   starts at the same instant as the input. The first pushes therefore give fewer bytes than later ones, and
   `finish` hands back the rest. A push of 441 frames at 44.1 kHz gives 7056 bytes for each channel at DSD128
   once the delay has passed.

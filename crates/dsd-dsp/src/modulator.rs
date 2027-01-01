@@ -125,16 +125,25 @@ impl InputBound {
     }
 }
 
+/// Factor per sample of the release of [`InputBound::Soft`]; 0 releases at once.
+fn release_coeff(release_samples: u32) -> f64 {
+    if release_samples == 0 {
+        0.0
+    } else {
+        1.0 - 1.0 / f64::from(release_samples)
+    }
+}
+
 /// Per-channel state of [`InputBound`].
 #[derive(Clone, Copy, Debug)]
-struct BoundState {
+pub(crate) struct BoundState {
     mode: InputBound,
     env_gain: f64,
     hold_left: u32,
 }
 
 impl BoundState {
-    fn new(mode: InputBound) -> Self {
+    pub(crate) fn new(mode: InputBound) -> Self {
         Self {
             mode,
             env_gain: 1.0,
@@ -142,9 +151,38 @@ impl BoundState {
         }
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.env_gain = 1.0;
         self.hold_left = 0;
+    }
+
+    /// Bounds the samples of `u` into `out` (of the same length).
+    pub(crate) fn block(&mut self, u: &[f64], out: &mut [f64], lim: f64, limited: &mut u64) {
+        let pairs = out.iter_mut().zip(u);
+        match self.mode {
+            InputBound::Clip => {
+                for (o, &u) in pairs {
+                    *o = Self::clip_sample(u, lim, limited);
+                }
+            }
+            InputBound::Hard { hold, hold_samples } => {
+                let h = hold.min(lim).max(0.0);
+                for (o, &u) in pairs {
+                    *o = self.hard_sample(u, lim, h, hold_samples, limited);
+                }
+            }
+            InputBound::Soft {
+                hold,
+                hold_samples,
+                release_samples,
+            } => {
+                let h = hold.min(lim).max(0.0);
+                let rel = release_coeff(release_samples);
+                for (o, &u) in pairs {
+                    *o = self.soft_sample(u, lim, h, hold_samples, rel, limited);
+                }
+            }
+        }
     }
 
     #[inline(always)]
@@ -343,11 +381,7 @@ impl Modulator {
                 release_samples,
             } => {
                 let h = hold.min(self.limit).max(0.0);
-                let rel = if release_samples == 0 {
-                    0.0
-                } else {
-                    1.0 - 1.0 / f64::from(release_samples)
-                };
+                let rel = release_coeff(release_samples);
                 self.run_loop::<N, 2>(u, h, hold_samples, rel, emit);
             }
         }

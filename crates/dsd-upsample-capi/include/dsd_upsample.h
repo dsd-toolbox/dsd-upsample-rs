@@ -99,6 +99,10 @@ extern "C" {
                                              way, from 352.8 kHz input at the default gain. */
 #define DSDUP_MODULATOR_CRFB_DSD64_O8 4 /* DSD64 only, CRFB order 8 H_inf 1.42; order ignored.
                                           Input over full scale can overload it too. */
+#define DSDUP_MODULATOR_SEARCH4_N9 5       /* DSD64 and DSD128 only, a search over 4 paths with a
+                                             filter of order 9; order ignored. Less noise up to 100 kHz,
+                                             slower. Input over full scale can overload it in
+                                             the same way. */
 
 /* Stream input kinds. */
 #define DSDUP_IN_DSD 0

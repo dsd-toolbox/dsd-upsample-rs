@@ -16,6 +16,7 @@ use dsd_dsp::filters::{Decimator, Interpolator, Resampler};
 use dsd_dsp::modulator::{Modulator, SecondOrder};
 use dsd_dsp::registry::{BitModulator, RateFilter};
 use dsd_dsp::resample_table::RESAMPLE_147;
+use dsd_dsp::search::SearchModulator;
 use dsd_dsp::{tables, FilterPreset};
 
 struct Counting;
@@ -157,6 +158,13 @@ fn modulators_do_not_allocate() {
         .for_rate(64)
         .with_bound(dsd_dsp::modulator::InputBound::default_soft(64, 0.51));
     check("crfb-soft", || {
+        bits.clear();
+        BitModulator::process(&mut m, &x, &mut bits);
+    });
+    let mut m = SearchModulator::new(&dsd_dsp::search::MOD_DSD64_N9, 0.51)
+        .for_rate(64)
+        .with_bound(dsd_dsp::modulator::InputBound::default_soft(64, 0.51));
+    check("search4", || {
         bits.clear();
         BitModulator::process(&mut m, &x, &mut bits);
     });
