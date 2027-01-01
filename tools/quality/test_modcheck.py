@@ -70,7 +70,7 @@ class KnownMiss(unittest.TestCase):
 class BelowDsd512(unittest.TestCase):
     """The defaults at DSD64 to DSD256: only the rows that do not depend on the rate."""
 
-    def judge(self, bad=(), leave_out=(), case="default-dsd128", rate="DSD128"):
+    def judge(self, bad=(), leave_out=(), case="dsd128-default", rate="DSD128"):
         keys = [k for k in (*mc.BEHAVIOUR, "noise_100k_dbfs") if k not in leave_out]
         rows = [{"key": k, "kind": "max", "value": 9.0, "limit": 0.0, "pass": k not in bad} for k in keys]
         res = {"rates": [{"name": rate, "verdict": rows, "errors": []}]}
@@ -84,8 +84,12 @@ class BelowDsd512(unittest.TestCase):
             self.assertFalse(self.judge(bad=[k]), k)
             self.assertFalse(self.judge(leave_out=[k]), k)
 
+    def test_they_get_pcm(self):
+        """A name that ends in -dsd64 gets a DSD64 source, which DSD64 output refuses."""
+        self.assertFalse([c for c in mc.LOW if c.endswith("-dsd64")])
+
     def test_the_cases_exist_and_one_is_a_control(self):
-        self.assertEqual([c for c in mc.LOW if not mc.CASES[c][2]], ["control-order6-dsd64"])
+        self.assertEqual([c for c in mc.LOW if not mc.CASES[c][2]], ["control-dsd64-order6"])
 
 
 class Ramp(unittest.TestCase):
@@ -93,6 +97,12 @@ class Ramp(unittest.TestCase):
         f = [100, 200, 1000, 5000, 20000, 30000]
         self.assertEqual(mc.line_over_median({"f": f, "db": [[50, 1, 1, 1, 2, 60]]}), 1)
         self.assertEqual(mc.line_over_median({"f": f, "db": [[50, 1, 31, 1, 1, 60]]}), 30)
+
+    def test_the_limits_are_order_6_and_a_tolerance(self):
+        self.assertTrue(mc.ramp_good("dsd64-ramp", 24.0, -44.12, [0, 0, 0]))
+        self.assertFalse(mc.ramp_good("dsd64-ramp", 24.1, -45.12, [0, 0, 0]))
+        self.assertFalse(mc.ramp_good("dsd64-ramp", 12.0, -44.0, [0, 0, 0]))
+        self.assertFalse(mc.ramp_good("dsd64-ramp", 12.0, -45.12, [0, 1, 0]))
 
     def test_the_file_is_a_ramp(self):
         with tempfile.TemporaryDirectory() as d:

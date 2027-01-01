@@ -10,7 +10,7 @@ applies its default gain of −6 dB.
 
 ## What is measured again for every release
 
-Two checks run on each release candidate, on our own test machines, with
+These checks run on each release candidate, on our own test machines, with
 [audioproof](https://github.com/dsd-toolbox/audioproof) at the commit that
 [`suites/upconverter.toml`](../suites/upconverter.toml) pins. audioproof is a measuring tool of the same
 organisation as this converter, so these checks are not an outside test. A failure blocks the release.
@@ -30,6 +30,13 @@ organisation as this converter, so these checks are not an outside test. A failu
   limit for the dynamic range up to 100 kHz ([below](#dsd512-and-dsd1024)), and the check fails if that figure
   falls below 108.9 dB. The `second-order` modulator is the control: it must fail, which shows that the check
   can fail.
+- **How the defaults at DSD64, DSD128 and DSD256 behave** (the same script). The noise limits above are not meant for
+  these rates, so `modcheck` judges only what does not depend on the rate: idle tones, DC, and the state after an
+  overload. The control is order 6 at DSD64, whose idle tone is over the limit. A DC ramp of ten minutes then looks for
+  tones that only some DC values have, against order 6 on the same ramp.
+- **Stability** (`tools/stability/gate.py`). 52 PCM signals of 60 s, and DSD tones at the rates that take them, go through every order of
+  `crfb` up to DSD256 and through the defaults at those rates, at the default gain and 3 dB louder, and ten of them 9 dB louder
+  through the defaults. No modulator state may clip or reset.
 
 A patch release that changes no arithmetic is compared byte for byte instead
 (`tools/quality/identity.sh`: 111 conversions with both builds).

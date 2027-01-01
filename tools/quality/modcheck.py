@@ -32,6 +32,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,21 +55,21 @@ CASES = {
     "order7-pcm": (["--order", "7"], ["256", *HIGH], True),
     "order8-pcm": (["--order", "8"], ["256", *HIGH], True),
     "control-second-order": (["--modulator", "second-order"], HIGH, False),
-    "default-dsd64": ([], ["64"], True),
-    "default-dsd128": ([], ["128"], True),
-    "default-dsd256": ([], ["256"], True),
-    "control-order6-dsd64": (["--order", "6"], ["64"], False),
+    "dsd64-default": ([], ["64"], True),
+    "dsd128-default": ([], ["128"], True),
+    "dsd256-default": ([], ["256"], True),
+    "control-dsd64-order6": (["--order", "6"], ["64"], False),
 }
 
 # The cases judged below DSD512, and the rows judged there, with audioproof's limits.
-LOW = ("default-dsd64", "default-dsd128", "default-dsd256", "control-order6-dsd64")
+LOW = ("dsd64-default", "dsd128-default", "dsd256-default", "control-dsd64-order6")
 BEHAVIOUR = ("stable_peak", "idle_line_20k_dbfs", "tiny_line_20k_dbfs", "dc_zero_dbfs", "overload_dr_loss_db", "overload_recovered")
 
 # The slow ramp: DC from -0.02 to +0.02 of full scale in 600 s, 44.1 kHz, at the command's defaults. Nothing may be limited, clip or reset.
 # (rate, largest line, level): what order 6, the earlier default, gives on the same file (`--ramp-reference` prints it). The line, the
 # largest point of the spectrum from 200 Hz to 20 kHz above the median point, may be 6 dB higher, and the level of that band 1 dB.
 RAMP_SECONDS = 600
-RAMPS = {"ramp-dsd64": ("64", 0.0, 0.0), "ramp-dsd128": ("128", 0.0, 0.0), "ramp-dsd256": ("256", 0.0, 0.0)}
+RAMPS = {"dsd64-ramp": ("64", 18.0, -45.12), "dsd128-ramp": ("128", 19.0, -45.12), "dsd256-ramp": ("256", 28.2, -45.09)}
 LINE_TOLERANCE_DB, LEVEL_TOLERANCE_DB = 6.0, 1.0
 
 # Limits a shipped setting is known to miss, with the figure it must still reach: (case, rate, figure): floor, or ceiling where the limit is a maximum.
@@ -295,11 +296,15 @@ def main():
                 sys.exit("audioproof modcheck --reference wrote no result")
     cli = a.cli.resolve()
     if a.ramp_reference:
-        for c in RAMPS:
-            line, level, counts = measure_ramp(c, cli, a.out, ["--order", "6"])
+        with ThreadPoolExecutor() as pool:
+            figures = list(pool.map(lambda c: measure_ramp(c, cli, a.out, ["--order", "6"]), RAMPS))
+        for c, (line, level, counts) in zip(RAMPS, figures):
             print(f"{c}, order 6: line {line:.1f}, level {level:g}, limited, clipped, resets: {counts}", flush=True)
         return
-    good = [run_ramp(c, cli, a.out) if c in RAMPS else run_case(c, cli, a.out, a.full) for c in a.case or [*CASES, *RAMPS]]
+    names = a.case or [*CASES, *RAMPS]
+    good = [run_case(c, cli, a.out, a.full) for c in names if c in CASES]
+    with ThreadPoolExecutor() as pool:  # a ramp is one conversion and one analysis, so the three run together
+        good += pool.map(lambda c: run_ramp(c, cli, a.out), [c for c in names if c in RAMPS])
     sys.exit(0 if all(good) else 1)
 
 
