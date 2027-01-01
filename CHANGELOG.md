@@ -29,7 +29,8 @@ its output with stored files needs new ones, or `--order 6`.
   the noise of a 24-bit file. What counts at DSD256 is about 23 dB less noise from 22 to 96 kHz, with a tone. A DSD64 source keeps its own
   noise, so files made from one gain little in the audio band. Whether any of this can be heard was not tested.
 - **What it costs, besides time:** more noise far above hearing, from 100 kHz to 1 MHz: 2.7 dB at DSD64 and, with a tone, up to
-  1.2 dB at DSD128 and 1.8 dB at DSD256.
+  1.2 dB at DSD128 and 1.8 dB at DSD256. At DSD64, half a second after an overload, the dynamic range is still 6.5 dB below its
+  usual 132 dB.
 - **Input over the limit** now lowers the gain for a moment instead of being cut off (`--bound soft`), at DSD128 and DSD256
   always and at DSD64 from input above 48 kHz. At the default gain only true peaks above +6 dBTP do that. With a raised `--gain`, loud
   music can come out about 2 dB quieter, or more, while it lasts. `--bound clip` keeps the level.

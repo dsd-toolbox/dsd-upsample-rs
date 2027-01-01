@@ -32,7 +32,8 @@ organisation as this converter, so these checks are not an outside test. A failu
   can fail.
 - **How the defaults at DSD64, DSD128 and DSD256 behave** (the same script). The noise limits above are not meant for
   these rates, so `modcheck` judges only what does not depend on the rate: idle tones, DC, and the state after an
-  overload. The control is order 6 at DSD64, whose idle tone is over the limit. A DC ramp of ten minutes then looks for
+  overload. The DSD64 default misses one of these limits, which the script names
+  ([below](#the-dsd64-modulator-crfb-dsd64-h144)). The control is order 6 at DSD64, whose idle tone is over the limit. A DC ramp of ten minutes then looks for
   tones that only some DC values have, against order 6 on the same ramp.
 - **Stability** (`tools/stability/gate.py`). 52 PCM signals of 60 s, and DSD tones at the rates that take them, go through every order of
   `crfb` up to DSD256 and through the defaults at those rates, at the default gain and 3 dB louder, and ten of them 9 dB louder
@@ -261,6 +262,10 @@ of −6 dB, on 27 and 28 December 2026 (0.4.2 plus this modulator). SoX-DSD's `s
 
 What it costs against order 6: about 2.7 dB more noise above 100 kHz, and 1.04 to 1.13 times the processor time. The
 median speed of five conversions of 60 s was 3 % lower from 44.1 kHz and 10 % lower from 96 kHz (on a shared machine).
+
+**After an overload it takes longer to settle.** Half a second after a full-scale burst its dynamic range is 6.5 dB lower than without one,
+where order 6 loses 0.4 dB. That leaves about 126 dB against 108 dB. audioproof's limit, made for DSD512 and above, is 3 dB. Measured on
+1 January 2027 from 44.1 kHz.
 
 **Stable within full scale.** With `--bound clip`, 66 legal signals at 48, 88.2, 96, 352.8 and 384 kHz
 clipped no modulator state and caused no reset, at the default gain and 3 dB louder. Nor did tones of 1, 10 and

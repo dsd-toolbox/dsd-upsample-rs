@@ -54,12 +54,18 @@ class KnownMiss(unittest.TestCase):
                 r["verdict"] = [{"key": key, "kind": "min", "value": value, "limit": 114.0, "pass": value >= 114.0}]
         return mc.verdict(res, mc.HIGH, case)[0]
 
-    def test_only_the_documented_one(self):
-        self.assertEqual(list(mc.KNOWN_MISSES), [self.KEY])
+    def test_only_the_documented_ones(self):
+        self.assertEqual(list(mc.KNOWN_MISSES), [self.KEY, ("dsd64-default", "DSD64", "overload_dr_loss_db")])
         self.assertTrue(self.judge("order5-pcm", 109.0))
 
     def test_it_may_not_get_worse(self):
         self.assertFalse(self.judge("order5-pcm", 108.8))
+
+    def test_a_maximum_has_a_ceiling(self):
+        row = {"key": "overload_dr_loss_db", "kind": "max", "value": 6.5}
+        self.assertEqual(mc.known_miss("dsd64-default", "DSD64", row), 6.7)
+        self.assertIsNone(mc.known_miss("dsd64-default", "DSD64", dict(row, value=6.8)))
+        self.assertIsNone(mc.known_miss("dsd128-default", "DSD128", row))
 
     def test_nothing_else_is_excused(self):
         self.assertFalse(self.judge("order6-pcm", 113.9))

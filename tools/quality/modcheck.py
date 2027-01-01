@@ -76,7 +76,9 @@ LINE_TOLERANCE_DB, LEVEL_TOLERANCE_DB = 6.0, 1.0
 # Order 5 at DSD512 has more noise between 50 and 100 kHz than audioproof's limit of 114 dB allows: measured
 # 109.0 dB on 24 December 2026, at the default gain and read at the level of the input (114.7 dB with --gain 0). It is documented where users choose an order
 # (docs/quality.md, docs/options.md, --help). Nothing else may miss.
-KNOWN_MISSES = {("order5-pcm", "DSD512", "dr_100k_db"): 108.9}
+# The DSD64 default: 0.5 s after a full-scale burst its dynamic range is 6.5 dB lower (measured on 1 January 2027), from 132 dB. Order 6 loses 0.4 dB, from
+# 108 dB, so the default is still 18 dB better there (docs/quality.md, the DSD64 modulator).
+KNOWN_MISSES = {("order5-pcm", "DSD512", "dr_100k_db"): 108.9, ("dsd64-default", "DSD64", "overload_dr_loss_db"): 6.7}
 
 
 def device(argv):
@@ -187,12 +189,12 @@ def measure_ramp(name, cli, out, options=()):
     with tempfile.TemporaryDirectory(dir=out) as d:  # the DSD256 file has 850 MB
         src, dst, res = (str(Path(d) / n) for n in ("ramp.wav", "ramp.dsf", "file.json"))
         write_ramp(src, RAMP_SECONDS)
-        p = subprocess.run([str(cli), src, dst, "--rate", rate, *options], capture_output=True, text=True)
+        p = subprocess.run([str(cli), src, dst, "--rate", rate, *options], capture_output=True, text=True, check=False)
         counts = re.findall(r"limited (\d+) clipped (\d+) resets (\d+)", p.stderr)
         if p.returncode or len(counts) != 1:
             sys.exit(f"{name}: the conversion failed ({p.returncode}): {p.stderr[-500:]}")
         dut.check(src, dst, int(rate))
-        p = subprocess.run([TOOL, "file", dst, "-o", res], capture_output=True, text=True)
+        p = subprocess.run([TOOL, "file", dst, "-o", res], capture_output=True, text=True, check=False)
         if p.returncode:
             sys.exit(f"{name}: audioproof file failed ({p.returncode}): {p.stderr[-500:]}")
         f = json.loads(Path(res).read_text())
