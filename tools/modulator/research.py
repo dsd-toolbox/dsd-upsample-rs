@@ -52,8 +52,12 @@ BASE = 44100
 FREE = 1e300  # no clipping of states
 SETTLE = 1 << 17
 LOBE = 14
-#: exponents of the two tables that ship, so that `plain` is the product's loop
-SHIPPED = {(64, 7, 1.44): [-16, -12, -8, -5, -2, 0, 1]}
+#: exponents of the tables that ship with a file of their own, so that `plain` is the product's loop
+SHIPPED = {
+    (64, 7, 1.44): [-16, -12, -8, -5, -2, 0, 1],
+    (64, 8, 1.42): [-20, -15, -11, -7, -4, -2, 0, 1],
+    (128, 7, 1.44): [-16, -11, -7, -4, -2, 0, 2],
+}
 
 
 class Unstable(Exception):
