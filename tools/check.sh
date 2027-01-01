@@ -14,7 +14,7 @@ step() {
   name=$1; shift
   if "$@" >"$log" 2>&1; then
     printf 'ok    %s\n' "$name"
-    # The log stays hidden, so say how many tests cargo counted in it (read for the release page).
+    # The log stays hidden, so say how many tests cargo counted in it (the release page adds it up from the jobs that ran on the released commit).
     awk '/^test result: ok\. [0-9]+ passed/ { n += $4 } END { if (n) print "release-figure: tests=" n }' "$log"
   else
     printf 'FAIL  %s: %s\n' "$name" "$*"

@@ -47,10 +47,12 @@ Markdown files under `docs/` skips the Rust jobs, unless it touches `docs/option
 `docs/measurements.md` or a page in `docs/quality/`, which tests and scripts read. These checks do not run on
 GitHub: on a pull request there you see only the CodeQL scan.
 
-**After a merge**, on every push to `main`, the same checks run again on our machines, except the short Miri run,
-the 60 seconds of fuzzing and the leak loop: GitHub runs these every night, the first two in a longer form.
-On the push, GitHub runs format, clippy, the build and the
-debug tests (`check`), and the documentation build, script tests and workflow lint (`lint`).
+**After a merge**, on every push to `main`, these checks run again on our machines: the release build with the C
+smoke test, the documentation build, all script tests, the compile check with Rust 1.83 and 1.85, the link check
+on musl and `cargo deny`. On the same push, GitHub runs format, clippy, the build and the debug tests (`check`),
+and the documentation build, some script tests and the workflow lint (`lint`). A release tag waits for both of
+GitHub's jobs. GitHub runs Miri, fuzzing and the leak loop every night, the first two in a longer form than before
+a merge.
 
 **Every night**, on GitHub's machines:
 
