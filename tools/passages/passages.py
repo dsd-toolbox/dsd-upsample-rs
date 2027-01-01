@@ -202,7 +202,7 @@ def align(y, ref):
     """(ref delayed and scaled to fit y best, gain, delay in s). The delay may be a fraction of a sample.
 
     The start and the stop of a DSD stream are clicks that the source does not have. They are not judged, so
-    they must not pull the delay either: 1 ns reads as an error of about -145 dBFS. Both ends are faded for the fit."""
+    they must not pull the delay either: a few ns read as an error of -130 to -150 dBFS. Both ends are faded for the fit."""
     nfft = 2 ** int(np.ceil(np.log2(len(y) + 4096)))
     f = np.fft.rfftfreq(nfft, 1 / LOW)
     use = (f > 20) & (f < 18000)
