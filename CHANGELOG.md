@@ -20,7 +20,7 @@ All notable changes to this project are listed here. The format follows
   44.1 and 48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 166.4 instead of 147.7 dB, dynamic range (A-weighted)
   about 167.5 instead of 149.3 dB, noise floor (A-weighted) about −173.2 instead of −165.3 dBFS. From DSD64 input the source
   sets the figures (SINAD +0.9 dB). Noise from 20 to 100 kHz is lower too. With a tone there is up to 1.2 dB more from 100 kHz
-  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 43 passages of music the error in the audible band is 0.6 to
+  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 43 passages of music the error in the audible band is 2.9 to
   28.1 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
   library and of the C interface stay at order 6.
 - **The command's default for `--rate 256` is now the modulator `crfb-dsd256-h140`** with the soft input bound, so DSD256 files
@@ -28,7 +28,7 @@ All notable changes to this project are listed here. The format follows
   noise from 22 to 96 kHz with a tone, and a dynamic range to 100 kHz of 97.9 instead of 76.3 dB (audioproof with a 220 dB decoder). In the
   audio band both are far below any source file. With a tone there is up to 1.8 dB more noise from 100 kHz to 1 MHz, and the
   conversion takes about 11 % more time. On 11 passages of music the error in the audible band is up to 7.2 dB lower on the quiet
-  ones and the same within 0.1 dB on the loud ones; on 27 more it is at most 0.2 dB higher. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps
+  ones and the same within 0.1 dB on the loud ones; on 32 more it is at most 0.2 dB higher. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps
   `crfb`. The defaults of the library and of the C interface stay at order 6.
 - `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
   full scale. From 44.1 and 48 kHz input it stays `clip`.

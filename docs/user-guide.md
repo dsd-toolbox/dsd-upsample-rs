@@ -315,10 +315,11 @@ lower rates:
 - **Conversion is slower.** On an AMD Ryzen 9 5950X, a stereo file converts to DSD512 at about 5 times real
   time and to DSD1024 at about 2.7 times ([conditions](quality.md#speed)).
 
-**What you gain.** Measured on 23 December 2026 at the default settings and read at the level of the input,
+**What you gain.** Measured on 23 December 2026 with order 6 and read at the level of the input,
 the noise from 20 Hz to 20 kHz is −170.8 dBFS at DSD256, −179.8 at DSD512 and −180.5 at DSD1024. Up to 100 kHz
-it is −89.8, −128.8 and −167.2 dBFS. So the gain over DSD256 is above the audio band; inside the band all three
-are far below the noise of any source ([Measured quality](quality.md#dsd512-and-dsd1024)).
+it is −89.8, −128.8 and −167.2 dBFS. The newer default at DSD256, `crfb-dsd256-h140`, has
+−109.1 dBFS there. So the gain over DSD256 is above the audio band; inside the band all three are far below the noise
+of any source ([Measured quality](quality.md#dsd512-and-dsd1024)).
 
 **Which order.** Keep the default, order 6, or use 7 or 8. Order 5 misses one limit of the quality check at
 DSD512: at the default gain its dynamic range up to 100 kHz is 109 dB, and the limit is 114 dB. At DSD1024
