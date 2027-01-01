@@ -374,8 +374,9 @@ clipped state or a reset. In the worst 50 ms, `piano-decay` has 0.2 dB more erro
 not apply, because its source already has the rate of DSD128 or more.
 
 The smallest gains are 0.6 dB (`ballad-end-sacd`), 0.7 dB (`piano-decay` and `violin-decay`) and 2.5 dB (`guitar-entry-sacd`), all from
-SACD, then 2.9 dB (`guitar-entry-cd`). The limit of 3 dB is for the average of all passages. In the first three the error is −126 to −144 dBFS with both modulators, so most of it does not come from the modulator. Where it comes from was not
-examined.
+SACD, then 2.9 dB (`guitar-entry-cd`). The limit of 3 dB is for the average of all passages. In the first three the error is −126 to −144 dBFS with both modulators, so most of it does not come from the modulator. It is most
+likely an error of the comparison, found on 1 January 2027 and explained in [experiment 7](#experiment-7-less-noise-above-the-audio-band-at-dsd256). The
+figures of the five SACD passages in the audible band have to be measured again.
 
 **On music the gain is smaller where the measurement ends.** The comparison of a passage with its source has an error of its own of about
 −150 dBFS ([tools/passages](../../tools/passages/README.md#what-is-measured)). On the loud free passages order 6 is already within 2 to 13 dB
@@ -608,9 +609,21 @@ It went into the converter as `crfb-dsd256-h140` with the soft bound.
 | 7. Time | 1.10 to 1.11 times (medians of 25 runs; 44.1 and 96 kHz PCM, DSD64) | yes |
 | 8. audioproof | dynamic range to 100 kHz +21.6 dB, to 20 kHz 192.7 dB (order 6: 183.7); THD+N −193.4 dB (order 6: −187.0) | yes |
 
-**Our own list** has 33 passages. 27 were measured by 1 January 2027, one build for both sides, with no clipped state and no reset. Five are still
-to be measured, all from SACD: `choir-sacd`, `guitar-entry-sacd`, `ballad-end-sacd`, `piano-decay` and `violin-decay`. If one of them misses a
-limit, the default goes back to order 6. `long-fade-sacd` is left out by the tool.
+**Our own list** has 33 passages. 27, all from PCM, were measured by 1 January 2027, one build for both sides, with no clipped state and no reset. `long-fade-sacd` is left out by the tool.
+
+**Five passages from SACD are open:** `choir-sacd`, `guitar-entry-sacd`, `ballad-end-sacd`, `piano-decay` and `violin-decay`. Their first run read
+10.5 dB more error in the audible band for `piano-decay` (−157.6 dBFS) and 0.0 to 2.4 dB less for the other four, with every other limit met. As it stands that is a miss
+of limit 1. But the comparison was wrong for DSD sources: the clicks at the start and the stop of a DSD stream pulled the delay that it fits between
+source and output, and a few nanoseconds read as an error far above that of the modulator. On a synthetic DSD64 source (struck strings, pieces of 15 s), DSD256 output:
+
+| Piece from | Delay, old fit: order 6 / new | Error, old fit: order 6 / new | Error, corrected fit: order 6 / new | The two outputs against each other |
+|---|--:|--:|--:|--:|
+| 14.7 s | 2.0 / −2.6 ns | −143.9 / −141.5 dBFS | −167.5 / −167.6 dBFS | −188.4 dBFS |
+| 41.9 s | −1.0 / 6.2 ns | −147.6 / −132.1 dBFS | −167.4 / −167.5 dBFS | −188.2 dBFS |
+| 70.6 s | 3.2 / −0.4 ns | −139.6 / −157.7 dBFS | −167.6 / −167.6 dBFS | −188.6 dBFS |
+
+The corrected fit is within 0.0002 ns of the true delay, which is zero. With PCM sources both fits give the same figures, so the other passages stand. The five are
+measured again with the corrected comparison and the same limits. If one of them misses a limit then, the default goes back to order 6.
 
 Two figures without a limit are worse than those of order 6. The loudest 50 ms of error is 0.7 dB higher on two quiet passages (at −181 dBFS), and
 0.5 s after a full-scale burst 1.2 dB of the dynamic range is still missing, against 0.4 dB.

@@ -45,7 +45,7 @@ No limit is set for the noise figures. Whether a difference is good enough is de
 | `part` | `[from, to]` in seconds: choose inside this part of the recording. Below zero counts from the end, `null` is the end |
 
 A result with the project's own list is complete only when `choose` ends with 0 and both `--rate 64` and
-`--rate 128` were run: passages from an SACD are measured at DSD128 only.
+`--rate 128` were run: passages from an SACD are measured at DSD128 and higher only.
 
 The music folder is only read. A passage is cut into a temporary folder (`--tmp`) and removed after it is
 measured. The results hold figures and the list of passages (file, start, length), and no audio.
@@ -66,7 +66,8 @@ measured. The results hold figures and the list of passages (file, start, length
 
 Both the source and the DSD output are brought to 352.8 kHz, the output with the reference decoder in
 [`../measure`](../measure). The source is then shifted and scaled until it fits the output best. What is left is
-the error. All levels are at the input, in dBFS of the source, so a different gain does not look like less noise.
+the error. For the fit both ends are faded, because the clicks at the start and the stop of a DSD stream would pull the
+delay. All levels are at the input, in dBFS of the source, so a different gain does not look like less noise.
 With two channels, the worse one counts. Half a second at each end is not judged.
 
 | Column | Meaning |
