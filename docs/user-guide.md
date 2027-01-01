@@ -158,8 +158,8 @@ Each conversion prints its speed as a multiple of real time and, per channel, th
   raised `--gain`. A lower `--gain` avoids it.
 - **clipped** and **resets:** the modulator, the part that turns the audio into the one-bit DSD stream,
   overloaded. With the defaults this did not happen on the test signals
-  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144`, `crfb-dsd128-h144` and `crfb-dsd256-h140` with `--bound clip`
-  can overload on input over full scale ([Modulators](#modulators)).
+  ([Measured quality](quality.md#dsd512-and-dsd1024)). `crfb-dsd64-h144`, `crfb-dsd128-h144`, `crfb-dsd256-h140` and `search4-n9` with `--bound clip` can overload
+  on input over full scale ([Modulators](#modulators)).
 
 When any sample was limited, a line gives the count and the share for the file, and batch mode ends with the
 total over all files. When 1 % or more of a channel's samples were limited, a warning names the likely cause:
@@ -220,6 +220,15 @@ The modulator is the part that turns the audio into the one-bit DSD stream. `--m
   above the audio band than `crfb` of order 6 (dynamic range to 100 kHz 98 dB against 76 dB). In the audio band both are far
   below any source file. Conversion takes about 11 % more time. Samples above the limit always lower the gain for a moment
   (`--bound soft`), as above ([figures](quality.md#the-dsd256-modulator-crfb-dsd256-h140)).
+- `crfb-dsd64-o8` (an option, never a default): order 8, for DSD64 output only. It has less noise in the audio band: dynamic range
+  137 dB against 132 dB for the default. The price is 7 to 10 dB more noise from 20 to 50 kHz, above hearing. Take it if only the
+  audio band counts for you, and the default if your amplifier or tweeter should get as little noise above 20 kHz as possible. Samples above
+  the limit always lower the gain for a moment (`--bound soft`), as above
+  ([figures](quality.md#the-dsd64-option-crfb-dsd64-o8)).
+- `search4-n9`: for DSD64 and DSD128 output only, the choice for the least noise when time does not matter. At DSD64, against the default, THD+N of a
+  1 kHz tone is 8 dB lower, and with a tone the noise is about 10 dB lower from 20 to 50 kHz and 13 dB lower from 50 to 100 kHz. At
+  DSD128 the gain is above the audio band: 16 to 18 dB less noise from 50 to 100 kHz. A conversion takes 2.1 to 2.5 times as long. Samples above the limit always lower the gain for a moment (`--bound soft`), as above
+  ([figures](quality.md#the-search-modulator-search4-n9)).
 
 At DSD64, DSD128 and DSD256, `--order 6` gives the output of version 0.4.2 and earlier. Without `--modulator`, an `--order` or
 `--limit`, also one in a preset, selects `crfb`.

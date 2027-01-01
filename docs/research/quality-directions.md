@@ -1,6 +1,6 @@
 # Research: how the converter can get better
 
-Status: research. One result is in the converter: the default at DSD128 (experiment 4). Measured on 30 December 2026 on Linux x86_64 with the
+Status: research. Three results are in the converter: the defaults at DSD128 (experiment 4) and DSD256 (experiment 7), and the option `search4-n9` at DSD64 and DSD128 (experiments 5 and 6). Measured on 30 December 2026 on Linux x86_64 with the
 modulator alone, unless a line says otherwise. This is a first part; [what is left](#what-is-left) is at the end.
 
 In short:
@@ -13,9 +13,13 @@ In short:
   average, but in about one case of three it is up to 2.7 dB louder.
 - **At DSD128 a better noise filter costs almost nothing.** Order 7 with H_inf 1.44 has less noise than order 6 in every band
   up to 100 kHz and is stable behind the soft bound. It is the new default there.
+- **A noise filter made for the search changes that at DSD64.** Order 9 with 4 paths has 7 dB more SINAD and 9 to 15 dB less
+  noise from 20 to 100 kHz with a tone, and holds behind the soft bound. It takes 2.9 times the modulator time and is an option.
+- **At DSD128 the same construction takes 16 to 18 dB off the noise from 50 to 100 kHz** with a tone, for 2.8 times the modulator time. The
+  audio band hardly changes. It is an option there too.
 - **At DSD256 one pair of zeros at 90 kHz takes 21 to 26 dB off the noise from 22 to 96 kHz.** With order 7 it costs up to 4.6 dB in
   the audio band on quiet music, which misses a limit set beforehand. With order 8 it costs nothing there and about 11 % more time. That is
-  the new default there (experiment 5).
+  the new default there (experiment 7).
 - **At DSD64 the modulator is the weak point. At DSD256 the source file is.** More decibels are worth work at
   DSD64 first.
 - **64-bit arithmetic is needed in the modulator from DSD128 up,** and nothing longer helps.
@@ -355,21 +359,156 @@ the DSD64 default, and it went into the converter as `crfb-dsd128-h144` with the
 |---|---|---|
 | 1. SINAD at 0 / −6 dB SACD | +22.0 / +22.6 dB, modulator alone; +13.6 dB at 0 dB SACD through the whole converter | yes |
 | 1. Strongest idle line | −193.5 against −160.9 dBFS | yes |
-| 1. Music, audible band | 3.5 to 27.6 dB less error on the 11 free passages, 15.0 dB on average | on the free passages |
-| 2. 20 to 50 kHz | tone at 0 / −6 / −60 dB SACD: 9.3 / 9.4 / 8.8 dB less; silence: 8.2 dB less; quiet parts of music: 0.0 to 9.4 dB less | yes |
-| 3. 50 to 100 kHz | tone: 3.3 / 3.7 / 2.9 dB less; silence: 2.0 dB less; quiet parts of music: 2.8 to 5.4 dB less | yes |
+| 1. Music, audible band | 11 free passages: 3.5 to 27.6 dB less error, 15.0 dB on average; 32 passages of our own list: 0.6 to 28.1 dB less, 14.5 dB on average | yes |
+| 2. 20 to 50 kHz | tone at 0 / −6 / −60 dB SACD: 9.3 / 9.4 / 8.8 dB less; silence: 8.2 dB less; quiet parts of music: 0.0 to 9.4 dB less (free), 0.0 to 13.2 dB less (own list) | yes |
+| 3. 50 to 100 kHz | tone: 3.3 / 3.7 / 2.9 dB less; silence: 2.0 dB less; quiet parts of music: 2.8 to 5.4 dB less (free), 2.9 to 8.0 dB less (own list) | yes |
 | 4. 100 kHz to 1 MHz | at most 1.2 dB more | yes |
 | 5. 48 endings, loudest / median | 20 to 50 kHz: 10.6 / 8.0 dB less; 50 to 100 kHz: 5.5 / 2.4 dB less | yes |
 | 6. Stability | no clipped state, no reset | yes |
 | 7. Time | 1.06 to 1.08 times (medians of 9 runs; 44.1 and 96 kHz PCM, DSD64) | yes |
 | 8. audioproof | dynamic range to 20 kHz +18.0 dB, to 100 kHz +1.3 dB; THD+N 22.9 dB lower | yes |
 
+**Our own list** has 33 passages (`tools/passages/wanted-own.json`). 32 were measured by 1 January 2027, all with
+the same commit, and in each run one build served both sides. None has more error over the whole passage than with order 6, and none has a
+clipped state or a reset. In the worst 50 ms, `piano-decay` has 0.2 dB more error; no limit was set for that figure. `long-fade-sacd` does
+not apply, because its source already has the rate of DSD128 or more.
+
+The smallest gains are 0.6 dB (`ballad-end-sacd`), 0.7 dB (`piano-decay` and `violin-decay`) and 2.5 dB (`guitar-entry-sacd`), all from
+SACD, then 2.9 dB (`guitar-entry-cd`). The limit of 3 dB is for the average of all passages. In the first three the error is −126 to −144 dBFS with both modulators, so most of it does not come from the modulator. Where it comes from was not
+examined.
+
 **On music the gain is smaller where the measurement ends.** The comparison of a passage with its source has an error of its own of about
-−150 dBFS ([tools/passages](../../tools/passages/README.md#what-is-measured)). On the loud passages order 6 is already within 2 to 13 dB
-of that, and the new modulator reaches it. In quiet passages order 6 is at −122 to −125 dBFS, and there the gain is 26 to 28 dB. The same explains the passages where
+−150 dBFS ([tools/passages](../../tools/passages/README.md#what-is-measured)). On the loud free passages order 6 is already within 2 to 13 dB
+of that, and the new modulator reaches it. In the quiet ones order 6 is at −122 to −125 dBFS, and there the gain is 26 to 28 dB. The same explains the passages where
 `--order 7` seemed to give nothing.
 
-## Experiment 5: less noise above the audio band at DSD256
+## Experiment 5: a filter made for a search, at DSD64
+
+Experiments 1 to 3 put the search in front of a filter that the plain loop can hold as well. Here the filter is designed for the
+search: order 9, seven zeros over 0 to 20 kHz and one zero pair at 85 kHz, H_inf 1.70, which no plain loop holds. The 4 cheapest
+paths are kept, with a delay of 60 samples and the plain squared quantiser error as the cost. A desk study outside this repository
+found the design and gave the reason for this trial: about 6 dB more SINAD, 10 to 13 dB less noise from 20 to 100 kHz, and one
+quiet state after music instead of a quiet and a loud one. None of its figures counts here; all are measured again.
+
+**Limits**, written on 31 December 2026 before the first measurement in this repository, but with the figures of the desk study
+known. The reference is the default at DSD64, `crfb-dsd64-h144`, with the soft bound, the same input and the same gain. "Noise" is
+read from the bit stream.
+
+1. **Audio band** (20 Hz to 20 kHz): at least 5 dB more SINAD with 1 kHz at 0 and at −6 dB SACD. On the passages of real music at
+   least 3 dB less error on average, and on no passage more than 0.5 dB more. The strongest idle line (silence, and DC at −40,
+   −60 and −80 dB SACD) is at most 1 dB above that of the reference.
+2. **20 to 50 kHz and 50 to 100 kHz:** each at most 1 dB more noise with a tone at 0, −6 and −60 dB SACD and in the quiet parts of
+   every passage.
+3. **100 kHz to 1 MHz:** at most 3 dB more.
+4. **Silence after a signal:** the 48 endings of experiment 4. The loudest and the median are each at most 1 dB above those of the
+   reference, for 20 to 50 kHz and for 50 to 100 kHz. Silence from the start of a file is never louder than the reference's
+   loudest ending.
+5. **Stability:** the tests in `crates/dsd-upsample/tests/stability.rs` with no limit changed, 60 s signals included; and no
+   clipped state and no reset with the signals at twice full scale of `tools/modulator/dsd64_default.py` at gains of −6, 0, +6
+   and +24 dB, behind the soft bound.
+6. **Time:** the modulator takes at most 3 times that of the reference. The time of a whole conversion is reported.
+7. **audioproof** with `--stop-band 220`: dynamic range to 20 kHz and to 100 kHz each at most 1 dB lower than the reference, THD+N
+   of 1 kHz at 0 dB SACD at least 3 dB lower.
+
+It becomes an option, never the default, and only if it meets all of them.
+
+**Result: it meets every limit**, on the material named here. The converter has it as `--modulator search4-n9`. The reference is
+`crfb-dsd64-h144`. Rows marked "alone" are the modulator alone in `tools/trellis-proto`, with the reference as a plain loop without a
+bound; the others are whole conversions, both with the soft bound.
+
+| Limit | Figure | `search4-n9` | Reference |
+|---|---|--:|--:|
+| 1 | SINAD, 1 kHz at 0 / −6 dB SACD, alone | 144.2 / 139.5 dB | 137.4 / 131.4 dB |
+| 1 | SINAD, 1 kHz at 0 dB SACD, six input rates from 44.1 to 352.8 kHz | 144.1 to 144.3 dB | 137.2 to 137.3 dB |
+| 1 | Error on 11 free passages, against the reference | 7.1 to 10.5 dB less, 8.1 on average | |
+| 1 | Strongest idle line, alone | −165.9 dBFS | −154.1 dBFS |
+| 2 | 20 to 50 kHz, tone at 0 / −6 / −60 dB SACD, alone | −67.6 / −68.9 / −69.4 dBFS | −58.1 / −57.8 / −60.0 dBFS |
+| 2 | 50 to 100 kHz, the same tones, alone | −39.0 / −40.0 / −40.5 dBFS | −25.4 / −25.2 / −27.2 dBFS |
+| 2 | Quiet parts of the passages, 20 to 50 / 50 to 100 kHz, against the reference | 1.9 to 10.4 / 13.5 to 14.6 dB less | |
+| 3 | 100 kHz to 1 MHz, the same tones, alone | −0.1 / +0.1 / +0.3 dBFS | −0.6 / −1.3 / +0.4 dBFS |
+| 4 | 48 endings, 20 to 50 kHz, loudest / median, alone | −68.5 / −69.3 dBFS | −57.3 / −59.7 dBFS |
+| 4 | 48 endings, 50 to 100 kHz, loudest / median, alone | −39.3 / −40.3 dBFS | −23.7 / −26.0 dBFS |
+| 4 | Silence from the start, 20 to 50 / 50 to 100 kHz, alone | −70.1 / −41.5 dBFS | −65.1 / −38.2 dBFS |
+| 5 | Stability tests, 60 s per signal, clipped states and resets | none | |
+| 5 | Twice full scale at four gains, six input rates from 44.1 to 352.8 kHz, clipped states and resets | none | none |
+| 6 | Time of the modulator | 30.8 ns per bit, 2.94 times | 10.5 ns per bit |
+| 6 | Time of a conversion from 44.1 / 96 kHz (30 s, stereo, one thread) | 7.5 / 6.8 s, 2.4 / 2.1 times | 3.1 / 3.2 s |
+| 7 | Dynamic range to 20 kHz / to 100 kHz | 134.6 / 23.2 dB | 132.1 / 19.1 dB |
+| 7 | THD+N, 1 kHz at 0 dB SACD | −133.7 dB | −125.6 dB |
+
+- **The time is close to its limit.** 2.94 of 3 times, on a shared machine, so another processor may give more than 3.
+- **It needs the soft bound.** With a hard clip and the harshest signals the modulator alone still clipped 1,381 states and was reset 20
+  times (the reference 1,610,117 and 8,840). With the soft bound neither happened.
+- **The two states of silence after music are gone.** The 48 endings lie within 2 dB from 20 to 50 kHz, where the reference spreads over 7 dB.
+- **One code path.** The code uses no CPU-specific instructions, so the time and the bytes do not depend on AVX2 being there.
+- **The project's own list** (24 passages measured, 2 from DSD sources left out): 7.4 to 9.4 dB less error in the audible band; in the quiet
+  parts 1.1 to 11.3 dB less noise from 20 to 50 kHz and 13.0 to 16.6 dB less from 50 to 100 kHz; no clipped state, no reset.
+- **Not measured:** listening.
+
+## Experiment 6: the same construction at DSD128
+
+Experiment 5 with the DSD128 modulator as the reference: a filter of order 9 made for the search with 4 paths, zeros over 0 to
+20 kHz and one or two zero pairs above them. At DSD128 the audio band is already below what a 24-bit file holds, so the aim here is less
+noise from 20 to 100 kHz.
+
+**Limits**, written on 31 December 2026 before the first measurement at DSD128. The reference is the default at DSD128,
+`crfb-dsd128-h144`, with the soft bound, the same input and the same gain. "Noise" is read from the bit stream.
+
+1. **Audio band** (20 Hz to 20 kHz): SINAD with 1 kHz at 0 and at −6 dB SACD at most 1 dB lower. On no passage of real music more than
+   0.5 dB more error. The strongest idle line (silence, and DC at −40, −60 and −80 dB SACD) at most −180 dBFS.
+2. **20 to 50 kHz:** at most 1 dB more noise with a tone at 0, −6 and −60 dB SACD and in the quiet parts of every passage.
+3. **50 to 100 kHz:** with the same tones at least 10 dB less noise; in the quiet parts of every passage at most 1 dB more.
+4. **100 kHz to 1 MHz:** at most 3 dB more.
+5. **Silence after a signal:** the 48 endings of experiment 4. The loudest and the median are each at most 1 dB above those of the
+   reference, for 20 to 50 kHz and for 50 to 100 kHz.
+6. **Stability:** the tests in `crates/dsd-upsample/tests/stability.rs` with no limit changed, 60 s signals included; and no
+   clipped state and no reset with the signals at twice full scale of `tools/modulator/dsd64_default.py` at gains of −6, 0, +6
+   and +24 dB, behind the soft bound.
+7. **Time:** the modulator takes at most 3 times that of the reference.
+8. **audioproof** with `--stop-band 220`: dynamic range to 20 kHz at most 1 dB lower, to 100 kHz at least 6 dB higher, THD+N of 1 kHz at
+   0 dB SACD at most 1 dB higher.
+
+It becomes an option, never the default, and only if it meets all of them.
+
+**Candidates**, order 9, 4 cheapest paths, delay 60. From the modulator alone; noise in dBFS with 1 kHz at 0 dB SACD, "endings" the
+loudest of the 48. "Hard clip" is clipped states and resets on 6 runs of 1 s of steps and noise at twice the input limit; with the soft bound
+no design here had any.
+
+| Order, H_inf, zero pairs above the audio band | SINAD (dB) | 20 to 50 kHz | 50 to 100 kHz | 100 kHz to 1 MHz | 50 to 100 kHz, endings | Hard clip |
+|---|--:|--:|--:|--:|--:|--:|
+| 7, 1.44, plain loop (reference) | 181.8 | −103.3 | −56.0 | −9.1 | −55.5 | 73,830 / 1,086 |
+| 9, 1.50, 85 kHz | 182.7 | −106.3 | −67.9 | −7.5 | −69.2 | 0 / 0 |
+| **9, 1.55, 85 kHz** | 188.3 | −111.8 | −73.0 | −6.9 | −74.3 | 267 / 4 |
+| 9, 1.55, 75 kHz | 190.6 | −115.4 | −68.2 | −6.8 | not run | not run |
+| 9, 1.60, 85 kHz | 193.0 | −116.7 | −77.8 | −6.3 | −78.7 | 3,421 / 52 |
+| 9, 1.60, 50 and 90 kHz | 165.1 | −127.1 | −84.4 | −6.5 | not run | not run |
+
+With H_inf 1.65 and above the prototype could not scale the states, because the loop it uses for that (8 paths by pattern) lost a tone at
+0 dB SACD; so 1.70, the value of DSD64, was not measured here. H_inf 1.60 has 2.8 dB more noise from 100 kHz to 1 MHz, where 3 are
+allowed. The choice fell on 1.55, which leaves more room there and under overload.
+
+**Result: it meets every limit** on the material named here, so `--modulator search4-n9` takes `--rate 128` too. "Alone" is the
+modulator alone; the others are whole conversions, both with the soft bound.
+
+| Limit | `search4-n9` against `crfb-dsd128-h144` | Met |
+|---|---|---|
+| 1. SINAD at 0 / −6 dB SACD | +6.5 / +7.0 dB alone; +0.5 dB at 0 dB SACD through the whole converter | yes |
+| 1. Strongest idle line, alone | −209.9 dBFS (reference −193.5) | yes |
+| 1. Music, audible band | 0.1 to 7.6 dB less error on the 11 free passages, 2.7 dB on average | on the free passages |
+| 2. 20 to 50 kHz | tone at 0 / −6 / −60 dB SACD, alone: 8.5 / 9.6 / 8.0 dB less; quiet parts of music: 0.0 to 9.2 dB less | on the free passages |
+| 3. 50 to 100 kHz | the same tones, alone: 17.0 / 18.1 / 16.4 dB less; quiet parts of music: 17.0 to 18.3 dB less | on the free passages |
+| 4. 100 kHz to 1 MHz | the same tones, alone: 2.2 / 1.8 / 0.8 dB more | yes |
+| 5. 48 endings, loudest / median, alone | 20 to 50 kHz: 10.4 / 9.9 dB less; 50 to 100 kHz: 18.8 / 17.8 dB less | yes |
+| 6. Stability | no clipped state, no reset: 60 s per signal within full scale and up to 9 dB louder; twice full scale at four gains, 2 s and 3 seeds up to 88.2 kHz, 1 s and 2 seeds from 96 kHz | yes |
+| 7. Time of the modulator | 32.9 against 11.7 ns per bit, 2.80 times (medians of 25 runs) | yes |
+| 8. audioproof, 220 dB decoder | dynamic range to 20 kHz +4.9 dB, to 100 kHz +14.9 dB; THD+N 6.8 dB lower | yes |
+
+- **What it is good for:** less noise from 20 to 100 kHz. In the audio band the whole converter gains 0.5 dB with a full tone, and on loud
+  music nothing that this measurement can show, because it ends near −150 dBFS (experiment 4).
+- **A conversion takes** 2.5 times as long from 44.1 kHz and 2.3 times from 96 kHz (20 s of one channel, one thread, medians of 7 runs).
+- **Not measured:** the project's own list of passages at DSD128; listening.
+
+## Experiment 7: less noise above the audio band at DSD256
 
 At DSD256 the default (order 6, H_inf 1.36) has about 198 dB SINAD, far below the noise of any source file. The noise from 22 to
 96 kHz is about 11 dB higher than that of the reference converter on [Measured quality](../quality.md). This part looks for a filter that gives up some of
@@ -459,15 +598,19 @@ It went into the converter as `crfb-dsd256-h140` with the soft bound.
 |---|---|---|
 | 1. SINAD at 0 / −6 dB SACD, modulator alone | 204.8 / 199.0 dB (order 6: 198.5 / 192.3) | yes |
 | 1. Strongest idle line | −211.6 against −197.3 dBFS | yes |
-| 1. Music, audible band | 3.6 to 7.2 dB less error on the 4 quiet free passages, at most 0.1 dB more on the 7 loud ones | on the free passages |
+| 1. Music, audible band | 3.6 to 7.2 dB less error on the 4 quiet free passages, at most 0.1 dB more on the 7 loud ones; 27 passages of our own list: at most 0.19 dB more on any | yes, on the 38 passages measured |
 | 2. 22 to 96 kHz | tone at 0 / −6 / −60 dB SACD: 23.7 / 23.5 / 22.8 dB less; silence: 21.2 dB less | yes |
-| 3. 20 to 50 kHz | tone: 8.3 / 8.7 / 7.9 dB less; silence: 6.1 dB less; quiet parts of music: 0.0 to 8.2 dB less | yes |
-| 3. 50 to 100 kHz | tone: 22.1 / 21.8 / 21.3 dB less; silence: 19.5 dB less; quiet parts of music: 21.3 to 22.8 dB less | yes |
+| 3. 20 to 50 kHz | tone: 8.3 / 8.7 / 7.9 dB less; silence: 6.1 dB less; quiet parts of music: 0.0 to 8.2 dB less (free), never more (own list) | yes |
+| 3. 50 to 100 kHz | tone: 22.1 / 21.8 / 21.3 dB less; silence: 19.5 dB less; quiet parts of music: 21.3 to 22.8 dB less (free), never more (own list) | yes |
 | 4. 100 kHz to 1 MHz | at most 1.8 dB more | yes |
 | 5. 48 endings, loudest / median | 20 to 50 kHz: 14.0 / 3.3 dB less; 50 to 100 kHz: 24.0 / 16.3 dB less | yes |
 | 6. Stability | no clipped state, no reset: 60 s for each signal of the tests; twice full scale up to +24 dB, 5 s and 5 seeds at six input rates | yes |
 | 7. Time | 1.10 to 1.11 times (medians of 25 runs; 44.1 and 96 kHz PCM, DSD64) | yes |
 | 8. audioproof | dynamic range to 100 kHz +21.6 dB, to 20 kHz 192.7 dB (order 6: 183.7); THD+N −193.4 dB (order 6: −187.0) | yes |
+
+**Our own list** has 33 passages. 27 were measured by 1 January 2027, one build for both sides, with no clipped state and no reset. Five are still
+to be measured, all from SACD: `choir-sacd`, `guitar-entry-sacd`, `ballad-end-sacd`, `piano-decay` and `violin-decay`. If one of them misses a
+limit, the default goes back to order 6. `long-fade-sacd` is left out by the tool.
 
 Two figures without a limit are worse than those of order 6. The loudest 50 ms of error is 0.7 dB higher on two quiet passages (at −181 dBFS), and
 0.5 s after a full-scale burst 1.2 dB of the dynamic range is still missing, against 0.4 dB.
@@ -498,13 +641,14 @@ Each needs its own issue and the full stability tests of the whole converter. No
    *Limit:* no clipped state and no reset in the tests that the default passes today.
 2. **One way to state a level.** Every SINAD figure names the level of the tone in the output, and
    [Measured quality](../quality.md) and the release checks use the same one. *Limit:* one conversion, one figure.
-3. **Order 8, H_inf 1.50, 4 paths, soft bound, as a slow option for DSD64.** Through the whole converter with
-   real input rates. *Limit:* the stability tests pass; at least 10 dB over step 1; at most 3 times the modulator time.
+3. **A search with 4 paths as a slow option for DSD64.** Done with a filter of order 9 instead of order 8 and H_inf 1.50, see
+   experiment 5. It gives 7 dB over step 1, not the 10 dB once hoped for here. At DSD128 the same construction
+   is done as well, see experiment 6.
 4. **Recovery after an overload.** In the runs above order 7 with H_inf 1.44 shows millions of clipped samples with few resets. The
    reset waits for 64 clipped samples in a row, so a loop that clips often but not in a row may never be reset. That
    reading is not proven. *Limit:* noise back to normal within 1 ms after the overload ends.
 5. **DSD128: order 7 as the default.** Done with H_inf 1.44, see experiment 4.
-6. **DSD256: order 8 with a zero pair at 90 kHz as the default.** Done with H_inf 1.40, see experiment 5.
+6. **DSD256: order 8 with a zero pair at 90 kHz as the default.** Done with H_inf 1.40, see experiment 7.
 
 ## A like-for-like test plan
 
@@ -533,8 +677,9 @@ Only abstracts and catalogue entries were read, not the full papers.
 | Lipshitz, Vanderkooy, "Why 1-bit sigma-delta conversion is unsuitable for high-quality applications", AES 110, 2001, paper 5395 | one-bit loops cannot be dithered fully, so limit cycles and distortion never vanish completely | no |
 | Blech, Yang, AES 116, 2004 | hardly any listener told DSD from 176.4 kHz, 24-bit PCM in a blind test | no listening here |
 
-There are United States patents on look-ahead modulators (for example 7,084,798, 7,148,830 and 7,170,434). Whether any of
-them is still in force was **not** checked. That has to happen before a look-ahead option is offered (step 3).
+There are United States patents on look-ahead modulators. On 31 December 2026 Google Patents listed 7,084,798, 7,138,934, 7,148,830,
+7,170,434 and 7,218,263 as expired, and the application 2007/0290906 as abandoned. That listing is not a legal opinion, and other patents and
+other countries were not searched.
 
 ## What is left
 
@@ -566,6 +711,12 @@ python3 tools/modulator/research.py hot --designs 7:1.44 --cfgs plain,p4d32
 python3 tools/modulator/research.py speed --designs 7:1.44,7:1.5,8:1.5 --cfgs plain,p4d32,p8d32
 python3 tools/modulator/research.py lookahead --cfgs plain,p8d32,p8d62,p8d32b0.01,p8d32b0.1,m4d62,m8d62,m16d62,m32d62
 python3 tools/modulator/research.py lookahead --cfgs m8d62b0.001,m8d62b0.1,m8d62s0.1,m8d62s-0.02,m8d62s-0.1
+for w in lookahead endings silence ccif; do python3 tools/modulator/research.py $w --designs 9:1.7:20000+85000 --cfgs m4d60; done
+python3 tools/modulator/research.py hot --secs 2 --seeds 5 --designs 9:1.7:20000+85000 --cfgs m4d60
+python3 tools/modulator/dsd64_default.py target/release/dsd-upsample --only idle,hot,tone,loud,over
+for w in lookahead endings hot; do python3 tools/modulator/research.py $w --rate 128 --designs 9:1.5:20000+85000,9:1.55:20000+85000,9:1.6:20000+85000 --cfgs m4d60; done
+python3 tools/modulator/research.py lookahead --rate 128 --designs 9:1.55:20000+75000,9:1.6:20000+50000+90000 --cfgs m4d60
+python3 tools/modulator/dsd64_default.py target/release/dsd-upsample --rate 128 --only idle,hot,tone,loud,over
 python3 tools/modulator/research.py silence --cfgs plain,m4d62,m8d62,m16d62
 python3 tools/modulator/research.py ccif --cfgs plain,m4d62,m8d62,m16d62
 python3 tools/modulator/research.py hot --secs 2 --cfgs plain,p8d32,m4d62,m8d62

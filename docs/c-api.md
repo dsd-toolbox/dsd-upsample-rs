@@ -126,7 +126,7 @@ void dsdup_stream_free(dsdup_stream *stream);
 ```
 
 `input_kind` is `DSDUP_IN_PCM` or `DSDUP_IN_DSD`. `dsdup_stream_delay` gives the number of output samples that
-the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers them to the output function.
+the stream holds back, the delay of its filters (and 60 samples with `search4-n9`); `dsdup_stream_finish` delivers them to the output function.
 
 ## Functions
 
@@ -134,14 +134,18 @@ the stream holds back, the delay of its filters; `dsdup_stream_finish` delivers 
   the command has other defaults at DSD64, DSD128 and DSD256). Its fields are
   the options of the command: output rate, order, gain, input limit, cutoff, filter (`DSDUP_FILTER_LINEAR`,
   `_MINIMUM`, `_APODIZING`, `_LONG`), modulator (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
-  `DSDUP_MODULATOR_CRFB_DSD64_H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`, `DSDUP_MODULATOR_CRFB_DSD256_H140`, or a name in `modulator_name`, which wins when it is not empty), dither,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`, `DSDUP_MODULATOR_CRFB_DSD256_H140`,
+  `DSDUP_MODULATOR_CRFB_DSD64_O8`, `DSDUP_MODULATOR_SEARCH4_N9`, or a name in `modulator_name`, which wins when it is not empty), dither,
   threads and no overwrite. There is no field for the command's `--bound` yet: the C interface always uses
   `clip`. `DSDUP_MODULATOR_CRFB_DSD64_H144` is for DSD64 output only, and input over full scale at 176.4 kHz and
   above can overload it: check `clipped` and `resets` in the counters of the report or of
   `dsdup_stream_counters` ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
   The same holds for `DSDUP_MODULATOR_CRFB_DSD128_H144`, for DSD128 output only
-  ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)), and for `DSDUP_MODULATOR_CRFB_DSD256_H140`, for DSD256
-  output only ([figures](quality.md#the-dsd256-modulator-crfb-dsd256-h140)).
+  ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)),
+  for `DSDUP_MODULATOR_CRFB_DSD256_H140`, for DSD256 output only ([figures](quality.md#the-dsd256-modulator-crfb-dsd256-h140)),
+  for `DSDUP_MODULATOR_CRFB_DSD64_O8`, for DSD64 output only
+  ([figures](quality.md#the-dsd64-option-crfb-dsd64-o8)), and for `DSDUP_MODULATOR_SEARCH4_N9`, for DSD64 and DSD128
+  output only ([figures](quality.md#the-search-modulator-search4-n9)).
 - **A whole file:** `dsdup_convert_file`, with an optional progress callback that can cancel and an optional
   report. The output goes to a hidden temporary file next to it and is renamed on success. An error or a
   cancel leaves no partial file. An existing output is replaced by the complete new one, unless `no_overwrite`

@@ -475,14 +475,31 @@ fn crfb_dsd64_h144_within_full_scale_never_overloads_with_clip() {
 /// A modulator made for one rate, with the soft bound as the command uses it: the signals at the
 /// default gain, sines at 0 dB SACD, and the signals 3 and 9 dB louder. With `clip`, legal input
 /// at the default gain gives the same (the bound of the library's and the C interface's default).
-fn never_overloads_with_the_soft_bound(modulator: ModulatorKind) {
-    let mult = modulator.only_rate().unwrap();
+#[test]
+fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
+    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd128H144, 7);
+}
+
+/// The same for the option `crfb-dsd64-o8` at DSD64.
+#[test]
+fn crfb_dsd64_o8_never_overloads_with_the_soft_bound() {
+    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd64O8, 8);
+}
+
+/// The same for `crfb-dsd256-h140` at DSD256.
+#[test]
+fn crfb_dsd256_h140_never_overloads_with_the_soft_bound() {
+    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd256H140, 8);
+}
+
+fn never_overloads_with_the_soft_bound(modulator: ModulatorKind, order: usize) {
+    let mult = modulator.only_rates().unwrap()[0];
     let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
     let groups = groups();
     let job = |fs: u32, sigs: &Group, gain_db: Option<f64>, bound: InputBound| Job {
         modulator,
         band: Band::Audio,
-        order: if mult == 256 { 8 } else { 7 },
+        order,
         mult,
         fs,
         gain_db,
@@ -513,14 +530,67 @@ fn never_overloads_with_the_soft_bound(modulator: ModulatorKind) {
     }
 }
 
-#[test]
-fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
-    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd128H144);
+/// `search4-n9` at one output rate on the signals at one gain.
+fn search4_n9(
+    mult: u32,
+    gain_db: Option<f64>,
+    bound: InputBound,
+    groups: &[(u32, Group)],
+) -> Vec<Job> {
+    groups
+        .iter()
+        .map(|(fs, sigs)| Job {
+            modulator: ModulatorKind::Search4N9,
+            band: Band::Audio,
+            order: 6,
+            mult,
+            fs: *fs,
+            gain_db,
+            bound,
+            sigs: sigs.clone(),
+        })
+        .collect()
+}
+
+/// `search4-n9` with the soft bound, as the command uses it, at the default gain, and with `clip`;
+/// sines at 0 dB SACD.
+fn search4_n9_within_full_scale(mult: u32) {
+    let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
+    for bound in [soft, InputBound::Clip] {
+        let jobs = search4_n9(mult, None, bound, &groups());
+        check(&jobs, "search4-n9 legal", Limited::NoneOnLegal);
+    }
+    let jobs = search4_n9(mult, Some(0.0), soft, &[(88_200, Group::new(holds()))]);
+    check(&jobs, "search4-n9 0 dB SACD", Limited::Allowed);
+}
+
+/// The same signals 3 and 9 dB louder, with the soft bound.
+fn search4_n9_on_louder_input(mult: u32) {
+    let soft = InputBound::default_soft(mult, dsd_upsample::DEFAULT_INPUT_LIMIT);
+    for gain in [-3.0, 3.0] {
+        let jobs = search4_n9(mult, Some(gain), soft, &groups());
+        check(&jobs, "search4-n9 louder", Limited::Allowed);
+    }
 }
 
 #[test]
-fn crfb_dsd256_h140_never_overloads_with_the_soft_bound() {
-    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd256H140);
+fn search4_n9_dsd64_within_full_scale_never_overloads() {
+    search4_n9_within_full_scale(64);
+}
+
+#[test]
+fn search4_n9_dsd128_within_full_scale_never_overloads() {
+    search4_n9_within_full_scale(128);
+}
+
+#[test]
+fn search4_n9_dsd64_never_overloads_on_louder_input() {
+    search4_n9_on_louder_input(64);
+}
+
+#[test]
+fn search4_n9_dsd128_never_overloads_on_louder_input() {
+    search4_n9_on_louder_input(128);
 }
 
 /// Collects one channel of DSD bytes.

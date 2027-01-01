@@ -76,7 +76,7 @@ impl Stream {
             fout,
             pcm_chunk,
         } = build_range(fmt, total, first, count, opts)?;
-        let delay = mods.first().map_or(0, |m| m.packer.skip);
+        let delay = mods.first().map_or(0, ModStage::delay);
         Ok(Stream {
             fronts,
             mods,
@@ -273,8 +273,9 @@ impl Stream {
         }
     }
 
-    /// How far the output lags the input, in output samples: the filters' delay, which the
-    /// stream compensates by holding back that many samples (plus up to 7 bits that wait
+    /// How far the output lags the input, in output samples: the filters' delay, and that of a
+    /// modulator that searches. The stream compensates it: the output starts with the input's
+    /// first sample, that many samples late (plus up to 7 bits that wait
     /// for a whole byte). For a host's latency report.
     pub fn delay(&self) -> u64 {
         self.delay

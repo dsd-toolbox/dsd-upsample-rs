@@ -369,6 +369,118 @@ goes above the limit gives the same bytes with both.
 
 The library and the C interface keep order 6 as their default at DSD256.
 
+## The DSD64 option `crfb-dsd64-o8`
+
+An option for DSD64 output, never a default: less noise in the audio band, for more noise just above it. Order 8, zeros from
+0 to 20 kHz, H_inf 1.42. Its table is `crates/dsd-dsp/src/dsd64_o8_table.rs`, calculated by `tools/modulator/design.py`. Any other
+output rate is refused.
+
+Measured on 31 December 2026 by audioproof's `modcheck` with `--stop-band 220` from 44.1 kHz, 64-bit float PCM, both with the
+soft bound:
+
+| Figure | `crfb-dsd64-o8` | `crfb-dsd64-h144` (default) |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 137.5 dB | 132.1 dB |
+| Dynamic range 20 Hz to 50 kHz | 37.5 dB | 45.8 dB |
+| Dynamic range 20 Hz to 100 kHz | 16.0 dB | 19.1 dB |
+| THD+N, 1 kHz at 0 dB SACD | −131.4 dB | −125.6 dB |
+| Intermodulation, 19 + 20 kHz | −123.9 dB | −123.3 dB |
+| Intermodulation, 60 Hz + 7 kHz | −134.2 dB | −138.2 dB |
+| Noise 20 Hz to 20 kHz, silence | −144.6 dBFS | −139.5 dBFS |
+| Noise 20 Hz to 50 kHz, silence | −43.7 dBFS | −53.0 dBFS |
+| Noise 20 Hz to 100 kHz, silence | −23.9 dBFS | −26.2 dBFS |
+| Noise 100 kHz to 1 MHz, silence | +1.5 dBFS | +1.5 dBFS |
+| Largest spurious tone to 20 kHz, tone at −100 dB SACD with DC | −144.3 dBFS | −166.2 dBFS |
+| Dynamic range lost 0.5 s after a full-scale burst | 6.4 dB | 6.5 dB |
+
+With `--gain 0` a 1 kHz tone at 0 dB SACD reads 143.5 dB SINAD from 44.1 kHz, against 137.3 dB.
+
+What it costs:
+
+- **Noise from 20 to 50 kHz.** 7 dB more with a tone, 9 dB more in silence, up to 10 dB more in digital black between passages. In silence after 48 endings of a tone (the modulator alone) it is
+  7 dB louder both at its loudest and in the median. From 50 to 100 kHz it is 1 to 2 dB louder as a rule, up to
+  6 dB in digital black.
+- **Time.** 3 to 4 % more for the whole conversion (medians of 9 runs, one thread, from 44.1 and 96 kHz, on a shared machine).
+
+On 11 freely available passages of music the error in the audible band is 4.6 to 5.8 dB lower than with the default, 5.2 dB on
+average. In their quiet parts there is 4.2 to 7.6 dB more from 20 to 50 kHz and 1.2 to 2.0 dB more from 50 to 100 kHz.
+
+**Stable, with the soft bound.** At twice full scale (white noise and random signs with 5 seeds, sines and squares from 1 to
+20 kHz, steps, DC; 5 s each; gain −6, 0, +6 and +24 dB; 44.1, 48, 88.2, 96, 176.4 and 352.8 kHz) it clipped no state and was never
+reset. Nor did it on the signals within full scale and up to 9 dB louder of `crates/dsd-upsample/tests/stability.rs`, 60 s each.
+With `--bound clip` it overloads sooner than the default: from 176.4 and 352.8 kHz at every gain, from 88.2 kHz from 0 dB and from
+44.1, 48 and 96 kHz from +6 dB. On input within full scale at the default gain `clip` holds too. So the command uses `soft` with
+it from every input rate. The C interface has no setting for the bound yet and always uses `clip`.
+
+## The search modulator `search4-n9`
+
+An option for DSD64 and DSD128 output, never a default: less noise up to 100 kHz for more than twice the time. A usual modulator decides
+each bit at once. This one follows the 4 bit sequences with the smallest error so far and fixes a bit 60 samples later. That lets it hold a
+stronger noise filter: order 9, seven zeros from 0 to 20 kHz and a zero pair at 85 kHz, H_inf 1.70 at DSD64 and 1.55 at DSD128. The
+converter removes the delay. Any other output rate is refused.
+
+### At DSD64
+
+Measured on 31 December 2026 by audioproof's `modcheck` with `--stop-band 220` from 44.1 kHz, 64-bit float PCM, both with the
+soft bound:
+
+| Figure | `search4-n9` | `crfb-dsd64-h144` (default) |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 134.6 dB | 132.1 dB |
+| Dynamic range 20 Hz to 50 kHz | 52.2 dB | 45.8 dB |
+| Dynamic range 20 Hz to 100 kHz | 23.2 dB | 19.1 dB |
+| THD+N, 1 kHz at 0 dB SACD | −133.7 dB | −125.6 dB |
+| Intermodulation, 19 + 20 kHz | −130.5 dB | −123.3 dB |
+| Noise 20 Hz to 20 kHz, silence | −140.9 dBFS | −139.5 dBFS |
+| Noise 20 Hz to 50 kHz, silence | −58.3 dBFS | −53.0 dBFS |
+| Noise 20 Hz to 100 kHz, silence | −29.3 dBFS | −26.2 dBFS |
+| Noise 100 kHz to 1 MHz, silence | +0.8 dBFS | +1.5 dBFS |
+| Dynamic range lost 0.5 s after a full-scale burst | 0.9 dB | 6.5 dB |
+
+On 11 freely available passages of music the error in the audible band is 7.1 to 10.5 dB lower, 8.1 dB on average. On 24 passages of the project's own list it is 7.4 to 9.4 dB lower.
+
+What it costs:
+
+- **Time.** 2.4 times that of the default from 44.1 kHz and 2.1 times from 96 kHz (whole conversion, medians of 7 runs, one
+  thread, on a shared machine). The modulator alone takes 2.9 times as long.
+- **Noise above 100 kHz.** Up to 1.4 dB more than the default with a tone, less in silence.
+
+**Stable, with the soft bound.** At twice full scale (the signals, gains and rates of the second run
+[above](#the-dsd64-modulator-crfb-dsd64-h144), with 5 seeds up to 88.2 kHz and 2 from 96 kHz) it clipped no state and was never reset. Nor
+did it on the signals within full scale and up to 9 dB louder of `crates/dsd-upsample/tests/stability.rs`, 60 s each. With `--bound clip`,
+input over full scale can overload it, so the command uses `soft` with it from every input rate. The C interface has no setting for the bound
+yet and always uses `clip`.
+
+The limits, written before the measurement, and every result are in the
+[research notes](research/quality-directions.md#experiment-5-a-filter-made-for-a-search-at-dsd64).
+
+### At DSD128
+
+Here the gain is above the audio band. Measured in the same way on the same day:
+
+| Figure | `search4-n9` | `crfb-dsd128-h144` (default) |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 178.3 dB | 173.4 dB |
+| Dynamic range 20 Hz to 50 kHz | 96.4 dB | 90.0 dB |
+| Dynamic range 20 Hz to 100 kHz | 57.3 dB | 42.4 dB |
+| THD+N, 1 kHz at 0 dB SACD | −177.6 dB | −170.8 dB |
+| Intermodulation, 19 + 20 kHz | −174.6 dB | −170.0 dB |
+| Noise 20 Hz to 20 kHz, silence | −185.4 dBFS | −183.9 dBFS |
+| Noise 20 Hz to 50 kHz, silence | −103.0 dBFS | −98.5 dBFS |
+| Noise 20 Hz to 100 kHz, silence | −63.8 dBFS | −50.0 dBFS |
+| Noise 100 kHz to 1 MHz, silence | −8.0 dBFS | −7.8 dBFS |
+| Dynamic range lost 0.5 s after a full-scale burst | 0.5 dB | 2.9 dB |
+
+On the 11 free passages the noise from 50 to 100 kHz in quiet parts is 17.0 to 18.3 dB lower. The error in the audible band is 0.1 to 7.6 dB lower;
+on loud music that is hardly anything. The default is already below what a 24-bit file holds there.
+
+What it costs: 2.5 times the time of the default from 44.1 kHz and 2.3 times from 96 kHz (whole conversion, medians of 7 runs, one
+thread), and with a tone up to 2.2 dB more noise from 100 kHz to 1 MHz.
+
+With the soft bound it clipped no state and was never reset, within full scale, up to 9 dB louder and at twice full scale. What is said above about
+`--bound clip` and the C interface holds here too. Limits and results:
+[research notes](research/quality-directions.md#experiment-6-the-same-construction-at-dsd128).
+
 ## Next to SoX-DSD
 
 One comparison, measured on 24 November 2026. Both converters got the same 32-bit integer WAV sources at
@@ -535,7 +647,7 @@ File reading and writing, and the DSD64 filters behind `--cutoff` and PCM output
 - **At DSD256 the command's default is `crfb-dsd256-h140`** (after 0.4.2). Order 6 was already below any source file in the
   audio band, so what was left to gain is the noise above it: about 23 dB less from 22 to 96 kHz with a tone. It met every limit that was
   written down before the first measurement
-  ([limits and results](research/quality-directions.md#experiment-5-less-noise-above-the-audio-band-at-dsd256)). Order 7 with the same
+  ([limits and results](research/quality-directions.md#experiment-7-less-noise-above-the-audio-band-at-dsd256)). Order 7 with the same
   zero pair did not: it added up to 4.6 dB of error in the audio band on quiet music. The new default always uses the soft bound. An
   `--order` or `--limit` keeps `crfb`, and `--order 6` gives the earlier bytes.
 - **How much noise above the audio band a DSD64 default may have.** In each of the bands 20 to 50 kHz, 50 to 100 kHz

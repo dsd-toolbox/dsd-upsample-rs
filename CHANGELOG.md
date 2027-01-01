@@ -20,15 +20,15 @@ All notable changes to this project are listed here. The format follows
   44.1 and 48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 166.4 instead of 147.7 dB, dynamic range (A-weighted)
   about 167.5 instead of 149.3 dB, noise floor (A-weighted) about −173.2 instead of −165.3 dBFS. From DSD64 input the source
   sets the figures (SINAD +0.9 dB). Noise from 20 to 100 kHz is lower too. With a tone there is up to 1.2 dB more from 100 kHz
-  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 11 passages of music the error in the audible band is 3.5 to
-  27.6 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
+  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 43 passages of music the error in the audible band is 0.6 to
+  28.1 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
   library and of the C interface stay at order 6.
 - **The command's default for `--rate 256` is now the modulator `crfb-dsd256-h140`** with the soft input bound, so DSD256 files
   made without `--order`, `--limit` or `--modulator` have other bytes than before. The gain is above the audio band: about 23 dB less
   noise from 22 to 96 kHz with a tone, and a dynamic range to 100 kHz of 97.9 instead of 76.3 dB (audioproof with a 220 dB decoder). In the
   audio band both are far below any source file. With a tone there is up to 1.8 dB more noise from 100 kHz to 1 MHz, and the
   conversion takes about 11 % more time. On 11 passages of music the error in the audible band is up to 7.2 dB lower on the quiet
-  ones and the same within 0.1 dB on the loud ones. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps
+  ones and the same within 0.1 dB on the loud ones; on 27 more it is at most 0.2 dB higher. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps
   `crfb`. The defaults of the library and of the C interface stay at order 6.
 - `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
   full scale. From 44.1 and 48 kHz input it stays `clip`.
@@ -37,6 +37,16 @@ All notable changes to this project are listed here. The format follows
 - DSD256 modulator `crfb-dsd256-h140` (`ModulatorKind::CrfbDsd256H140`, `DSDUP_MODULATOR_CRFB_DSD256_H140`): CRFB order 8,
   zeros over 0 to 20 kHz and one pair at 90 kHz, H_inf 1.40, from a committed table. Refused outside DSD256. With `clip`, input over
   full scale can overload it.
+- Optional DSD64 modulator `crfb-dsd64-o8` (`ModulatorKind::CrfbDsd64O8`, `DSDUP_MODULATOR_CRFB_DSD64_O8`) for less noise
+  in the audio band: CRFB order 8, zeros over 0 to 20 kHz, H_inf 1.42, from a committed table. Against the default
+  `crfb-dsd64-h144`: dynamic range to 20 kHz 137.5 instead of 132.1 dB, THD+N of a 1 kHz tone −131.4 instead of −125.6 dB, and
+  7 to 10 dB more noise from 20 to 50 kHz with a tone or in silence. The command uses the soft bound with it. Refused outside DSD64. No default changes.
+- Modulator `search4-n9` for DSD64 and DSD128 (`ModulatorKind::Search4N9`, `DSDUP_MODULATOR_SEARCH4_N9`), an option for the lowest noise: a
+  noise filter of order 9 made for a search that keeps the 4 cheapest paths. Against the default `crfb-dsd64-h144` (audioproof,
+  44.1 kHz) at DSD64: THD+N of a 1 kHz tone about −133.7 instead of −125.6 dB, dynamic range about 134.6 instead of 132.1 dB. With a tone it has
+  about 10 dB less noise from 20 to 50 kHz and 13 dB less from 50 to 100 kHz, and up to 1.4 dB more above.
+  At DSD128, against `crfb-dsd128-h144`: 16 to 18 dB less noise from 50 to 100 kHz with a tone, 8 to 10 dB less from 20 to 50 kHz, up to 2.2 dB more from
+  100 kHz to 1 MHz, THD+N about −177.6 instead of −170.8 dB. A conversion takes 2.1 to 2.5 times as long. The command uses the soft input bound with it. Refused at other rates. No default changes.
 - DSD128 modulator `crfb-dsd128-h144` (`ModulatorKind::CrfbDsd128H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`): CRFB order 7,
   zeros over 0 to 20 kHz, H_inf 1.44, from a committed table. Refused outside DSD128. With `clip`, input over full scale
   can overload it.

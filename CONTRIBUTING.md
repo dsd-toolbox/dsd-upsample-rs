@@ -47,18 +47,24 @@ Markdown files under `docs/` skips the Rust jobs, unless it touches `docs/option
 `docs/measurements.md` or a page in `docs/quality/`, which tests and scripts read. These checks do not run on
 GitHub: on a pull request there you see only the CodeQL scan.
 
-**After a merge**, on every push to `main`, the same checks run again on our machines, except the short Miri run
-and the 60 seconds of fuzzing: their longer forms run every night. GitHub runs format, clippy, the build and the
-debug tests (`check`), and the documentation build, script tests and workflow lint (`lint`).
+**After a merge**, on every push to `main`, these checks run again on our machines: the release build with the C
+smoke test, the documentation build, all script tests, the compile check with Rust 1.83 and 1.85, the link check
+on musl and `cargo deny`. On the same push, GitHub runs format, clippy, the build and the debug tests (`check`),
+and the documentation build, some script tests and the workflow lint (`lint`). A release tag waits for both of
+GitHub's jobs. GitHub runs Miri, fuzzing and the leak loop every night, the first two in a longer form than before
+a merge.
 
 **Every night**, on GitHub's machines:
 
 - the tests in debug and release on Linux x86_64, Linux arm64, macOS 15 (arm64) and Windows Server 2025;
 - the full test suite on musl, and with Rust 1.83 and 1.85;
 - the public Rust interface against the last version on crates.io (`cargo-semver-checks`);
-- the full Miri run, 30 minutes of fuzzing, ThreadSanitizer and CodeQL.
+- the full Miri run, 30 minutes of fuzzing, the leak loop with 100 rounds, ThreadSanitizer and CodeQL.
 
 So a change that breaks only macOS or Windows is found the next night, not before the merge.
+
+**Every week**, GitHub runs OpenSSF Scorecard, which rates the repository's supply-chain practices. It publishes the
+score and sends its findings to code scanning.
 
 **For a release candidate**, on our own test machines:
 
