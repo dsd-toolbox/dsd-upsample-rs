@@ -360,6 +360,7 @@ What it costs:
   7 dB louder both at its loudest and in the median. From 50 to 100 kHz it is 1 to 2 dB louder as a rule, up to
   6 dB in digital black.
 - **Time.** 3 to 4 % more for the whole conversion (medians of 9 runs, one thread, from 44.1 and 96 kHz, on a shared machine).
+
 On 11 freely available passages of music the error in the audible band is 4.6 to 5.8 dB lower than with the default, 5.2 dB on
 average. In their quiet parts there is 4.2 to 7.6 dB more from 20 to 50 kHz and 1.2 to 2.0 dB more from 50 to 100 kHz.
 
