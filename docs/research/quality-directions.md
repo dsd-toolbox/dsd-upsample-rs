@@ -352,18 +352,27 @@ the DSD64 default, and it went into the converter as `crfb-dsd128-h144` with the
 |---|---|---|
 | 1. SINAD at 0 / −6 dB SACD | +22.0 / +22.6 dB, modulator alone; +13.6 dB at 0 dB SACD through the whole converter | yes |
 | 1. Strongest idle line | −193.5 against −160.9 dBFS | yes |
-| 1. Music, audible band | 3.5 to 27.6 dB less error on the 11 free passages, 15.0 dB on average | on the free passages |
-| 2. 20 to 50 kHz | tone at 0 / −6 / −60 dB SACD: 9.3 / 9.4 / 8.8 dB less; silence: 8.2 dB less; quiet parts of music: 0.0 to 9.4 dB less | yes |
-| 3. 50 to 100 kHz | tone: 3.3 / 3.7 / 2.9 dB less; silence: 2.0 dB less; quiet parts of music: 2.8 to 5.4 dB less | yes |
+| 1. Music, audible band | 11 free passages: 3.5 to 27.6 dB less error, 15.0 dB on average; 32 passages of our own list: 0.6 to 28.1 dB less, 14.5 dB on average | yes |
+| 2. 20 to 50 kHz | tone at 0 / −6 / −60 dB SACD: 9.3 / 9.4 / 8.8 dB less; silence: 8.2 dB less; quiet parts of music: 0.0 to 9.4 dB less (free), 0.0 to 13.2 dB less (own list) | yes |
+| 3. 50 to 100 kHz | tone: 3.3 / 3.7 / 2.9 dB less; silence: 2.0 dB less; quiet parts of music: 2.8 to 5.4 dB less (free), 2.9 to 8.0 dB less (own list) | yes |
 | 4. 100 kHz to 1 MHz | at most 1.2 dB more | yes |
 | 5. 48 endings, loudest / median | 20 to 50 kHz: 10.6 / 8.0 dB less; 50 to 100 kHz: 5.5 / 2.4 dB less | yes |
 | 6. Stability | no clipped state, no reset | yes |
 | 7. Time | 1.06 to 1.08 times (medians of 9 runs; 44.1 and 96 kHz PCM, DSD64) | yes |
 | 8. audioproof | dynamic range to 20 kHz +18.0 dB, to 100 kHz +1.3 dB; THD+N 22.9 dB lower | yes |
 
+**Our own list** has 33 passages (`tools/passages/wanted-own.json`). 32 were measured by 1 January 2027, all with
+the same commit, and in each run one build served both sides. None has more error over the whole passage than with order 6, and none has a
+clipped state or a reset. In the worst 50 ms, `piano-decay` has 0.2 dB more error; no limit was set for that figure. `long-fade-sacd` does
+not apply, because its source already has the rate of DSD128 or more.
+
+The smallest gains are 0.6 dB (`ballad-end-sacd`), 0.7 dB (`piano-decay` and `violin-decay`) and 2.5 dB (`guitar-entry-sacd`), all from
+SACD, then 2.9 dB (`guitar-entry-cd`). The limit of 3 dB is for the average of all passages. In the first three the error is −126 to −144 dBFS with both modulators, so most of it does not come from the modulator. Where it comes from was not
+examined.
+
 **On music the gain is smaller where the measurement ends.** The comparison of a passage with its source has an error of its own of about
-−150 dBFS ([tools/passages](../../tools/passages/README.md#what-is-measured)). On the loud passages order 6 is already within 2 to 13 dB
-of that, and the new modulator reaches it. In quiet passages order 6 is at −122 to −125 dBFS, and there the gain is 26 to 28 dB. The same explains the passages where
+−150 dBFS ([tools/passages](../../tools/passages/README.md#what-is-measured)). On the loud free passages order 6 is already within 2 to 13 dB
+of that, and the new modulator reaches it. In the quiet ones order 6 is at −122 to −125 dBFS, and there the gain is 26 to 28 dB. The same explains the passages where
 `--order 7` seemed to give nothing.
 
 ## Ruled out, so that nobody repeats it
