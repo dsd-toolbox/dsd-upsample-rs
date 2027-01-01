@@ -243,21 +243,26 @@ int main(int argc, char **argv) {
             memset(r.modulator_name, 0, sizeof r.modulator_name);
             memcpy(r.modulator_name, ent, strlen(ent));
             r.modulator = 99; /* ignored: the name wins */
-            /* DSD64 only: refused at the DSD128 output of these settings */
-            if (strncmp(ent, "crfb-dsd64-", 11) == 0) {
+            /* made for DSD64 or DSD256 only: refused at the DSD128 output of these settings */
+            int dsd256 = strncmp(ent, "crfb-dsd256-", 12) == 0;
+            if (dsd256 || strncmp(ent, "crfb-dsd64-", 11) == 0) {
                 CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) ==
                       DSDUP_ERR_INVALID_ARGUMENT);
                 memset(r.modulator_name, 0, sizeof r.modulator_name);
                 r.modulator = (uint32_t)i;
                 CHECK(dsdup_convert_file(argv[1], b, &r, NULL, NULL, NULL) ==
                       DSDUP_ERR_INVALID_ARGUMENT);
-                continue;
+                if (!dsd256) continue; /* DSD64 output needs PCM input */
+                memcpy(r.modulator_name, ent, strlen(ent));
+                r.modulator = 99;
             }
+            r.output = dsd256 ? DSDUP_OUT_DSD256 : s.output;
             CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_OK);
             memset(r.modulator_name, 0, sizeof r.modulator_name);
             r.modulator = (uint32_t)i;
             CHECK(dsdup_convert_file(argv[1], b, &r, NULL, NULL, NULL) == DSDUP_OK);
             CHECK(files_equal(a, b));
+            r.output = s.output;
         }
         strcpy(r.modulator_name, "no-such-modulator");
         CHECK(dsdup_convert_file(argv[1], a, &r, NULL, NULL, NULL) == DSDUP_ERR_INVALID_ARGUMENT);

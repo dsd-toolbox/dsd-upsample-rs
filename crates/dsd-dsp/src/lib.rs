@@ -54,6 +54,10 @@ pub mod dsd128_h144_table;
 #[doc(hidden)]
 #[allow(missing_docs)]
 #[rustfmt::skip]
+pub mod dsd256_h140_table;
+#[doc(hidden)]
+#[allow(missing_docs)]
+#[rustfmt::skip]
 pub mod dsd64_o8_table;
 #[doc(hidden)]
 #[allow(missing_docs)]

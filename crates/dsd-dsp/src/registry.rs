@@ -129,7 +129,7 @@ const FILTERS: [Entry; 4] = [
     },
 ];
 
-const MODULATORS: [Entry; 6] = [
+const MODULATORS: [Entry; 7] = [
     Entry {
         kind: Kind::Modulator,
         name: "crfb",
@@ -178,6 +178,14 @@ const MODULATORS: [Entry; 6] = [
         figures: "docs/quality.md",
         gate_exception: None,
     },
+    Entry {
+        kind: Kind::Modulator,
+        name: "crfb-dsd256-h140",
+        description: "DSD256 only: CRFB order 8, zeros over 0 to 20 kHz and at 90 kHz, H_inf 1.40; the order option does not apply; the command's default at DSD256, with the soft bound",
+        source: "Our own NumPy code (tools/modulator/design.py), after Schreier 1993 and Schreier & Temes 2005 (PROVENANCE.md)",
+        figures: "docs/quality.md",
+        gate_exception: None,
+    },
 ];
 
 /// A selectable modulator: one per entry of [`modulators`], in the same order.
@@ -197,17 +205,20 @@ pub enum ModulatorKind {
     CrfbDsd64O8,
     /// Search over 4 paths with a CRFB filter of order 9, for DSD64 (H_inf 1.70) and DSD128 (1.55) only.
     Search4N9,
+    /// DSD256-only CRFB order 8 with zeros over 0 to 20 kHz and at 90 kHz, and H_inf 1.40.
+    CrfbDsd256H140,
 }
 
 impl ModulatorKind {
     /// Every kind, the default first; the same order as [`modulators`].
-    pub const ALL: [ModulatorKind; 6] = [
+    pub const ALL: [ModulatorKind; 7] = [
         ModulatorKind::Crfb,
         ModulatorKind::SecondOrder,
         ModulatorKind::CrfbDsd64H144,
         ModulatorKind::CrfbDsd128H144,
         ModulatorKind::CrfbDsd64O8,
         ModulatorKind::Search4N9,
+        ModulatorKind::CrfbDsd256H140,
     ];
 
     /// The registry name.
@@ -219,6 +230,7 @@ impl ModulatorKind {
             ModulatorKind::CrfbDsd128H144 => "crfb-dsd128-h144",
             ModulatorKind::CrfbDsd64O8 => "crfb-dsd64-o8",
             ModulatorKind::Search4N9 => "search4-n9",
+            ModulatorKind::CrfbDsd256H140 => "crfb-dsd256-h140",
         }
     }
 
@@ -229,6 +241,7 @@ impl ModulatorKind {
             ModulatorKind::CrfbDsd64H144 | ModulatorKind::CrfbDsd64O8 => Some(&[64]),
             ModulatorKind::CrfbDsd128H144 => Some(&[128]),
             ModulatorKind::Search4N9 => Some(&[64, 128]),
+            ModulatorKind::CrfbDsd256H140 => Some(&[256]),
             ModulatorKind::Crfb | ModulatorKind::SecondOrder => None,
         }
     }

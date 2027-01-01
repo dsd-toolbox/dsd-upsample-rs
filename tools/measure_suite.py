@@ -84,7 +84,7 @@ def analyse(path):
 
 
 def order_label(mult, order):
-    if mult in (64, 128):  # there the command's default is another modulator (docs/quality.md)
+    if mult in (64, 128, 256):  # there the command's default is another modulator (docs/quality.md)
         return str(order)
     return f"{order} (default)" if DEFAULT_ORDER[mult] == order else str(order)
 
@@ -233,7 +233,7 @@ def run_sections(a, only):
             args = ["--rate", "256", "--gain", "0", "--order", str(order)]
             li, clip, res = convert(a.bin, src, out, *args)
             r = measure.bands(analyse(out), 1000.0, N)
-            ol = f"{order}, {DEFAULT_LIMIT} (defaults)"
+            ol = f"{order}, {DEFAULT_LIMIT}"
             print(f"| +{lv} dB | {ol} | {li} | {clip} | {res} | {r['thdn']:.1f} |")
         footer("overload")
 

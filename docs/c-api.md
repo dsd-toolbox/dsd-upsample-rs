@@ -131,10 +131,10 @@ the stream holds back, the delay of its filters (and 60 samples with `search4-n9
 ## Functions
 
 - **Settings:** one struct, `dsdup_settings`, filled with the defaults by `dsdup_settings_init` (order 6 at every rate;
-  the command has other defaults at DSD64 and DSD128). Its fields are
+  the command has other defaults at DSD64, DSD128 and DSD256). Its fields are
   the options of the command: output rate, order, gain, input limit, cutoff, filter (`DSDUP_FILTER_LINEAR`,
   `_MINIMUM`, `_APODIZING`, `_LONG`), modulator (`DSDUP_MODULATOR_CRFB`, `DSDUP_MODULATOR_SECOND_ORDER`,
-  `DSDUP_MODULATOR_CRFB_DSD64_H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`,
+  `DSDUP_MODULATOR_CRFB_DSD64_H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`, `DSDUP_MODULATOR_CRFB_DSD256_H140`,
   `DSDUP_MODULATOR_CRFB_DSD64_O8`, `DSDUP_MODULATOR_SEARCH4_N9`, or a name in `modulator_name`, which wins when it is not empty), dither,
   threads and no overwrite. There is no field for the command's `--bound` yet: the C interface always uses
   `clip`. `DSDUP_MODULATOR_CRFB_DSD64_H144` is for DSD64 output only, and input over full scale at 176.4 kHz and
@@ -142,6 +142,7 @@ the stream holds back, the delay of its filters (and 60 samples with `search4-n9
   `dsdup_stream_counters` ([figures](quality.md#the-dsd64-modulator-crfb-dsd64-h144)).
   The same holds for `DSDUP_MODULATOR_CRFB_DSD128_H144`, for DSD128 output only
   ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)),
+  for `DSDUP_MODULATOR_CRFB_DSD256_H140`, for DSD256 output only ([figures](quality.md#the-dsd256-modulator-crfb-dsd256-h140)),
   for `DSDUP_MODULATOR_CRFB_DSD64_O8`, for DSD64 output only
   ([figures](quality.md#the-dsd64-option-crfb-dsd64-o8)), and for `DSDUP_MODULATOR_SEARCH4_N9`, for DSD64 and DSD128
   output only ([figures](quality.md#the-search-modulator-search4-n9)).

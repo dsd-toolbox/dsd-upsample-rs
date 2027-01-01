@@ -165,7 +165,7 @@ def tone_figures(v, fs, k):
     s = lines(p, k, drop=True)
     out = dict(level=db(s), sinad=db(s / np.sum(cut(p, df, 20, 20000))))
     for name, lo, hi in (("n20k", 20, 2e4), ("n50k", 2e4, 5e4), ("n50_100k", 5e4, 1e5),
-                         ("n100k", 2e4, 1e5), ("n1m", 1e5, 1e6)):
+                         ("n100k", 2e4, 1e5), ("n22_96k", 2.2e4, 9.6e4), ("n1m", 1e5, 1e6)):
         out[name] = db(np.sum(cut(p, df, lo, hi)))
     return out
 
@@ -207,16 +207,16 @@ def lookahead(job):
             t = tone_figures(v[SETTLE:], fs, k)
             bad += st["clipped"]
             if name == "-60":
-                out.update({q: t[q] for q in ("n20k", "n50k", "n50_100k", "n100k", "n1m")})
+                out.update({q: t[q] for q in ("n20k", "n50k", "n50_100k", "n100k", "n22_96k", "n1m")})
             else:
                 out["sinad" + name] = t["sinad"]
-                out.update({q + "@" + name: t[q] for q in ("n50k", "n50_100k", "n1m")})
+                out.update({q + "@" + name: t[q] for q in ("n50k", "n50_100k", "n22_96k", "n1m")})
         worst = (-999.0, 0.0, "")
         for lab, dc in (("silence", 0.0), ("dc-40", 5e-3), ("dc-60", 5e-4), ("dc-80", 5e-5)):
             v, st = bits_of(coef, cfg, "dc", dc, 0.0, n + SETTLE, tmp)
             if lab == "silence":
                 s = tone_figures(v[SETTLE:], fs, bin_of(rate, 1000.0))
-                out.update({"silence_" + q: s[q] for q in ("n20k", "n50k", "n50_100k", "n100k", "n1m")})
+                out.update({"silence_" + q: s[q] for q in ("n20k", "n50k", "n50_100k", "n100k", "n22_96k", "n1m")})
             worst = max(worst, (*strongest_line(v[SETTLE:], fs), lab))
             bad += st["clipped"]
         out.update(idle_dbfs=worst[0], idle_hz=worst[1], idle_input=worst[2], clipped=bad)

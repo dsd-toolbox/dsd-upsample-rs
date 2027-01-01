@@ -37,7 +37,7 @@ A patch release that changes no arithmetic is compared byte for byte instead
 Every other figure on this page was measured once, on the date and version its section names. The converted
 bytes at the default settings have not changed since: each release from 0.1.1 to 0.4.0 states in its
 [changelog](../CHANGELOG.md) that its output equals the release before it, and tests compare the output with
-stored hashes. The first exceptions come after 0.4.2: DSD64 and DSD128 output at the defaults ([Decisions](#decisions)).
+stored hashes. The first exceptions come after 0.4.2: DSD64, DSD128 and DSD256 output at the defaults ([Decisions](#decisions)).
 
 ## Noise and distortion at DSD64, DSD128 and DSD256
 
@@ -46,8 +46,9 @@ with NumPy and SciPy). The output is decimated to 352.8 kHz and analysed with on
 dB re 0 dB SACD. This analysis reads no more than about 168 dB below the tone, so the DSD256 rows near that
 value are lower bounds.
 
-The summary, 1 kHz tone, order 6 (the default at DSD256; at [DSD64](#the-dsd64-modulator-crfb-dsd64-h144) and
-[DSD128](#the-dsd128-modulator-crfb-dsd128-h144) the default is now another modulator with less noise):
+The summary, 1 kHz tone, order 6 (the default up to 0.4.2; at [DSD64](#the-dsd64-modulator-crfb-dsd64-h144),
+[DSD128](#the-dsd128-modulator-crfb-dsd128-h144) and [DSD256](#the-dsd256-modulator-crfb-dsd256-h140) the default is now another
+modulator with less noise):
 
 | Output | Noise 20 Hz to 20 kHz, tone at −6 dB SACD | Noise 20 to 50 kHz | THD+N, tone at −6 dB SACD |
 |---|--:|--:|--:|
@@ -88,11 +89,11 @@ The two charts are from the same date and version, measured through a separate r
 | -120 | DSD128 | 6 | -120.0 | 48.7 | -48.7 | -168.7 | -96.8 | -55.1 |
 | -6 | DSD128 | 5 | -6.0 | 140.1 | -139.4 | -146.1 | -86.5 | -51.9 |
 | -6 | DSD128 | 7 | -6.0 | 165.1 | -164.5 | -171.1 | -88.5 | -41.0 |
-| 0 | DSD256 | 6 (default) | -0.0 | 168.2 | -168.2 | -168.2 | -127.0 | -86.4 |
-| -6 | DSD256 | 6 (default) | -6.0 | 168.2 | -168.2 | -174.2 | -126.6 | -86.0 |
-| -20 | DSD256 | 6 (default) | -20.0 | 167.9 | -167.9 | -187.9 | -127.0 | -86.1 |
-| -60 | DSD256 | 6 (default) | -60.0 | 139.5 | -135.7 | -199.5 | -128.9 | -88.9 |
-| -120 | DSD256 | 6 (default) | -120.0 | 87.4 | -87.4 | -207.4 | -135.9 | -95.3 |
+| 0 | DSD256 | 6 | -0.0 | 168.2 | -168.2 | -168.2 | -127.0 | -86.4 |
+| -6 | DSD256 | 6 | -6.0 | 168.2 | -168.2 | -174.2 | -126.6 | -86.0 |
+| -20 | DSD256 | 6 | -20.0 | 167.9 | -167.9 | -187.9 | -127.0 | -86.1 |
+| -60 | DSD256 | 6 | -60.0 | 139.5 | -135.7 | -199.5 | -128.9 | -88.9 |
+| -120 | DSD256 | 6 | -120.0 | 87.4 | -87.4 | -207.4 | -135.9 | -95.3 |
 | -6 | DSD256 | 5 | -6.0 | 167.0 | -166.7 | -173.0 | -119.6 | -85.1 |
 | -6 | DSD256 | 7 | -6.0 | 168.2 | -168.2 | -174.2 | -133.6 | -86.6 |
 | -6 | DSD256 | 8 | -6.0 | 168.2 | -168.2 | -174.2 | -137.7 | -84.5 |
@@ -109,7 +110,7 @@ Produced by `python tools/measure_suite.py --only levels`.
 | DSD64 | 7 | -154.8 dB | -116.7 dB |
 | DSD128 | 6 | -185.9 dB | -146.9 dB |
 | DSD128 | 7 | -206.9 dB | -158.1 dB |
-| DSD256 | 6 (default) | -229.0 dB | -183.1 dB |
+| DSD256 | 6 | -229.0 dB | -183.1 dB |
 | DSD256 | 7 | -242.4 dB | -200.7 dB |
 
 Produced by `python tools/measure_suite.py --only ccif`.
@@ -121,15 +122,15 @@ Produced by `python tools/measure_suite.py --only ccif`.
 | Input (dB SACD) | Output rate | Order | Dither | Strongest line 20-20k | at | Noise 20-20k |
 |---|---|---|---|---|---|---|
 | silence | DSD128 | 6 | no | -187.1 dB SACD | 213 Hz | -168.5 dB SACD |
-| silence | DSD256 | 6 (default) | no | -219.2 dB SACD | 24 Hz | -208.2 dB SACD |
+| silence | DSD256 | 6 | no | -219.2 dB SACD | 24 Hz | -208.2 dB SACD |
 | DC -40 dB | DSD128 | 6 | no | -182.3 dB SACD | 19927 Hz | -161.6 dB SACD |
-| DC -40 dB | DSD256 | 6 (default) | no | -220.8 dB SACD | 19998 Hz | -200.9 dB SACD |
+| DC -40 dB | DSD256 | 6 | no | -220.8 dB SACD | 19998 Hz | -200.9 dB SACD |
 | DC -60 dB | DSD128 | 6 | no | -159.4 dB SACD | 2821 Hz | -156.7 dB SACD |
 | DC -60 dB | DSD128 | 6 | yes | -159.4 dB SACD | 2825 Hz | -154.6 dB SACD |
-| DC -60 dB | DSD256 | 6 (default) | no | -201.6 dB SACD | 16933 Hz | -195.7 dB SACD |
-| DC -60 dB | DSD256 | 6 (default) | yes | -190.9 dB SACD | 15230 Hz | -161.7 dB SACD |
+| DC -60 dB | DSD256 | 6 | no | -201.6 dB SACD | 16933 Hz | -195.7 dB SACD |
+| DC -60 dB | DSD256 | 6 | yes | -190.9 dB SACD | 15230 Hz | -161.7 dB SACD |
 | DC -80 dB | DSD128 | 6 | no | -154.9 dB SACD | 284 Hz | -153.6 dB SACD |
-| DC -80 dB | DSD256 | 6 (default) | no | -191.3 dB SACD | 563 Hz | -190.3 dB SACD |
+| DC -80 dB | DSD256 | 6 | no | -191.3 dB SACD | 563 Hz | -190.3 dB SACD |
 
 Produced by `python tools/measure_suite.py --only idle`.
 <!-- /suite -->
@@ -142,12 +143,12 @@ does not remove it at DSD128, and its own noise is above the noise without dithe
 <!-- suite:overload -->
 | Level (dB SACD), DSD256 output | Order, limit | Limited | Clipped-state samples | Resets | THD+N (dB) |
 |---|---|---|---|---|---|
-| +0 dB | 6, 0.51 (defaults) | 0 | 0 | 0 | -168.2 |
-| +1 dB | 6, 0.51 (defaults) | 10500560 | 0 | 0 | -28.4 |
-| +2 dB | 6, 0.51 (defaults) | 15304080 | 0 | 0 | -21.4 |
-| +3 dB | 6, 0.51 (defaults) | 18668720 | 0 | 0 | -17.9 |
-| +4 dB | 6, 0.51 (defaults) | 21298960 | 0 | 0 | -15.7 |
-| +6 dB | 6, 0.51 (defaults) | 25272880 | 0 | 0 | -12.9 |
+| +0 dB | 6, 0.51 | 0 | 0 | 0 | -168.2 |
+| +1 dB | 6, 0.51 | 10500560 | 0 | 0 | -28.4 |
+| +2 dB | 6, 0.51 | 15304080 | 0 | 0 | -21.4 |
+| +3 dB | 6, 0.51 | 18668720 | 0 | 0 | -17.9 |
+| +4 dB | 6, 0.51 | 21298960 | 0 | 0 | -15.7 |
+| +6 dB | 6, 0.51 | 25272880 | 0 | 0 | -12.9 |
 
 Produced by `python tools/measure_suite.py --only overload`.
 <!-- /suite -->
@@ -327,6 +328,46 @@ every change.
 lower from 44.1 kHz. A channel that never goes above the limit gives the same bytes with both.
 
 The library and the C interface keep order 6 as their default at DSD128.
+
+## The DSD256 modulator `crfb-dsd256-h140`
+
+For DSD256 output only, and since the release after 0.4.2 the command's default there: order 8, H_inf 1.40, three pairs of
+noise-shaping zeros from 0 to 20 kHz and one at 90 kHz. That last pair is there for the noise above the audio band. The table is
+`crates/dsd-dsp/src/dsd256_h140_table.rs`, calculated by `tools/modulator/design.py`. Any other output rate is refused.
+
+Measured on 31 December 2026 (0.4.2 plus this modulator), at the command's defaults, by audioproof's `modcheck` with
+`--stop-band 220` from 44.1 kHz, 64-bit float PCM:
+
+| Figure | `crfb-dsd256-h140` | `crfb`, order 6 (default up to 0.4.2) |
+|---|--:|--:|
+| Dynamic range 20 Hz to 20 kHz | 192.7 dB | 183.7 dB |
+| Dynamic range 20 Hz to 50 kHz | 125.5 dB | 116.9 dB |
+| Dynamic range 20 Hz to 100 kHz | 97.9 dB | 76.3 dB |
+| THD+N, 1 kHz at 0 dB SACD | −193.4 dB | −187.0 dB |
+| Intermodulation, 19 + 20 kHz | −189.8 dB | −177.2 dB |
+| Noise 20 Hz to 20 kHz, silence | −206.8 dBFS | −202.3 dBFS |
+| Noise 20 Hz to 50 kHz, silence | −136.8 dBFS | −130.8 dBFS |
+| Noise 20 Hz to 100 kHz, silence | −109.1 dBFS | −89.8 dBFS |
+| Noise 100 kHz to 1 MHz, silence | −21.8 dBFS | −21.7 dBFS |
+| Dynamic range lost 0.5 s after a full-scale burst | 1.2 dB | 0.4 dB |
+
+**The gain is above the audio band.** In the band both modulators are far below any source file. The release comparison, with
+audioproof's usual decoder, cannot tell them apart there: it reads a SINAD of 167 dB for both, and an A-weighted
+noise floor of −171.4 instead of −172.7 dBFS, both near the floor of that measurement.
+
+What it costs against order 6: with a tone, up to 1.8 dB more noise from 100 kHz to 1 MHz, and 1.10 to 1.11 times the
+processor time (medians of 25 runs, one thread, from 44.1 and 96 kHz PCM and from DSD64).
+
+**Stable, with the soft bound.** At twice full scale (white noise and random signs with 5 seeds, sines and squares from 1 to
+20 kHz, steps, DC; 5 s each; gain −6, 0, +6 and +24 dB; 44.1, 48, 88.2, 96, 176.4 and 352.8 kHz) it clipped no
+state and was never reset. With `--bound clip` it can overload on that input: from 352.8 kHz at 0 and +24 dB, from
+176.4 kHz at +24 dB. On input within full scale at the default gain `clip` holds too.
+`crates/dsd-upsample/tests/stability.rs` repeats the tests within full scale and up to 9 dB louder with every change.
+
+**So the default bound is `soft` from every input rate**, as at [DSD128](#the-dsd128-modulator-crfb-dsd128-h144). A channel that never
+goes above the limit gives the same bytes with both.
+
+The library and the C interface keep order 6 as their default at DSD256.
 
 ## The DSD64 option `crfb-dsd64-o8`
 
@@ -567,7 +608,7 @@ lists each such change with its measured effect.
    band −244.6 dB).
 2. **Gain and limit.** The gain is applied (−6 dB by default). More half-band ×2 stages bring the signal to the
    output rate. Then come the optional dither and a hard limit at 0.51 of full modulation (`--bound` chooses
-   another way to hold loud input; the [DSD128 default](#the-dsd128-modulator-crfb-dsd128-h144) uses one of them, and so does
+   another way to hold loud input; the defaults at [DSD128](#the-dsd128-modulator-crfb-dsd128-h144) and [DSD256](#the-dsd256-modulator-crfb-dsd256-h140) use one of them, and so does
    the [DSD64 default](#the-dsd64-modulator-crfb-dsd64-h144) above 48 kHz input). A room-correction filter, if given, is applied to the PCM signal before this, at the filter's own rate.
 3. **Modulator.** A one-bit sigma-delta modulator of order 5 to 8 turns the signal into DSD. Its noise-shaping
    zeros lie from 0 to 20 kHz. If its states overload, they are clipped, and after a run of clipped samples
@@ -603,6 +644,12 @@ File reading and writing, and the DSD64 filters behind `--cutoff` and PCM output
   such gain: its table has H_inf 1.36 and 5 dB more noise from 50 to 100 kHz than order 6. The noise of order 6 in the
   audio band was already below that of any 24-bit source. The new default always uses the soft bound. An `--order` or
   `--limit` keeps `crfb`, and `--order 6` gives the earlier bytes.
+- **At DSD256 the command's default is `crfb-dsd256-h140`** (after 0.4.2). Order 6 was already below any source file in the
+  audio band, so what was left to gain is the noise above it: about 23 dB less from 22 to 96 kHz with a tone. It met every limit that was
+  written down before the first measurement
+  ([limits and results](research/quality-directions.md#experiment-7-less-noise-above-the-audio-band-at-dsd256)). Order 7 with the same
+  zero pair did not: it added up to 4.6 dB of error in the audio band on quiet music. The new default always uses the soft bound. An
+  `--order` or `--limit` keeps `crfb`, and `--order 6` gives the earlier bytes.
 - **How much noise above the audio band a DSD64 default may have.** In each of the bands 20 to 50 kHz, 50 to 100 kHz
   and 100 kHz to 1 MHz, at most 1 dB more than SoX-DSD's `sdm-8` on the same input at the same level, both on
   silence and on white noise and random signs at twice full scale. The earlier rule allowed 1 dB more than our own

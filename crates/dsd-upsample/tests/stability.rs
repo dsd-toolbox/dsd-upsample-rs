@@ -472,7 +472,7 @@ fn crfb_dsd64_h144_within_full_scale_never_overloads_with_clip() {
     );
 }
 
-/// `crfb-dsd128-h144` with the soft bound, as the command uses it at DSD128: the signals at the
+/// A modulator made for one rate, with the soft bound as the command uses it: the signals at the
 /// default gain, sines at 0 dB SACD, and the signals 3 and 9 dB louder. With `clip`, legal input
 /// at the default gain gives the same (the bound of the library's and the C interface's default).
 #[test]
@@ -484,6 +484,12 @@ fn crfb_dsd128_h144_never_overloads_with_the_soft_bound() {
 #[test]
 fn crfb_dsd64_o8_never_overloads_with_the_soft_bound() {
     never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd64O8, 8);
+}
+
+/// The same for `crfb-dsd256-h140` at DSD256.
+#[test]
+fn crfb_dsd256_h140_never_overloads_with_the_soft_bound() {
+    never_overloads_with_the_soft_bound(ModulatorKind::CrfbDsd256H140, 8);
 }
 
 fn never_overloads_with_the_soft_bound(modulator: ModulatorKind, order: usize) {
@@ -601,10 +607,10 @@ impl DsdWrite for Bytes {
 }
 
 /// DSD tones held at the Super Audio CD peak level, from DSD64, DSD128 and DSD256, to every
-/// accepted DSD128 and DSD256 combination and to `crfb-dsd128-h144` at the defaults: nothing limited, clipped or
-/// reset. The tones are 1, 10 and 19 kHz at +3.1 dB SACD (71.4 % modulation) from the
-/// test-signal generator, whose second-order modulator carries that level without
-/// overload.
+/// accepted DSD128 and DSD256 combination and to `crfb-dsd128-h144` and `crfb-dsd256-h140`
+/// at the defaults: nothing limited, clipped or reset. The tones are 1, 10 and 19 kHz at
+/// +3.1 dB SACD (71.4 % modulation) from the test-signal generator, whose second-order
+/// modulator carries that level without overload.
 #[test]
 fn dsd_tones_at_the_sacd_peak_level_are_not_limited() {
     let mut bad = Vec::new();
@@ -630,6 +636,7 @@ fn dsd_tones_at_the_sacd_peak_level_are_not_limited() {
             .map(|(band, order, mult)| (ModulatorKind::Crfb, band, order, mult))
             .collect();
         kinds.push((ModulatorKind::CrfbDsd128H144, Band::Audio, 7, 128));
+        kinds.push((ModulatorKind::CrfbDsd256H140, Band::Audio, 8, 256));
         for (modulator, band, order, mult) in kinds {
             if mult == 64 {
                 continue; // DSD64 output is for PCM input

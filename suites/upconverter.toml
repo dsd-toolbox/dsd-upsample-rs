@@ -567,3 +567,110 @@ paths = ["DSD64 to DSD128"]
 min_db = -0.2
 max_db = 3.8
 decision = "docs/quality.md#decisions"
+
+# After 0.4.2: the command's default at DSD256 moved from order 6 to crfb-dsd256-h140 (docs/quality.md#decisions).
+# Part (a) names --order 6 and is unaffected (0.00 dB on every figure of the quick profile). Measured with v0.4.2 against
+# the build that moved the default; changes and entries made as for 0.1.0-rc2 above.
+#
+#   Metric               Conversion       q 44.1   q 48     f 44.1   f 48     entry (dB)
+#   SINAD                PCM to DSD256    -0.37    -0.19    -0.21    -0.13    -0.7 to +0.1
+#   SINAD                DSD64 to DSD256  +0.00             +0.00             no entry
+#   THD                  PCM to DSD256    -0.85    -0.40    +0.42    -0.56    -1.2 to +0.8
+#   THD                  DSD64 to DSD256  -0.08             -0.14             -0.5 to +0.2
+#   Noise floor, A-wtd   PCM to DSD256    +1.40    +1.31    +1.35    +1.20    +0.9 to +1.7
+#   Noise floor, A-wtd   DSD64 to DSD256  -0.03             -0.04             no entry
+#   Dynamic range, A-wtd PCM to DSD256    -0.01    +0.15    +0.00    -0.28    -0.6 to +0.5
+#   Dynamic range, A-wtd DSD64 to DSD256  -0.03             +0.02             no entry
+#
+# These figures are at the floor of this measurement (about -171 dBFS), not at that of the modulators: with a 220 dB decoder the
+# new default has less noise in the audio band than the old one (docs/quality.md). Each entry stands twice, for the reason above.
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["sinad_db"]
+paths = ["PCM to DSD256"]
+min_db = -0.7
+max_db = 0.1
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["thd_db"]
+paths = ["PCM to DSD256"]
+min_db = -1.2
+max_db = 0.8
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["thd_db"]
+paths = ["DSD64 to DSD256"]
+min_db = -0.5
+max_db = 0.2
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["noise_a_dbfs"]
+paths = ["PCM to DSD256"]
+min_db = 0.9
+max_db = 1.7
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.4.2"
+part = "defaults"
+metrics = ["dr_a_db"]
+paths = ["PCM to DSD256"]
+min_db = -0.6
+max_db = 0.5
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["sinad_db"]
+paths = ["PCM to DSD256"]
+min_db = -0.7
+max_db = 0.1
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["thd_db"]
+paths = ["PCM to DSD256"]
+min_db = -1.2
+max_db = 0.8
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["thd_db"]
+paths = ["DSD64 to DSD256"]
+min_db = -0.5
+max_db = 0.2
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["noise_a_dbfs"]
+paths = ["PCM to DSD256"]
+min_db = 0.9
+max_db = 1.7
+decision = "docs/quality.md#decisions"
+
+[[quality.explained]]
+version = "0.5.0"
+part = "defaults"
+metrics = ["dr_a_db"]
+paths = ["PCM to DSD256"]
+min_db = -0.6
+max_db = 0.5
+decision = "docs/quality.md#decisions"

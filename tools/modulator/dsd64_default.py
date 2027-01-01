@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """DSD64: order 6 against `crfb-dsd64-h144` with the soft bound, beside SoX-DSD (issue #26 on GitHub),
 and the option `crfb-dsd64-o8` with either bound.
-With --rate 128 the same at DSD128, order 6 against `crfb-dsd128-h144` with either bound.
+With --rate 128 or 256 the same there, order 6 against `crfb-dsd128-h144` or `crfb-dsd256-h140` with either bound.
 
-    dsd64_default.py CLI [--rate 64|128] [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
+    dsd64_default.py CLI [--rate 64|128|256] [--sox SOX] [--seconds S] [--seeds N] [--only idle,hot,tone,loud] [--fs HZ,...] [--jobs N]
                          [--gains DB,...]
 
 Everything is read from the bit stream itself (Welch, 7-term Blackman-Harris, +-1 = 0 dBFS), no decoder. Sections:
@@ -48,6 +48,10 @@ OURS = {64: {
     "h144, clip": ["--modulator", "crfb-dsd128-h144", "--bound", "clip"],
     "h144, soft": ["--modulator", "crfb-dsd128-h144", "--bound", "soft"],
     "search4-n9, soft": ["--modulator", "search4-n9", "--bound", "soft"],
+}, 256: {
+    "order 6, clip": ["--order", "6", "--bound", "clip"],
+    "h140, clip": ["--modulator", "crfb-dsd256-h140", "--bound", "clip"],
+    "h140, soft": ["--modulator", "crfb-dsd256-h140", "--bound", "soft"],
 }}
 SOX = ("sdm-6", "sdm-7", "sdm-8")
 BANDS = ((20, 20000), (20000, 50000), (50000, 100000), (20000, 100000), (100000, 1000000))

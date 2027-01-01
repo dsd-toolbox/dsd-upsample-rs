@@ -100,8 +100,9 @@ pub struct Options {
     /// The modulator ([`ModulatorKind`]); the default is the CRFB modulator and leaves the
     /// output byte-identical to releases before this field. DSD output only. The
     /// other modulators ignore [`Options::order`]; `crfb-dsd64-h144` and `crfb-dsd64-o8`
-    /// support DSD64 output only, `crfb-dsd128-h144` DSD128 output only and `search4-n9` these
-    /// two. `search4-n9` is made for [`InputBound::Soft`] ([`InputBound::default_soft`]).
+    /// support DSD64 output only, `crfb-dsd128-h144` DSD128 output only,
+    /// `crfb-dsd256-h140` DSD256 output only and `search4-n9` DSD64 and DSD128 output only.
+    /// `search4-n9` is made for [`InputBound::Soft`] ([`InputBound::default_soft`]).
     pub modulator: ModulatorKind,
     /// Add TPDF dither (+-1 LSB at 24 bits) before the modulator.
     pub dither: bool,
@@ -1101,6 +1102,7 @@ fn check_dsd(opts: &Options) -> Result<(f64, u32, &'static crate::filters::ModTa
     let table = match opts.modulator {
         ModulatorKind::CrfbDsd64H144 => &dsd_dsp::dsd64_h144_table::MOD_DSD64_A7_H144,
         ModulatorKind::CrfbDsd128H144 => &dsd_dsp::dsd128_h144_table::MOD_DSD128_A7_H144,
+        ModulatorKind::CrfbDsd256H140 => &dsd_dsp::dsd256_h140_table::MOD_DSD256_A8_H140,
         ModulatorKind::CrfbDsd64O8 => &dsd_dsp::dsd64_o8_table::MOD_DSD64_A8_H142,
         ModulatorKind::Search4N9 if mult == 128 => &dsd_dsp::search::MOD_DSD128_N9,
         ModulatorKind::Search4N9 => &dsd_dsp::search::MOD_DSD64_N9,
@@ -1560,6 +1562,7 @@ pub(crate) fn build_range(
                 ModulatorKind::Crfb
                 | ModulatorKind::CrfbDsd64H144
                 | ModulatorKind::CrfbDsd128H144
+                | ModulatorKind::CrfbDsd256H140
                 | ModulatorKind::CrfbDsd64O8 => Shaper::Crfb(
                     Modulator::new(table, limit)
                         .for_rate(mult)
@@ -2416,6 +2419,48 @@ mod gate {
         assert!(!new.is_empty());
         assert_eq!(new, run(ModulatorKind::CrfbDsd128H144, 7));
         for order in 5..=7 {
+            assert_ne!(new, run(ModulatorKind::Crfb, order), "order {order}");
+        }
+    }
+
+    #[test]
+    fn crfb_dsd256_h140_is_dsd256_only_and_differs_from_every_order() {
+        for mult in [64, 128, 256, 512, 1024] {
+            let mut o = Options::new(Output::Dsd { mult });
+            o.modulator = ModulatorKind::CrfbDsd256H140;
+            o.order = 9; // refused for crfb, ignored here
+            o.input_bound = InputBound::default_soft(mult, DEFAULT_INPUT_LIMIT);
+            let got = o.validate().map_err(|e| e.to_string());
+            if mult == 256 {
+                assert_eq!(got, Ok(()));
+            } else {
+                assert!(
+                    got.unwrap_err()
+                        .contains("crfb-dsd256-h140 supports DSD256 output only"),
+                    "DSD{mult}"
+                );
+            }
+        }
+        let x: Vec<f64> = (0..220)
+            .map(|i| 0.2 * f64::from(i % 44 - 22) / 22.0)
+            .collect();
+        let run = |m: ModulatorKind, order: usize| {
+            let mut o = Options::new(Output::Dsd { mult: 256 });
+            o.modulator = m;
+            o.order = order;
+            let mut s = crate::Stream::new(InputFormat::Pcm { rate: 44_100 }, 1, &o).unwrap();
+            let mut out = Vec::new();
+            s.push_pcm(&[&x], &mut |c: &[Vec<u8>]| {
+                out.extend_from_slice(&c[0]);
+                Ok(())
+            })
+            .unwrap();
+            out
+        };
+        let new = run(ModulatorKind::CrfbDsd256H140, 5);
+        assert!(!new.is_empty());
+        assert_eq!(new, run(ModulatorKind::CrfbDsd256H140, 7));
+        for order in 5..=8 {
             assert_ne!(new, run(ModulatorKind::Crfb, order), "order {order}");
         }
     }
