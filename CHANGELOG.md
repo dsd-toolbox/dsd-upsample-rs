@@ -4,73 +4,57 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.5.0 - 2027-01-03
+
+**DSD64, DSD128 and DSD256 files have less noise, and the same command writes other bytes than before.** The command has a
+new default modulator at each of these rates. **`--order 6` gives the bytes of 0.4.2 and earlier.** A command or preset that
+already sets `--order` or `--limit` writes the same bytes as before, and so do DSD512, DSD1024 and PCM output.
+
+**For programs that use the library or the C interface:** nothing changes until you ask for it. Their default stays order 6 at
+every rate, and their output is that of 0.4.2. To get the command's new defaults, see
+[Library](docs/library.md#convert-a-file) and [C interface](docs/c-api.md#functions). A program that runs the command and compares
+its output with stored files needs new ones, or `--order 6`.
 
 ### Changed
-- **The command's default for `--rate 64` is now the modulator `crfb-dsd64-h144`**, so DSD64 files made without
-  `--order`, `--limit` or `--modulator` have other bytes than before. Against the old default, order 6, from 44.1 and
-  48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 125.7 instead of 109 dB, dynamic range (A-weighted) about
-  128.5 instead of 111.5 dB, noise floor (A-weighted) about −141.7 instead of −117.2 dBFS, noise from 20 to 50 kHz about 12 dB lower.
-  The noise above 100 kHz is about 2.7 dB higher (as high as that of SoX-DSD's `sdm-8`), and the conversion takes about
-  3 to 13 % more time. `--order 6` gives the bytes of the old default. An `--order` or `--limit` on the command
-  line or in a preset keeps `crfb`, as before. The defaults
-  of the library and of the C interface do not change (order 6).
-- **The command's default for `--rate 128` is now the modulator `crfb-dsd128-h144`** with the soft input bound, so DSD128 files
-  made without `--order`, `--limit` or `--modulator` have other bytes than before. Against the old default, order 6, from
-  44.1 and 48 kHz (audioproof, full profile): SINAD of a 1 kHz tone about 166.4 instead of 147.7 dB, dynamic range (A-weighted)
-  about 167.5 instead of 149.3 dB, noise floor (A-weighted) about −173.2 instead of −165.3 dBFS. From DSD64 input the source
-  sets the figures (SINAD +0.9 dB). Noise from 20 to 100 kHz is lower too. With a tone there is up to 1.2 dB more from 100 kHz
-  to 1 MHz, and the conversion takes about 6 to 8 % more time. On 43 passages of music the error in the audible band is 2.9 to
-  28.1 dB lower. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps `crfb`. The defaults of the
-  library and of the C interface stay at order 6.
-- **The command's default for `--rate 256` is now the modulator `crfb-dsd256-h140`** with the soft input bound, so DSD256 files
-  made without `--order`, `--limit` or `--modulator` have other bytes than before. The gain is above the audio band: about 23 dB less
-  noise from 22 to 96 kHz with a tone, and a dynamic range to 100 kHz of 97.9 instead of 76.3 dB (audioproof with a 220 dB decoder). In the
-  audio band both are far below any source file. With a tone there is up to 1.8 dB more noise from 100 kHz to 1 MHz, and the
-  conversion takes about 11 % more time. On 11 passages of music the error in the audible band is up to 7.2 dB lower on the quiet
-  ones and the same within 0.1 dB on the loud ones; on 32 more it is at most 0.2 dB higher. `--order 6` gives the bytes of the old default. An `--order` or `--limit` keeps
-  `crfb`. The defaults of the library and of the C interface stay at order 6.
-- `crfb-dsd64-h144` without `--bound` now uses `soft` from input above 48 kHz, where `clip` can overload it on input over
-  full scale. From 44.1 and 48 kHz input it stays `clip`.
+- **The defaults of the command.** Measured with a PCM source at 44.1 kHz and the default gain
+  ([all figures](docs/quality.md#the-dsd64-modulator-crfb-dsd64-h144)):
+
+  | Output | New default | Dynamic range to 20 kHz | THD+N, 1 kHz | Time |
+  |---|---|--:|--:|--:|
+  | DSD64 | `crfb-dsd64-h144` | 132 dB, was 108 | −126 dB, was −109 | 3 to 13 % more |
+  | DSD128 | `crfb-dsd128-h144` | 173 dB, was 155 | −171 dB, was −148 | 6 to 8 % more |
+  | DSD256 | `crfb-dsd256-h140` | 193 dB, was 184 | −193 dB, was −187 | about 11 % more |
+
+  At DSD64 there is also 12 dB less noise from 20 to 50 kHz, and an idle tone at −118 dBFS is gone. At DSD128 and DSD256 the audio band was already below
+  the noise of a 24-bit file. What counts at DSD256 is about 23 dB less noise from 22 to 96 kHz, with a tone. A DSD64 source keeps its own
+  noise, so files made from one gain little in the audio band. Whether any of this can be heard was not tested.
+- **What it costs, besides time:** more noise far above hearing, from 100 kHz to 1 MHz: 2.7 dB at DSD64 and, with a tone, up to
+  1.2 dB at DSD128 and 1.8 dB at DSD256.
+- **Input over the limit** now lowers the gain for a moment instead of being cut off (`--bound soft`), at DSD128 and DSD256
+  always and at DSD64 from input above 48 kHz. At the default gain only true peaks above +6 dBTP do that. With a raised `--gain`, loud
+  music can come out about 2 dB quieter, or more, while it lasts. `--bound clip` keeps the level.
 
 ### Added
-- DSD256 modulator `crfb-dsd256-h140` (`ModulatorKind::CrfbDsd256H140`, `DSDUP_MODULATOR_CRFB_DSD256_H140`): CRFB order 8,
-  zeros over 0 to 20 kHz and one pair at 90 kHz, H_inf 1.40, from a committed table. Refused outside DSD256. With `clip`, input over
-  full scale can overload it.
-- Optional DSD64 modulator `crfb-dsd64-o8` (`ModulatorKind::CrfbDsd64O8`, `DSDUP_MODULATOR_CRFB_DSD64_O8`) for less noise
-  in the audio band: CRFB order 8, zeros over 0 to 20 kHz, H_inf 1.42, from a committed table. Against the default
-  `crfb-dsd64-h144`: dynamic range to 20 kHz 137.5 instead of 132.1 dB, THD+N of a 1 kHz tone −131.4 instead of −125.6 dB, and
-  7 to 10 dB more noise from 20 to 50 kHz with a tone or in silence. The command uses the soft bound with it. Refused outside DSD64. No default changes.
-- Modulator `search4-n9` for DSD64 and DSD128 (`ModulatorKind::Search4N9`, `DSDUP_MODULATOR_SEARCH4_N9`), an option for the lowest noise: a
-  noise filter of order 9 made for a search that keeps the 4 cheapest paths. Against the default `crfb-dsd64-h144` (audioproof,
-  44.1 kHz) at DSD64: THD+N of a 1 kHz tone about −133.7 instead of −125.6 dB, dynamic range about 134.6 instead of 132.1 dB. With a tone it has
-  about 10 dB less noise from 20 to 50 kHz and 13 dB less from 50 to 100 kHz, and up to 1.4 dB more above.
-  At DSD128, against `crfb-dsd128-h144`: 16 to 18 dB less noise from 50 to 100 kHz with a tone, 8 to 10 dB less from 20 to 50 kHz, up to 2.2 dB more from
-  100 kHz to 1 MHz, THD+N about −177.6 instead of −170.8 dB. A conversion takes 2.1 to 2.5 times as long. The command uses the soft input bound with it. Refused at other rates. No default changes.
-- DSD128 modulator `crfb-dsd128-h144` (`ModulatorKind::CrfbDsd128H144`, `DSDUP_MODULATOR_CRFB_DSD128_H144`): CRFB order 7,
-  zeros over 0 to 20 kHz, H_inf 1.44, from a committed table. Refused outside DSD128. With `clip`, input over full scale
-  can overload it.
-- Optional DSD64 modulator registry entry `crfb-dsd64-h144` (`ModulatorKind::CrfbDsd64H144`,
-  `DSDUP_MODULATOR_CRFB_DSD64_H144`): CRFB order 7 with audio-band Legendre zeros (0–20 kHz) and
-  H_inf 1.44, backed by a precomputed bit-exact IEEE-754 `f64` table (no runtime `libm`).
-  Refused outside DSD64; accepts `--bound` (`Options::input_bound`), and requires the soft bound to avoid clipped states
-  and resets on over-full-scale wideband input at 176.4–384 kHz (the C interface has no input
-  bound setting yet and always uses `clip`).
-- Selectable input bound before the CRFB loop (`dsd_dsp::modulator::InputBound`,
-  `Options::input_bound`, CLI `--bound clip|hard|soft`). The default stays `clip` (hard clip to
-  `±limit`, unchanged). `hard` holds the ceiling below `limit` (`0.80 * limit`) for 1 ms after an
-  excursion; `soft` is a per-channel gain-reduction limiter holding peaks at `0.80 * limit` for
-  1 ms with a 10 ms exponential release time constant (reaching exact `1.0` after about 207 ms;
-  during release legal input within `±limit` is never re-armed or counted as limited). A channel
-  that stays within `±limit` produces byte-identical output under every mode; after an excursion,
-  in-range samples are also reduced during hold and release.
+- `--modulator search4-n9`, for DSD64 and DSD128: the least noise up to 100 kHz, for 2.1 to 2.5 times the time. Against the new
+  default at DSD64, THD+N is 8 dB lower and the noise from 20 to 50 kHz about 10 dB lower; at DSD128 there is 16 to 18 dB less from 50 to
+  100 kHz ([figures](docs/quality.md#the-search-modulator-search4-n9)).
+- `--modulator crfb-dsd64-o8`, for DSD64: 5 dB more dynamic range in the audio band than the new default, for 7 to 10 dB more noise from 20 to
+  50 kHz ([figures](docs/quality.md#the-dsd64-option-crfb-dsd64-o8)).
+- `--bound clip|hard|soft`: what happens to input above `--limit` ([options](docs/options.md)).
+- Rust: `ModulatorKind::{CrfbDsd64H144, CrfbDsd128H144, CrfbDsd256H140, CrfbDsd64O8, Search4N9}`, `ModulatorKind::only_rates`,
+  `Options::input_bound` with `dsd_dsp::modulator::InputBound` (default `Clip`, as before). `ModulatorKind::ALL` has 7 entries.
+- C: `DSDUP_MODULATOR_CRFB_DSD64_H144` (2), `_CRFB_DSD128_H144` (3), `_CRFB_DSD64_O8` (4), `_SEARCH4_N9` (5) and
+  `_CRFB_DSD256_H140` (6). The structs keep their layout. There is no setting for the input bound yet: the C interface always cuts input
+  off at the limit, and with these five modulators input over full scale can then overload the modulator. Check `clipped` and `resets` in the counters.
+- Each of the five modulators is refused at an output rate it is not made for.
 
 ### Fixed
-- With `no_overwrite`, a file system without hard links now uses a no-replace rename where the
-  platform supports it (`renameat2` with `RENAME_NOREPLACE` on Linux, `renameatx_np` with
-  `RENAME_EXCL` on macOS, `MoveFileExW` without replace on Windows, through `tempfile`).
-  Where none of those is available, the empty claim file's identity is checked right before the
-  rename and the rename is refused if it changed or was replaced; a tiny window remains.
+- With `no_overwrite`, which the command sets, a file that appears during the conversion is kept on file systems without hard links
+  too, where the system can rename without replacing (Linux, macOS, Windows). Elsewhere a tiny window remains.
+
+### Tests and tools
+- The release checks cover the new defaults: 60 s signals up to 9 dB louder than the default gain, idle tones, what is left 0.5 s after an
+  overload, and a DC ramp of ten minutes.
 
 ## 0.4.2 - 2026-12-25
 

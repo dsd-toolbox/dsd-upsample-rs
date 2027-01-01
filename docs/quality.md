@@ -35,9 +35,9 @@ A patch release that changes no arithmetic is compared byte for byte instead
 (`tools/quality/identity.sh`: 111 conversions with both builds).
 
 Every other figure on this page was measured once, on the date and version its section names. The converted
-bytes at the default settings have not changed since: each release from 0.1.1 to 0.4.0 states in its
+bytes at the default settings have not changed since: each release from 0.1.1 to 0.4.2 states in its
 [changelog](../CHANGELOG.md) that its output equals the release before it, and tests compare the output with
-stored hashes. The first exceptions come after 0.4.2: DSD64, DSD128 and DSD256 output at the defaults ([Decisions](#decisions)).
+stored hashes. The first exceptions are in 0.5.0: DSD64, DSD128 and DSD256 output at the defaults ([Decisions](#decisions)).
 
 ## Noise and distortion at DSD64, DSD128 and DSD256
 
@@ -234,7 +234,7 @@ tests of every change (`crates/dsd-upsample/tests/stability.rs`).
 
 ## The DSD64 modulator `crfb-dsd64-h144`
 
-This modulator is for DSD64 output only, and since the release after 0.4.2 it is the command's default there. It has
+This modulator is for DSD64 output only, and since 0.5.0 it is the command's default there. It has
 the structure of the `crfb` modulator, a fixed order of 7, noise-shaping zeros from 0 to 20 kHz, and a noise transfer
 function whose largest gain (H_inf) is 1.44, where order 6 has 1.36. Its table is
 `crates/dsd-dsp/src/dsd64_h144_table.rs`, calculated by `tools/modulator/design.py`. Any other output rate is refused.
@@ -293,7 +293,7 @@ and always uses `clip`.
 
 ## The DSD128 modulator `crfb-dsd128-h144`
 
-The same design for DSD128 output only, and since the release after 0.4.2 the command's default there: order 7, zeros from
+The same design for DSD128 output only, and since 0.5.0 the command's default there: order 7, zeros from
 0 to 20 kHz, H_inf 1.44. Its table is `crates/dsd-dsp/src/dsd128_h144_table.rs`, calculated by
 `tools/modulator/design.py`. Any other output rate is refused.
 
@@ -331,7 +331,7 @@ The library and the C interface keep order 6 as their default at DSD128.
 
 ## The DSD256 modulator `crfb-dsd256-h140`
 
-For DSD256 output only, and since the release after 0.4.2 the command's default there: order 8, H_inf 1.40, three pairs of
+For DSD256 output only, and since 0.5.0 the command's default there: order 8, H_inf 1.40, three pairs of
 noise-shaping zeros from 0 to 20 kHz and one at 90 kHz. That last pair is there for the noise above the audio band. The table is
 `crates/dsd-dsp/src/dsd256_h140_table.rs`, calculated by `tools/modulator/design.py`. Any other output rate is refused.
 
@@ -634,17 +634,17 @@ File reading and writing, and the DSD64 filters behind `--cutoff` and PCM output
 - **Default order 6, limit 0.51, noise-shaping zeros in the audio band.** Order 6 with these tables was the
   highest setting at which no modulator state clipped on 29 legal and 10 too-loud signals in 60 s runs at every
   rate. Orders 7 and 8 have less noise in the band and can overload on input above full scale.
-- **At DSD64 the command's default is `crfb-dsd64-h144`** (after 0.4.2). Order 6 was more careful there than it had to
+- **At DSD64 the command's default is `crfb-dsd64-h144`** (since 0.5.0). Order 6 was more careful there than it had to
   be: it has about 24 dB less dynamic range, more noise up to 100 kHz, and an idle tone at −118 dBFS where
   the check allows −140 dBFS. The new default stays clean on every test signal because loud input from above 48 kHz goes
   through the soft bound. An `--order` or `--limit` keeps `crfb`, and `--order 6` gives the earlier bytes.
-- **At DSD128 the command's default is `crfb-dsd128-h144`** (after 0.4.2). It has less noise than order 6 in the audio band
+- **At DSD128 the command's default is `crfb-dsd128-h144`** (since 0.5.0). It has less noise than order 6 in the audio band
   and also from 20 to 100 kHz, and it met every limit that was written down before the first measurement
   ([limits and results](research/quality-directions.md#experiment-4-a-better-noise-filter-at-dsd128)). `--order 7` was no
   such gain: its table has H_inf 1.36 and 5 dB more noise from 50 to 100 kHz than order 6. The noise of order 6 in the
   audio band was already below that of any 24-bit source. The new default always uses the soft bound. An `--order` or
   `--limit` keeps `crfb`, and `--order 6` gives the earlier bytes.
-- **At DSD256 the command's default is `crfb-dsd256-h140`** (after 0.4.2). Order 6 was already below any source file in the
+- **At DSD256 the command's default is `crfb-dsd256-h140`** (since 0.5.0). Order 6 was already below any source file in the
   audio band, so what was left to gain is the noise above it: about 23 dB less from 22 to 96 kHz with a tone. It met every limit that was
   written down before the first measurement
   ([limits and results](research/quality-directions.md#experiment-7-less-noise-above-the-audio-band-at-dsd256)). Order 7 with the same

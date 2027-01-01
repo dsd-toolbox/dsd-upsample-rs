@@ -56,7 +56,8 @@ has the steps for each system, and what to do when `dsd-upsample` is not found a
   (`--order` 5 to 8; the default at DSD512 and DSD1024 is 6). At DSD512, order 5 misses one of the quality limits, the dynamic range
   up to 100 kHz: 109 dB at the default gain, limit 114 dB
   ([measured quality](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/quality.md#dsd512-and-dsd1024)).
-  DSD64, DSD128 and DSD256 output each have a modulator of their own as the default; `--modulator` chooses another
+  DSD64, DSD128 and DSD256 output each have a modulator of their own as the default, with a dynamic range to 20 kHz of 132, 173 and
+  193 dB from PCM; `--modulator` chooses another, and `--order 6` gives the files of version 0.4.2 and earlier
   ([user guide](https://github.com/dsd-toolbox/dsd-upsample-rs/blob/main/docs/user-guide.md#modulators)).
 - **Room correction** (`--room`): a correction filter from REW, Acourate or rePhase is applied before the
   conversion.

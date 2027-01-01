@@ -64,10 +64,12 @@ CASES = {
 LOW = ("default-dsd64", "default-dsd128", "default-dsd256", "control-order6-dsd64")
 BEHAVIOUR = ("stable_peak", "idle_line_20k_dbfs", "tiny_line_20k_dbfs", "dc_zero_dbfs", "overload_dr_loss_db", "overload_recovered")
 
-# The slow ramp: DC from -0.02 to +0.02 of full scale in 600 s, 44.1 kHz, at the command's defaults. Nothing may clip or reset, and the
-# largest point of the spectrum from 200 Hz to 20 kHz may stand at most this many dB above the median point.
+# The slow ramp: DC from -0.02 to +0.02 of full scale in 600 s, 44.1 kHz, at the command's defaults. Nothing may be limited, clip or reset.
+# (rate, largest line, level): what order 6, the earlier default, gives on the same file (`--ramp-reference` prints it). The line, the
+# largest point of the spectrum from 200 Hz to 20 kHz above the median point, may be 6 dB higher, and the level of that band 1 dB.
 RAMP_SECONDS = 600
-RAMPS = {"ramp-dsd64": ("64", 20.0), "ramp-dsd128": ("128", 20.0), "ramp-dsd256": ("256", 20.0)}
+RAMPS = {"ramp-dsd64": ("64", 0.0, 0.0), "ramp-dsd128": ("128", 0.0, 0.0), "ramp-dsd256": ("256", 0.0, 0.0)}
+LINE_TOLERANCE_DB, LEVEL_TOLERANCE_DB = 6.0, 1.0
 
 # Limits a shipped setting is known to miss, with the figure it must still reach: (case, rate, figure): floor, or ceiling where the limit is a maximum.
 # Order 5 at DSD512 has more noise between 50 and 100 kHz than audioproof's limit of 114 dB allows: measured
@@ -177,22 +179,35 @@ def write_ramp(path, seconds):
             x.tofile(f)
 
 
-def run_ramp(name, cli, out):
-    rate, limit = RAMPS[name]
+def measure_ramp(name, cli, out, options=()):
+    """(line above the median, level of the band in dB SACD, [limited, clipped, resets]) of the converted ramp."""
+    rate = RAMPS[name][0]
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as d:  # the DSD256 file has 850 MB
         src, dst, res = (str(Path(d) / n) for n in ("ramp.wav", "ramp.dsf", "file.json"))
         write_ramp(src, RAMP_SECONDS)
-        p = subprocess.run([str(cli), src, dst, "--rate", rate], capture_output=True, text=True)
+        p = subprocess.run([str(cli), src, dst, "--rate", rate, *options], capture_output=True, text=True)
         counts = re.findall(r"limited (\d+) clipped (\d+) resets (\d+)", p.stderr)
         if p.returncode or len(counts) != 1:
             sys.exit(f"{name}: the conversion failed ({p.returncode}): {p.stderr[-500:]}")
         dut.check(src, dst, int(rate))
-        subprocess.run([TOOL, "file", dst, "-o", res], check=True, stdout=subprocess.DEVNULL)
-        line = line_over_median(json.loads(Path(res).read_text())["spectrum"])
-    good = counts[0] == ("0", "0", "0") and line <= limit
-    print(f"{'ok ' if good else 'BAD'} {name}: line {line:.1f} dB above the median (limit {limit:g}), "
-          f"limited, clipped, resets {', '.join(counts[0])}", flush=True)
+        p = subprocess.run([TOOL, "file", dst, "-o", res], capture_output=True, text=True)
+        if p.returncode:
+            sys.exit(f"{name}: audioproof file failed ({p.returncode}): {p.stderr[-500:]}")
+        f = json.loads(Path(res).read_text())
+    return line_over_median(f["spectrum"]), f["bands"][0]["db"][0], [int(c) for c in counts[0]]
+
+
+def ramp_good(name, line, level, counts):
+    _, line6, level6 = RAMPS[name]
+    return counts == [0, 0, 0] and line <= line6 + LINE_TOLERANCE_DB and level <= level6 + LEVEL_TOLERANCE_DB
+
+
+def run_ramp(name, cli, out):
+    line, level, counts = measure_ramp(name, cli, out)
+    good = ramp_good(name, line, level, counts)
+    print(f"{'ok ' if good else 'BAD'} {name}: line {line:.1f} dB above the median (order 6: {RAMPS[name][1]:g}), level {level:g} dB SACD "
+          f"(order 6: {RAMPS[name][2]:g}), limited, clipped, resets: {counts}", flush=True)
     return good
 
 
@@ -259,6 +274,7 @@ def main():
     p.add_argument("--case", action="append", choices=[*CASES, *RAMPS])
     p.add_argument("--tables", action="store_true")
     p.add_argument("--list", action="store_true")
+    p.add_argument("--ramp-reference", action="store_true", help="print the figures of order 6 for RAMPS")
     a = p.parse_args()
     if a.list:
         print("\n".join([*CASES, *RAMPS]))
@@ -278,6 +294,11 @@ def main():
             if not floor.exists():
                 sys.exit("audioproof modcheck --reference wrote no result")
     cli = a.cli.resolve()
+    if a.ramp_reference:
+        for c in RAMPS:
+            line, level, counts = measure_ramp(c, cli, a.out, ["--order", "6"])
+            print(f"{c}, order 6: line {line:.1f}, level {level:g}, limited, clipped, resets: {counts}", flush=True)
+        return
     good = [run_ramp(c, cli, a.out) if c in RAMPS else run_case(c, cli, a.out, a.full) for c in a.case or [*CASES, *RAMPS]]
     sys.exit(0 if all(good) else 1)
 

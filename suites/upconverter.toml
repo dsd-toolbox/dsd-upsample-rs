@@ -323,7 +323,7 @@ min_db = -0.4
 max_db = 0.2
 decision = "docs/quality.md#decisions"
 
-# After 0.4.2: the command's default at DSD64 moved from order 6 to crfb-dsd64-h144 (docs/quality.md#decisions).
+# 0.5.0: the command's default at DSD64 moved from order 6 to crfb-dsd64-h144 (docs/quality.md#decisions).
 # Part (a) names --order 6 and is unaffected. Measured with v0.4.2 against the build that moved the default;
 # changes and entries made as for 0.1.0-rc2 above.
 #
@@ -332,44 +332,6 @@ decision = "docs/quality.md#decisions"
 #   THD                  PCM to DSD64     -20.63   -22.63   -20.73   -22.47   -22.9 to -20.3
 #   Noise floor, A-wtd   PCM to DSD64     -24.55   -24.63   -24.56   -24.44   -24.9 to -24.1
 #   Dynamic range, A-wtd PCM to DSD64     +24.19   +16.33   +16.79   +17.16   +16.0 to +24.5
-#
-# Each entry stands twice: main still has the version 0.4.2 until the release that ships the change, 0.5.0, is prepared.
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["sinad_db"]
-paths = ["PCM to DSD64"]
-min_db = 16.3
-max_db = 17.1
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["thd_db"]
-paths = ["PCM to DSD64"]
-min_db = -22.9
-max_db = -20.3
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["noise_a_dbfs"]
-paths = ["PCM to DSD64"]
-min_db = -24.9
-max_db = -24.1
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["dr_a_db"]
-paths = ["PCM to DSD64"]
-min_db = 16.0
-max_db = 24.5
-decision = "docs/quality.md#decisions"
 
 [[quality.explained]]
 version = "0.5.0"
@@ -407,7 +369,7 @@ min_db = 16.0
 max_db = 24.5
 decision = "docs/quality.md#decisions"
 
-# After 0.4.2: the command's default at DSD128 moved from order 6 to crfb-dsd128-h144 (docs/quality.md#decisions).
+# 0.5.0: the command's default at DSD128 moved from order 6 to crfb-dsd128-h144 (docs/quality.md#decisions).
 # Part (a) names --order 6 and is unaffected (0.00 dB on every figure). Measured with v0.4.2 against the build that
 # moved the default; changes and entries made as for 0.1.0-rc2 above.
 #
@@ -422,79 +384,7 @@ decision = "docs/quality.md#decisions"
 #   Dynamic range, A-wtd DSD64 to DSD128  +3.45             +0.08             -0.2 to +3.8
 #
 # The dynamic-range entries are wide because the old default reads one of two states about 10 dB apart (docs/quality.md,
-# Known limits). Each entry stands twice, for the reason above.
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["sinad_db"]
-paths = ["PCM to DSD128"]
-min_db = 18.2
-max_db = 19.1
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["sinad_db"]
-paths = ["DSD64 to DSD128"]
-min_db = 0.5
-max_db = 1.2
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["thd_db"]
-paths = ["PCM to DSD128"]
-min_db = -24.9
-max_db = -23.2
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["thd_db"]
-paths = ["DSD64 to DSD128"]
-min_db = -6.3
-max_db = -4.8
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["noise_a_dbfs"]
-paths = ["PCM to DSD128"]
-min_db = -8.5
-max_db = -7.6
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["noise_a_dbfs"]
-paths = ["DSD64 to DSD128"]
-min_db = -0.7
-max_db = -0.1
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["dr_a_db"]
-paths = ["PCM to DSD128"]
-min_db = 8.3
-max_db = 18.6
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["dr_a_db"]
-paths = ["DSD64 to DSD128"]
-min_db = -0.2
-max_db = 3.8
-decision = "docs/quality.md#decisions"
+# Known limits).
 
 [[quality.explained]]
 version = "0.5.0"
@@ -568,7 +458,7 @@ min_db = -0.2
 max_db = 3.8
 decision = "docs/quality.md#decisions"
 
-# After 0.4.2: the command's default at DSD256 moved from order 6 to crfb-dsd256-h140 (docs/quality.md#decisions).
+# 0.5.0: the command's default at DSD256 moved from order 6 to crfb-dsd256-h140 (docs/quality.md#decisions).
 # Part (a) names --order 6 and is unaffected (0.00 dB on every figure of the quick profile). Measured with v0.4.2 against
 # the build that moved the default; changes and entries made as for 0.1.0-rc2 above.
 #
@@ -583,52 +473,7 @@ decision = "docs/quality.md#decisions"
 #   Dynamic range, A-wtd DSD64 to DSD256  -0.03             +0.02             no entry
 #
 # These figures are at the floor of this measurement (about -171 dBFS), not at that of the modulators: with a 220 dB decoder the
-# new default has less noise in the audio band than the old one (docs/quality.md). Each entry stands twice, for the reason above.
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["sinad_db"]
-paths = ["PCM to DSD256"]
-min_db = -0.7
-max_db = 0.1
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["thd_db"]
-paths = ["PCM to DSD256"]
-min_db = -1.2
-max_db = 0.8
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["thd_db"]
-paths = ["DSD64 to DSD256"]
-min_db = -0.5
-max_db = 0.2
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["noise_a_dbfs"]
-paths = ["PCM to DSD256"]
-min_db = 0.9
-max_db = 1.7
-decision = "docs/quality.md#decisions"
-
-[[quality.explained]]
-version = "0.4.2"
-part = "defaults"
-metrics = ["dr_a_db"]
-paths = ["PCM to DSD256"]
-min_db = -0.6
-max_db = 0.5
-decision = "docs/quality.md#decisions"
+# new default has less noise in the audio band than the old one (docs/quality.md).
 
 [[quality.explained]]
 version = "0.5.0"
