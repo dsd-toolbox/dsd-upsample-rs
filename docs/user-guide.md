@@ -218,7 +218,7 @@ The modulator is the part that turns the audio into the one-bit DSD stream. `--m
   ([figures](quality.md#the-dsd128-modulator-crfb-dsd128-h144)).
 - `crfb-dsd256-h140` (the default at DSD256): for DSD256 output only, of order 8; it ignores `--order`. It has much less noise
   above the audio band than `crfb` of order 6 (dynamic range to 100 kHz 98 dB against 76 dB). In the audio band both are far
-  below any source file. Conversion takes about 11 % more time. Samples above the limit always lower the gain for a moment
+  below any source file. Conversion takes 11 to 19 % more time. Samples above the limit always lower the gain for a moment
   (`--bound soft`), as above ([figures](quality.md#the-dsd256-modulator-crfb-dsd256-h140)).
 - `crfb-dsd64-o8` (an option, never a default): order 8, for DSD64 output only. It has less noise in the audio band: dynamic range
   137 dB against 132 dB for the default. The price is 7 to 10 dB more noise from 20 to 50 kHz, above hearing. Take it if only the

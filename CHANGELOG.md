@@ -22,8 +22,8 @@ its output with stored files needs new ones, or `--order 6`.
   | Output | New default | Dynamic range to 20 kHz | THD+N, 1 kHz | Time |
   |---|---|--:|--:|--:|
   | DSD64 | `crfb-dsd64-h144` | 132 dB, was 108 | −126 dB, was −109 | 3 to 13 % more |
-  | DSD128 | `crfb-dsd128-h144` | 173 dB, was 155 | −171 dB, was −148 | 6 to 8 % more |
-  | DSD256 | `crfb-dsd256-h140` | 193 dB, was 184 | −193 dB, was −187 | about 11 % more |
+  | DSD128 | `crfb-dsd128-h144` | 173 dB, was 155 | −171 dB, was −148 | 6 to 10 % more |
+  | DSD256 | `crfb-dsd256-h140` | 193 dB, was 184 | −193 dB, was −187 | 11 to 19 % more |
 
   At DSD64 there is also 12 dB less noise from 20 to 50 kHz, and an idle tone at −118 dBFS is gone. At DSD128 and DSD256 the audio band was already below
   the noise of a 24-bit file. What counts at DSD256 is about 23 dB less noise from 22 to 96 kHz, with a tone. A DSD64 source keeps its own

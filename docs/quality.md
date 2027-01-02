@@ -326,7 +326,9 @@ Measured on 30 December 2026 (0.4.2 plus this modulator), at the command's defau
 | Dynamic range lost 0.5 s after a full-scale burst | 3.0 dB | 9.3 dB |
 
 What it costs against order 6: with a tone, up to 1.2 dB more noise from 100 kHz to 1 MHz, and 1.06 to 1.08 times the
-processor time (medians of 9 runs, one thread, from 44.1 and 96 kHz PCM and from DSD64).
+processor time (medians of 9 runs, one thread, from 44.1 and 96 kHz PCM and from DSD64). In the
+speed test of 0.5.0 against 0.4.2 (2 January 2027, all threads, a quiet machine, from 44.1 kHz PCM and from DSD64) the median speed of
+five conversions of 60 s was 8 to 9 % lower, so a conversion took 9 to 10 % longer.
 
 **Stable, with the soft bound.** At twice full scale (white noise and random signs with 5 seeds, sines and squares from 1 to
 20 kHz, steps, DC; 5 s each; gain −6, 0, +6 and +24 dB; 44.1, 48, 88.2, 96, 176.4 and 352.8 kHz) it clipped no
@@ -368,7 +370,9 @@ audioproof's usual decoder, cannot tell them apart there: it reads a SINAD of 16
 noise floor of −171.4 instead of −172.7 dBFS, both near the floor of that measurement.
 
 What it costs against order 6: with a tone, up to 1.8 dB more noise from 100 kHz to 1 MHz, and 1.10 to 1.11 times the
-processor time (medians of 25 runs, one thread, from 44.1 and 96 kHz PCM and from DSD64).
+processor time (medians of 25 runs, one thread, from 44.1 and 96 kHz PCM and from DSD64). In the
+speed test of 0.5.0 against 0.4.2 (2 January 2027, all threads, a quiet machine, from 44.1 kHz PCM and from DSD64) the median speed of
+five conversions of 60 s was 14 to 16 % lower, so a conversion took 16 to 19 % longer.
 
 **Stable, with the soft bound.** At twice full scale (white noise and random signs with 5 seeds, sines and squares from 1 to
 20 kHz, steps, DC; 5 s each; gain −6, 0, +6 and +24 dB; 44.1, 48, 88.2, 96, 176.4 and 352.8 kHz) it clipped no
