@@ -4,7 +4,7 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.5.0 - 2027-01-03
+## 0.5.0 - 2027-01-02
 
 **DSD64, DSD128 and DSD256 files have less noise, and the same command writes other bytes than before.** The command has a
 new default modulator at each of these rates. **`--order 6` gives the bytes of 0.4.2 and earlier.** A command or preset that
