@@ -88,7 +88,7 @@ dsd-upsample tone.dsf tone256.dsf --rate 256
 The second command prints a report:
 
 ```
-2822400 Hz -> 11289600 Hz: 5.00 s of audio in 0.74 s, 6.77x real time
+2822400 Hz -> 11289600 Hz: 5.00 s of audio in 0.67 s, 7.45x real time
   channel 0: limited 0 clipped 0 resets 0
   channel 1: limited 0 clipped 0 resets 0
 ```
